@@ -1,7 +1,13 @@
-# The API image builds from apps/api (deploy/Dockerfile). Everything it does
-# not read stays out; .env holds secrets and must never reach a build context.
+# Everything the image build does not read. .env holds secrets and must never
+# reach a build context.
+.git
+.github
 .env
 .env.*
+.claude
+.omc
+graft
+docs
 bin
 deploy
 *.md

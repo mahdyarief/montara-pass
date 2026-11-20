@@ -99,12 +99,8 @@ services:
       # The client's country header from the proxy in front (CF-IPCountry):
       # Indonesia buys only the IDR plans, elsewhere only the USD ones.
       COUNTRY_HEADER: ${COUNTRY_HEADER:-}
-    healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/api/health']
-      interval: 5m
-      timeout: 5s
-      retries: 3
-      start_period: 15s
+    # The image is distroless (no shell, no wget), so nothing is checked
+    # here; GET /api/health answers 503 when the database is unreachable.
     expose:
       - '8080'
 

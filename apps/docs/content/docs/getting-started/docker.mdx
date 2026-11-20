@@ -22,9 +22,12 @@ docker run --rm -p 8080:8080 --env-file apps/api/.env montara-pass/api
 ```
 
 The API answers only under `/api`; an unknown path there answers a JSON `404`,
-and nothing is served outside it. The image is `alpine` with the `api` and
-`migrate` binaries in `/app`, runs as a non-root user, and listens on `PORT`
-(8080). Settings are environment variables; see
+and nothing is served outside it. The image is distroless
+(`gcr.io/distroless/static-debian12:nonroot`): the `api` and `migrate`
+binaries in `/app`, CA certificates and time zones, no shell. It runs as a
+non-root user and listens on `PORT` (8080). With no shell it has no health
+check of its own; `GET /api/health` answers `503` when the database cannot be
+reached. Settings are environment variables; see
 [Configuration](/getting-started/configuration).
 
 | Build argument | Default | Purpose |
@@ -106,8 +109,8 @@ the API gets no domain of its own.
    For the admin panel, add another for `admin-ui` on port `8080`. Dokploy
    connects a service to its Traefik network; the compose file publishes no
    ports.
-4. Deploy. The API waits for PostgreSQL and Redis to be healthy, applies its
-   migrations on boot, and is itself checked on `/api/health`.
+4. Deploy. The API waits for PostgreSQL and Redis to be healthy and applies
+   its migrations on boot.
 
 `AUTH_BASE_URL` must be the public `https://` URL of the `web-ui` domain: sign-in
 emails and the Google callback are built from it.
