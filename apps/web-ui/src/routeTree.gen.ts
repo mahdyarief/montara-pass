@@ -26,6 +26,7 @@ import { Route as authForgotPasswordIndexRouteImport } from './routes/(auth)/for
 import { Route as authSignInIndexRouteImport } from './routes/(auth)/sign-in/index'
 import { Route as authSignUpIndexRouteImport } from './routes/(auth)/sign-up/index'
 import { Route as authVerifyEmailIndexRouteImport } from './routes/(auth)/verify-email/index'
+import { Route as AuthCallbackIndexRouteImport } from './routes/auth/callback/index'
 import { Route as appSettingsIpBlocksIndexRouteImport } from './routes/(app)/settings/ip-blocks/index'
 
 const IndexRoute = IndexRouteImport.update({
@@ -111,6 +112,11 @@ const authVerifyEmailIndexRoute = authVerifyEmailIndexRouteImport.update({
   path: '/verify-email/',
   getParentRoute: () => authRouteRoute,
 } as any)
+const AuthCallbackIndexRoute = AuthCallbackIndexRouteImport.update({
+  id: '/auth/callback/',
+  path: '/auth/callback/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const appSettingsIpBlocksIndexRoute =
   appSettingsIpBlocksIndexRouteImport.update({
     id: '/settings/ip-blocks/',
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/sign-in/': typeof authSignInIndexRoute
   '/sign-up/': typeof authSignUpIndexRoute
   '/verify-email/': typeof authVerifyEmailIndexRoute
+  '/auth/callback/': typeof AuthCallbackIndexRoute
   '/settings/ip-blocks/': typeof appSettingsIpBlocksIndexRoute
 }
 export interface FileRoutesByTo {
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof authSignInIndexRoute
   '/sign-up': typeof authSignUpIndexRoute
   '/verify-email': typeof authVerifyEmailIndexRoute
+  '/auth/callback': typeof AuthCallbackIndexRoute
   '/settings/ip-blocks': typeof appSettingsIpBlocksIndexRoute
 }
 export interface FileRoutesById {
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/(auth)/sign-in/': typeof authSignInIndexRoute
   '/(auth)/sign-up/': typeof authSignUpIndexRoute
   '/(auth)/verify-email/': typeof authVerifyEmailIndexRoute
+  '/auth/callback/': typeof AuthCallbackIndexRoute
   '/(app)/settings/ip-blocks/': typeof appSettingsIpBlocksIndexRoute
 }
 export interface FileRouteTypes {
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
     | '/sign-in/'
     | '/sign-up/'
     | '/verify-email/'
+    | '/auth/callback/'
     | '/settings/ip-blocks/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
+    | '/auth/callback'
     | '/settings/ip-blocks'
   id:
     | '__root__'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/(auth)/sign-in/'
     | '/(auth)/sign-up/'
     | '/(auth)/verify-email/'
+    | '/auth/callback/'
     | '/(app)/settings/ip-blocks/'
   fileRoutesById: FileRoutesById
 }
@@ -239,6 +251,7 @@ export interface RootRouteChildren {
   appRouteRoute: typeof appRouteRouteWithChildren
   authRouteRoute: typeof authRouteRouteWithChildren
   ResetPasswordIndexRoute: typeof ResetPasswordIndexRoute
+  AuthCallbackIndexRoute: typeof AuthCallbackIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -362,6 +375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authVerifyEmailIndexRouteImport
       parentRoute: typeof authRouteRoute
     }
+    '/auth/callback/': {
+      id: '/auth/callback/'
+      path: '/auth/callback'
+      fullPath: '/auth/callback/'
+      preLoaderRoute: typeof AuthCallbackIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(app)/settings/ip-blocks/': {
       id: '/(app)/settings/ip-blocks/'
       path: '/settings/ip-blocks'
@@ -425,6 +445,7 @@ const rootRouteChildren: RootRouteChildren = {
   appRouteRoute: appRouteRouteWithChildren,
   authRouteRoute: authRouteRouteWithChildren,
   ResetPasswordIndexRoute: ResetPasswordIndexRoute,
+  AuthCallbackIndexRoute: AuthCallbackIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

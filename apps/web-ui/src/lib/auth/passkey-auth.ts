@@ -34,6 +34,39 @@ export async function signInWithPasskey(): Promise<{ unlocked: boolean }> {
     if (error instanceof DOMException) throw error
     throwApiError(error)
   }
+  return finishPasskeySignIn(res, prf)
+}
+
+/**
+ * Answer the TOTP step with one of the account's passkeys instead of a code.
+ * totpToken is the pending sign-in's; a redirect sign-in has none to give,
+ * the API reads its cookie. Like {@link signInWithPasskey}, a passkey that
+ * seals the vault key unlocks the vault too. Throws a DOMException
+ * NotAllowedError when the user dismisses the prompt.
+ */
+export async function verifyWithPasskey(totpToken?: string): Promise<{ unlocked: boolean }> {
+  let res: Models.PasskeySignInData
+  let prf: Uint8Array<ArrayBuffer> | undefined
+  try {
+    const { ceremony, options } = await services.auth.passkeySecondFactorOptions(totpToken)
+    const passkey = await getPasskey(options)
+    prf = passkey.prf
+    res = await services.auth.passkeySecondFactorVerify(totpToken, {
+      ceremony,
+      credential: passkey.credential,
+    })
+  } catch (error) {
+    if (error instanceof DOMException) throw error
+    throwApiError(error)
+  }
+  return finishPasskeySignIn(res, prf)
+}
+
+/** Keep the sign-in, and open the vault when the passkey seals its key. */
+async function finishPasskeySignIn(
+  res: Models.PasskeySignInData,
+  prf: Uint8Array<ArrayBuffer> | undefined
+): Promise<{ unlocked: boolean }> {
   storeSignIn(res)
 
   const sealed = res.passkey.encrypted_vault_key

@@ -27,7 +27,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // Same origin as in production, where the API serves this bundle itself:
+    // Same origin as in production, where this image's nginx proxies /api:
     // no CORS in development either.
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

@@ -10,6 +10,9 @@ import { api } from '../client-fetch'
  */
 const TOTP_TOKEN_HEADER = 'X-TOTP-Token'
 
+// An OIDC sign-in has no pending token to send: the API reads its cookie.
+const totpHeaders = (token?: string) => ({ headers: token ? { [TOTP_TOKEN_HEADER]: token } : {} })
+
 const resources = (): AuthResources => ({
   signIn: (body) => api.post(`${AUTH_PATH}/email-password/sign-in`, body),
   me: () => api.get(`${AUTH_PATH}/me`),
@@ -17,13 +20,18 @@ const resources = (): AuthResources => ({
   totpEnable: (password) => api.post(`${AUTH_PATH}/totp/enable`, { password }),
   totpDisable: (password, code) => api.post(`${AUTH_PATH}/totp/disable`, { password, code }),
   totpVerify: (totpToken, code) =>
-    api.post(`${AUTH_PATH}/totp/verify`, { code }, { headers: { [TOTP_TOKEN_HEADER]: totpToken } }),
+    api.post(`${AUTH_PATH}/totp/verify`, { code }, totpHeaders(totpToken)),
   totpVerifyBackupCode: (totpToken, code) =>
-    api.post(
-      `${AUTH_PATH}/totp/verify-backup-code`,
-      { code },
-      { headers: { [TOTP_TOKEN_HEADER]: totpToken } }
-    ),
+    api.post(`${AUTH_PATH}/totp/verify-backup-code`, { code }, totpHeaders(totpToken)),
+  passkeySecondFactorOptions: (totpToken) =>
+    api.post(`${AUTH_PATH}/passkey/second-factor/options`, {}, totpHeaders(totpToken)),
+  passkeySecondFactorVerify: (totpToken, body) =>
+    api.post(`${AUTH_PATH}/passkey/second-factor/verify`, body, totpHeaders(totpToken)),
+  signInOptions: () => api.get(`${AUTH_PATH}/sign-in-options`),
+  role: () => api.get('/api/v1/me/role'),
+  authorize: (provider, redirectTo) =>
+    api.get(`${AUTH_PATH}/oauth2/authorize/${provider}`, { params: { redirect_to: redirectTo } }),
+  token: () => api.post(`${AUTH_PATH}/token`),
 })
 
 export const authServices = resources()

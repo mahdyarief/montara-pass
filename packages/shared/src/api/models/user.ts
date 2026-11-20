@@ -63,6 +63,22 @@ export interface Profile {
   time_zone?: string
 }
 
+/** Body of GET /api/v1/auth/sign-in-options: the redirect sign-ins this server offers. */
+export interface SignInOptions {
+  /** False while OIDC_DISABLE_PASSWORD_LOGIN makes SSO the only way in. */
+  password: boolean
+  google: boolean
+  /** OIDC sign-in, and what its button says; null when it is off. */
+  oidc: { name: string } | null
+  /** Whether the admin panel has an OIDC sign-in of its own (ADMIN_BASE_URL). */
+  admin_oidc: boolean
+}
+
+/** Body of GET /api/v1/auth/oauth2/authorize/{provider}: where the browser goes next. */
+export interface AuthorizeData {
+  auth_url: string
+}
+
 /** Body of POST /api/v1/auth/token/refresh. */
 export interface TokenPair {
   access_token: string

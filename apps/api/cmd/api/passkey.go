@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,8 +11,10 @@ import (
 
 	authula "github.com/Authula/authula"
 	authulamodels "github.com/Authula/authula/models"
+	totpconstants "github.com/Authula/authula/plugins/totp/constants"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/google/uuid"
 
 	"montara-pass/api/internal/app"
 	"montara-pass/api/internal/dtos"
@@ -120,37 +123,214 @@ func registerPasskeyRoutes(auth *authula.Auth, application *app.Application) {
 				return
 			}
 
-			services := auth.CoreServices()
-			user, err := services.UserService.GetByID(ctx, found.UserID.String())
-			if err != nil || user == nil || !user.EmailVerified {
+			signInWithPasskey(auth, reqCtx, found, fail)
+		}),
+	})
+
+	registerPasskeySecondFactor(auth, application, fail)
+}
+
+// signInWithPasskey opens a session for the passkey's user once the passkey
+// is verified, and answers what the client needs. It ends a sign-in the way
+// every sign-in ends: the session and jwt plugins issue the cookie and the
+// tokens from the values set here, as the magic-link exchange leaves them.
+func signInWithPasskey(auth *authula.Auth, reqCtx *authulamodels.RequestContext, found models.Passkey, fail func(*authulamodels.RequestContext, int, string)) bool {
+	ctx := reqCtx.Request.Context()
+	services := auth.CoreServices()
+	user, err := services.UserService.GetByID(ctx, found.UserID.String())
+	if err != nil || user == nil || !user.EmailVerified {
+		fail(reqCtx, http.StatusUnauthorized, "the passkey could not be verified")
+		return false
+	}
+	token, err := services.TokenService.Generate()
+	if err != nil {
+		fail(reqCtx, http.StatusInternalServerError, "failed to sign in")
+		return false
+	}
+	userAgent := reqCtx.Request.UserAgent()
+	s, err := services.SessionService.Create(ctx, user.ID, services.TokenService.Hash(token), &reqCtx.ClientIP, &userAgent, sessionTTL)
+	if err != nil {
+		fail(reqCtx, http.StatusInternalServerError, "failed to sign in")
+		return false
+	}
+
+	reqCtx.SetActorInContext(&authulamodels.Actor{ID: user.ID, Type: authulamodels.ActorUser})
+	reqCtx.Values[authulamodels.ContextSessionID.String()] = s.ID
+	reqCtx.Values[authulamodels.ContextSessionToken.String()] = token
+	reqCtx.Values[authulamodels.ContextAuthSuccess.String()] = true
+	reqCtx.SetJSONResponse(http.StatusOK, map[string]any{
+		"user":    user,
+		"session": s,
+		// The vault key the passkey seals, for the client to open with
+		// the PRF output only the authenticator can give it.
+		"passkey": map[string]any{"id": found.ID, "encrypted_vault_key": found.EncryptedVaultKey},
+	})
+	return true
+}
+
+// passkeySecondFactorPath is where a sign-in that stopped at the TOTP step
+// is finished with a passkey instead of a code (under authBasePath).
+const passkeySecondFactorPath = "/passkey/second-factor"
+
+// errNoPendingSignIn answers a second step with no sign-in waiting for it.
+var errNoPendingSignIn = errors.New("no sign-in is waiting for a second step: sign in again")
+
+// pendingSignIn is the user whose sign-in stopped at the TOTP step, from the
+// pending token in X-TOTP-Token or the totp plugin's HttpOnly cookie (a
+// redirect sign-in leaves only the cookie). It is the lookup the totp plugin
+// itself does before it accepts a code.
+func pendingSignIn(auth *authula.Auth, r *http.Request) (userID, verificationID string, err error) {
+	token := r.Header.Get(totpTokenHeader)
+	if token == "" {
+		if c, err := r.Cookie(totpconstants.CookieTOTPPending); err == nil {
+			token = c.Value
+		}
+	}
+	if token == "" {
+		return "", "", errNoPendingSignIn
+	}
+	services := auth.CoreServices()
+	v, err := services.VerificationService.GetByToken(r.Context(), services.TokenService.Hash(token))
+	if err != nil || v == nil || v.UserID == nil || v.Type != authulamodels.TypeTOTPPendingAuth || services.VerificationService.IsExpired(v) {
+		return "", "", errNoPendingSignIn
+	}
+	return *v.UserID, v.ID, nil
+}
+
+// registerPasskeySecondFactor lets a user whose sign-in stopped at the TOTP
+// step answer it with one of their passkeys instead of a code:
+//
+//	POST /passkey/second-factor/options  a challenge only that user's passkeys can sign
+//	POST /passkey/second-factor/verify   finishes with the browser's answer
+//
+// Both take the pending token the TOTP step does. The passkey must be the
+// pending user's own and verify the user, so it stands for the code; the
+// sign-in then ends as a passkey sign-in does, and the pending token is used up.
+func registerPasskeySecondFactor(auth *authula.Auth, application *app.Application, fail func(*authulamodels.RequestContext, int, string)) {
+	svc := application.Passkeys
+
+	auth.RegisterRoute(authulamodels.Route{
+		Method: http.MethodPost,
+		Path:   passkeySecondFactorPath + "/options",
+		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			reqCtx, _ := authulamodels.GetRequestContext(r.Context())
+			userID, _, err := pendingSignIn(auth, r)
+			if err != nil {
+				fail(reqCtx, http.StatusUnauthorized, err.Error())
+				return
+			}
+			user, err := passkeyUser(r.Context(), auth, application, userID)
+			if err != nil {
+				fail(reqCtx, http.StatusInternalServerError, "could not start a passkey check")
+				return
+			}
+			if len(user.Credentials) == 0 {
+				fail(reqCtx, http.StatusNotFound, "this account has no passkey")
+				return
+			}
+			origin := r.Header.Get("Origin")
+			rp, err := svc.RelyingParty(origin)
+			if err != nil {
+				fail(reqCtx, http.StatusInternalServerError, "could not start a passkey check")
+				return
+			}
+			assertion, session, err := rp.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationRequired))
+			if err != nil {
+				fail(reqCtx, http.StatusInternalServerError, "could not start a passkey check")
+				return
+			}
+			ceremony, err := svc.Hold(session, origin)
+			if err != nil {
+				fail(reqCtx, http.StatusInternalServerError, "could not start a passkey check")
+				return
+			}
+			reqCtx.SetJSONResponse(http.StatusOK, map[string]any{"ceremony": ceremony, "options": assertion})
+		}),
+	})
+
+	auth.RegisterRoute(authulamodels.Route{
+		Method: http.MethodPost,
+		Path:   passkeySecondFactorPath + "/verify",
+		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			reqCtx, _ := authulamodels.GetRequestContext(r.Context())
+			ctx := r.Context()
+
+			userID, verificationID, err := pendingSignIn(auth, r)
+			if err != nil {
+				fail(reqCtx, http.StatusUnauthorized, err.Error())
+				return
+			}
+			var body dtos.PasskeySignInBody
+			if err := json.NewDecoder(io.LimitReader(r.Body, maxPasskeyBody)).Decode(&body); err != nil {
+				fail(reqCtx, http.StatusUnprocessableEntity, "invalid request body")
+				return
+			}
+			session, origin, err := svc.Take(body.Ceremony)
+			if err != nil {
+				fail(reqCtx, http.StatusBadRequest, err.Error())
+				return
+			}
+			// A ceremony begun for another pending user cannot finish this one.
+			user, err := passkeyUser(ctx, auth, application, userID)
+			if err != nil || !bytes.Equal(session.UserID, user.WebAuthnID()) {
 				fail(reqCtx, http.StatusUnauthorized, "the passkey could not be verified")
 				return
 			}
-			token, err := services.TokenService.Generate()
+			rp, err := svc.RelyingParty(origin)
 			if err != nil {
 				fail(reqCtx, http.StatusInternalServerError, "failed to sign in")
 				return
 			}
-			userAgent := r.UserAgent()
-			s, err := services.SessionService.Create(ctx, user.ID, services.TokenService.Hash(token), &reqCtx.ClientIP, &userAgent, sessionTTL)
+			parsed, err := protocol.ParseCredentialRequestResponseBytes(body.Credential)
 			if err != nil {
+				fail(reqCtx, http.StatusBadRequest, "the passkey could not be verified")
+				return
+			}
+			cred, err := rp.ValidateLogin(user, session, parsed)
+			if err != nil || cred.Authenticator.CloneWarning {
+				application.Logger.Info("passkey second step refused", "error", err, "clone_warning", cred != nil && cred.Authenticator.CloneWarning)
+				fail(reqCtx, http.StatusUnauthorized, "the passkey could not be verified")
+				return
+			}
+			found, err := application.Repositories.Passkey.ByCredentialID(ctx, cred.ID)
+			if err != nil || found.UserID != user.ID {
+				fail(reqCtx, http.StatusUnauthorized, "the passkey could not be verified")
+				return
+			}
+			if err := application.Repositories.Passkey.Used(ctx, found.ID, *cred); err != nil {
 				fail(reqCtx, http.StatusInternalServerError, "failed to sign in")
 				return
 			}
-
-			// What the session and jwt plugins issue a sign-in's cookie and
-			// tokens from, as the magic-link exchange leaves them.
-			reqCtx.SetActorInContext(&authulamodels.Actor{ID: user.ID, Type: authulamodels.ActorUser})
-			reqCtx.Values[authulamodels.ContextSessionID.String()] = s.ID
-			reqCtx.Values[authulamodels.ContextSessionToken.String()] = token
-			reqCtx.Values[authulamodels.ContextAuthSuccess.String()] = true
-			reqCtx.SetJSONResponse(http.StatusOK, map[string]any{
-				"user":    user,
-				"session": s,
-				// The vault key the passkey seals, for the client to open with
-				// the PRF output only the authenticator can give it.
-				"passkey": map[string]any{"id": found.ID, "encrypted_vault_key": found.EncryptedVaultKey},
-			})
+			if !signInWithPasskey(auth, reqCtx, found, fail) {
+				return
+			}
+			// The pending sign-in is done: its token cannot be answered twice.
+			if err := auth.CoreServices().VerificationService.Delete(ctx, verificationID); err != nil {
+				application.Logger.Warn("delete pending totp verification", "error", err)
+			}
+			http.SetCookie(reqCtx.ResponseWriter, &http.Cookie{Name: totpconstants.CookieTOTPPending, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
 		}),
 	})
+}
+
+// passkeyUser is a user with every passkey on the account, as go-webauthn
+// sees them.
+func passkeyUser(ctx context.Context, auth *authula.Auth, application *app.Application, userID string) (passkey.User, error) {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return passkey.User{}, err
+	}
+	u, err := auth.CoreServices().UserService.GetByID(ctx, userID)
+	if err != nil || u == nil {
+		return passkey.User{}, errors.New("user not found")
+	}
+	keys, err := application.Repositories.Passkey.ListByUser(ctx, id)
+	if err != nil {
+		return passkey.User{}, err
+	}
+	creds := make([]webauthn.Credential, len(keys))
+	for i, k := range keys {
+		creds[i] = k.Credential
+	}
+	return passkey.User{ID: id, Email: u.Email, Name: u.Name, Credentials: creds}, nil
 }

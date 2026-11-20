@@ -4,14 +4,17 @@ import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
-import { IconFingerprint } from '@tabler/icons-react'
+import { IconBrandGoogle, IconFingerprint, IconKey } from '@tabler/icons-react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { useAppForm } from '@/hooks/form'
+import { queries } from '@/lib/api/queries'
 import { signInWithEmail } from '@/lib/auth/email-auth'
 import { signInWithPasskey } from '@/lib/auth/passkey-auth'
+import { startRedirectSignIn, type RedirectProvider } from '@/lib/auth/redirect-auth'
 import { FORGOT_PASSWORD_PATH, HOME_PATH } from '@/lib/constants/auth'
 
 import AuthShell, { authLink, authLinkStrong } from './auth-shell'
@@ -24,6 +27,24 @@ export default function LoginForm() {
   // Set when the account asks for a code from an authenticator app.
   const [totpToken, setTotpToken] = useState('')
   const [passkeyBusy, setPasskeyBusy] = useState(false)
+  // The provider the browser is leaving for, while it goes.
+  const [leavingFor, setLeavingFor] = useState<RedirectProvider | null>(null)
+  // Which redirect sign-ins the server offers; none while it is asked.
+  const { data: options } = useQuery(queries.auth.signInOptions())
+  // Shown until the server says otherwise: SSO only (OIDC_DISABLE_PASSWORD_LOGIN) hides it.
+  const passwordLogin = options?.password !== false
+
+  // Google and OIDC come back to /auth/callback, signed in or at the TOTP step.
+  const signInRedirect = async (provider: RedirectProvider) => {
+    setError('')
+    setLeavingFor(provider)
+    try {
+      await startRedirectSignIn(provider)
+    } catch (err) {
+      setError(errorMessage(err, 'Sign-in could not start'))
+      setLeavingFor(null)
+    }
+  }
 
   // A passkey names the account and verifies the user: no password, no code.
   // One that unlocks the vault too skips the master password as well.
@@ -68,54 +89,68 @@ export default function LoginForm() {
   return (
     <AuthShell
       title="Sign in"
-      note="Sign in with your account password."
+      note={
+        passwordLogin
+          ? 'Sign in with your account password.'
+          : `Sign in with ${options?.oidc?.name ?? 'single sign-on'}.`
+      }
       foot={
-        <Link to={FORGOT_PASSWORD_PATH} className={authLink}>
-          Forgot your password?
-        </Link>
+        passwordLogin && (
+          <Link to={FORGOT_PASSWORD_PATH} className={authLink}>
+            Forgot your password?
+          </Link>
+        )
       }
     >
-      <form
-        className="flex flex-col gap-3.5"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submitForm(e.currentTarget, form)
-        }}
-      >
-        <form.AppField
-          name="email"
-          children={(field) => (
-            <field.AuthField label="Email" type="email" autoComplete="username" autoFocus />
-          )}
-        />
-        <form.AppField
-          name="password"
-          children={(field) => (
-            <field.AuthField
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              invalid={!!error}
-            />
-          )}
-        />
-
-        {error && (
-          <p role="alert" className="text-danger px-0.5 text-[13px] whitespace-pre-line">
-            {error}
-          </p>
-        )}
-
-        <form.AppForm>
-          <form.SubmitButton
-            label="Sign in"
-            busyLabel="Signing in…"
-            size="lg"
-            className="mt-1.5 w-full"
+      {passwordLogin && (
+        <form
+          className="flex flex-col gap-3.5"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submitForm(e.currentTarget, form)
+          }}
+        >
+          <form.AppField
+            name="email"
+            children={(field) => (
+              <field.AuthField label="Email" type="email" autoComplete="username" autoFocus />
+            )}
           />
-        </form.AppForm>
-      </form>
+          <form.AppField
+            name="password"
+            children={(field) => (
+              <field.AuthField
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                invalid={!!error}
+              />
+            )}
+          />
+
+          {error && (
+            <p role="alert" className="text-danger px-0.5 text-[13px] whitespace-pre-line">
+              {error}
+            </p>
+          )}
+
+          <form.AppForm>
+            <form.SubmitButton
+              label="Sign in"
+              busyLabel="Signing in…"
+              size="lg"
+              className="mt-1.5 w-full"
+            />
+          </form.AppForm>
+        </form>
+      )}
+
+      {!passwordLogin && error && (
+        <p role="alert" className="text-danger px-0.5 text-[13px] whitespace-pre-line">
+          {error}
+        </p>
+      )}
 
       {passkeysSupported() && (
         <Button
@@ -131,7 +166,37 @@ export default function LoginForm() {
         </Button>
       )}
 
-      {!COMMUNITY && (
+      {options?.google && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={leavingFor !== null}
+          onClick={() => void signInRedirect('google')}
+        >
+          <IconBrandGoogle />
+          {leavingFor === 'google' ? 'Opening Google…' : 'Continue with Google'}
+        </Button>
+      )}
+
+      {options?.oidc && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={leavingFor !== null}
+          onClick={() => void signInRedirect('oidc')}
+        >
+          <IconKey />
+          {leavingFor === 'oidc'
+            ? `Opening ${options.oidc.name}…`
+            : `Continue with ${options.oidc.name}`}
+        </Button>
+      )}
+
+      {!COMMUNITY && passwordLogin && (
         <p className="text-muted-foreground text-center text-[13px]">
           No account yet?{' '}
           <Link to="/sign-up" className={authLinkStrong}>

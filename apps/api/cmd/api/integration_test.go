@@ -111,7 +111,7 @@ func TestIntegration(t *testing.T) {
 
 	repos := repositories.New(db)
 	mirror := mirrorUser(&repos.User)
-	auth := newAuth(cfg, mirror, nil, recordSignIn(&repos.Activity), logger)
+	auth := newAuth(cfg, mirror, nil, recordSignIn(&repos.Activity), &repos.User, logger)
 	defer auth.CloseSystems()
 	defer auth.ClosePlugins()
 
@@ -383,6 +383,7 @@ func TestIntegration(t *testing.T) {
 	}
 
 	totpFlow(t, call, userToken, userEmail, userPass)
+	oidcFlow(t, application)
 
 	// A browser request from another site is refused before it is authenticated.
 	folder := map[string]string{"encrypted_name": base64.StdEncoding.EncodeToString([]byte("folder"))}

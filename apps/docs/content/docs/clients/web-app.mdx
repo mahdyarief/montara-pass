@@ -15,7 +15,8 @@ bun run dev:web-ui  # http://localhost:5173, proxies /api to the API
 
 | Route | What it does |
 | --- | --- |
-| `/sign-up`, `/sign-in` | Account, with the sign-in password |
+| `/sign-up`, `/sign-in` | Account, with the sign-in password, a passkey, Google or OIDC (the buttons the server's `sign-in-options` offer) |
+| `/auth/callback` | Where Google and OIDC come back: the TOTP step (a code, or a passkey instead) when the account has TOTP on, then the vault gate |
 | `/vault` | Items: add, edit, favorite, move to a folder, share, trash |
 | `/settings` | Settings: create, rename and delete folders, see shared items, and import or export the vault (General), the profile, and how the account signs in (Security) |
 | `/trash` | Restore or permanently delete trashed items |

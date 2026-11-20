@@ -30,6 +30,14 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `RESEND_API_KEY` | none | Resend API key. Required with `FROM_ADDRESS`. |
 | `GOOGLE_CLIENT_ID` | none | Google OAuth client. Empty disables Google sign-in. |
 | `GOOGLE_CLIENT_SECRET` | none | Google OAuth secret. |
+| `OIDC_ISSUER` | none | OIDC issuer URL with a discovery document (Pocket ID, Keycloak, Authentik). Empty disables OIDC sign-in; an issuer that cannot be reached at boot turns it off with a log line. |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | none | The OIDC client. All three come together. |
+| `OIDC_NAME` | `SSO` | What the OIDC button says, e.g. `Pocket ID`. |
+| `OIDC_REDIRECT_URL` | derived | The web app's OIDC callback, when a proxy rewrites the host. Default `AUTH_BASE_URL/api/v1/auth/oauth2/callback/oidc`. |
+| `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | Only a sign-in whose email the provider verified gets in, and only such one is made an admin. |
+| `OIDC_AUTO_PROVISION` | `true` | Create an account for an OIDC email no account has (Cloud Edition). `false` refuses it with `error=no-access` and keeps nothing. |
+| `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | With OIDC configured, `true` refuses email and password sign-in (`/email-password/*` answers 404) and both apps hide the form. |
+| `ADMIN_BASE_URL` | none | Public URL of the admin panel, for its own OIDC callback. https, except on localhost. Empty: the admin panel has no OIDC sign-in. Signing in there through OIDC makes the account a super user, so the provider decides who the admins are (Pocket ID: the client's allowed groups). |
 | `PASSKEY_RP_ID` | host of `AUTH_BASE_URL` | The domain account passkeys are made for. A passkey works on that domain and its subdomains, so `montarapass.com` serves `app.montarapass.com` too. Changing it orphans every passkey made before. |
 | `TURNSTILE_SECRET` | none | Cloud Edition: the [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) secret key. Set, sign-up and signed-out password reset answer 403 without a valid token. Build the image with the widget's site key as `--build-arg VITE_TURNSTILE_SITE_KEY=...` so the web app shows it. Empty turns the check off. |
 | `TURNSTILE_HOSTNAMES` | host of `AUTH_BASE_URL` | Comma-separated hosts a Turnstile token is accepted from. Never list `localhost` in production. |

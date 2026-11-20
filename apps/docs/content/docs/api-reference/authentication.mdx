@@ -4,7 +4,7 @@ description: Signing up, signing in and keeping a session, served by Authula.
 ---
 
 Sign-in is handled by [Authula](https://github.com/Authula/authula), mounted
-at `/api/v1/auth`. It offers email and password, magic links and Google. This page
+at `/api/v1/auth`. It offers email and password, magic links, passkeys, Google and OIDC. This page
 covers the routes the clients use; the rest follow Authula's own documentation.
 
 These routes are **not** wrapped in the response envelope.
@@ -46,6 +46,68 @@ Content-Type: application/json
 | Access token | 15 minutes |
 | Refresh token | 24 hours |
 | Session cookie | 7 days |
+
+## Google and OIDC
+
+A redirect sign-in. The app asks for the provider's URL, the browser goes
+there and comes back through the API's callback, which redirects to the
+app's `/auth/callback` page.
+
+```http
+GET /api/v1/auth/sign-in-options
+```
+
+```json
+{ "password": true, "google": true, "oidc": { "name": "Pocket ID" }, "admin_oidc": true }
+```
+
+```http
+GET /api/v1/auth/oauth2/authorize/{google|oidc|oidc-admin}?redirect_to=/auth/callback
+```
+
+answers `{ "auth_url": "…" }` and sets the flow cookies. `redirect_to` is a
+path: each provider calls back on its app's own origin (`oidc` on
+`AUTH_BASE_URL`, `oidc-admin` on `ADMIN_BASE_URL`). The callback then redirects
+to one of:
+
+| Location | Means |
+| --- | --- |
+| `/auth/callback` | Signed in: a session cookie is set, which `POST /api/v1/auth/token` trades for a token pair |
+| `/auth/callback?totp=1` | The account has TOTP on: no session yet, the pending token is in an HttpOnly cookie. Answer it with `/totp/verify` (no `X-TOTP-Token` needed) or a passkey |
+| `/auth/callback?error=…` | The provider said no, or the sign-in failed after it (`account conflict`, `invalid request`, …) |
+
+A redirect sign-in never takes the browser's current session: it cannot
+attach the Google or OIDC account to whoever was signed in there. A verified
+email signs in to its existing account; a new one gets an account in the Cloud
+Edition only.
+
+An OIDC sign-in then passes a gate, as tera-router-provider's does, before any
+session, TOTP step or token:
+
+| Case | Result |
+| --- | --- |
+| New email, `OIDC_AUTO_PROVISION=false`, or unverified while `OIDC_REQUIRE_EMAIL_VERIFIED` | The account just made is deleted; `/auth/callback?error=no-access` |
+| Through the admin panel's provider (`oidc-admin`), verified email | The account becomes a super user |
+| Through the web app's provider (`oidc`) | A plain sign-in; the role is not touched |
+
+`sign-in-options` also answers `password: false` while
+`OIDC_DISABLE_PASSWORD_LOGIN` makes OIDC the only way in. The admin panel reads
+the role from `GET /api/v1/me/role`.
+
+## Passkey instead of the TOTP code
+
+A sign-in stopped at the TOTP step can be finished with one of the account's
+passkeys. Both calls take the pending token (`X-TOTP-Token`, or the cookie).
+
+```http
+POST /api/v1/auth/passkey/second-factor/options
+POST /api/v1/auth/passkey/second-factor/verify   { "ceremony": "…", "credential": {…} }
+```
+
+Options answer `404` when the account has no passkey and `401` without a
+pending sign-in. Verify answers like `POST /passkey/sign-in`, with the
+passkey's sealed vault key, and uses the pending token up. Both count against
+the TOTP step's per-account rate limit.
 
 ## Refresh the access token
 

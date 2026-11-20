@@ -17,6 +17,7 @@ import { Route as appPlansIndexRouteImport } from './routes/(app)/plans/index'
 import { Route as appPurchasesIndexRouteImport } from './routes/(app)/purchases/index'
 import { Route as appSecurityIndexRouteImport } from './routes/(app)/security/index'
 import { Route as appSubscriptionsIndexRouteImport } from './routes/(app)/subscriptions/index'
+import { Route as AuthCallbackIndexRouteImport } from './routes/auth/callback/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,6 +58,11 @@ const appSubscriptionsIndexRoute = appSubscriptionsIndexRouteImport.update({
   path: '/subscriptions/',
   getParentRoute: () => appRouteRoute,
 } as any)
+const AuthCallbackIndexRoute = AuthCallbackIndexRouteImport.update({
+  id: '/auth/callback/',
+  path: '/auth/callback/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/purchases/': typeof appPurchasesIndexRoute
   '/security/': typeof appSecurityIndexRoute
   '/subscriptions/': typeof appSubscriptionsIndexRoute
+  '/auth/callback/': typeof AuthCallbackIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/purchases': typeof appPurchasesIndexRoute
   '/security': typeof appSecurityIndexRoute
   '/subscriptions': typeof appSubscriptionsIndexRoute
+  '/auth/callback': typeof AuthCallbackIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/(app)/purchases/': typeof appPurchasesIndexRoute
   '/(app)/security/': typeof appSecurityIndexRoute
   '/(app)/subscriptions/': typeof appSubscriptionsIndexRoute
+  '/auth/callback/': typeof AuthCallbackIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/purchases/'
     | '/security/'
     | '/subscriptions/'
+    | '/auth/callback/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -106,6 +116,7 @@ export interface FileRouteTypes {
     | '/purchases'
     | '/security'
     | '/subscriptions'
+    | '/auth/callback'
   id:
     | '__root__'
     | '/'
@@ -116,12 +127,14 @@ export interface FileRouteTypes {
     | '/(app)/purchases/'
     | '/(app)/security/'
     | '/(app)/subscriptions/'
+    | '/auth/callback/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   appRouteRoute: typeof appRouteRouteWithChildren
   SignInIndexRoute: typeof SignInIndexRoute
+  AuthCallbackIndexRoute: typeof AuthCallbackIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -182,6 +195,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof appSubscriptionsIndexRouteImport
       parentRoute: typeof appRouteRoute
     }
+    '/auth/callback/': {
+      id: '/auth/callback/'
+      path: '/auth/callback'
+      fullPath: '/auth/callback/'
+      preLoaderRoute: typeof AuthCallbackIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -209,6 +229,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   appRouteRoute: appRouteRouteWithChildren,
   SignInIndexRoute: SignInIndexRoute,
+  AuthCallbackIndexRoute: AuthCallbackIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

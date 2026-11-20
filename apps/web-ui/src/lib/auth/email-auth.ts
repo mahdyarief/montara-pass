@@ -13,7 +13,7 @@ import { RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../constants/auth'
 import { useVaultStore } from '../stores/vault'
 import { clearAuthTokens, setAuthTokens } from './token-storage'
 
-export function storeSignIn(data: SignInData) {
+export function storeSignIn(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
   if (!data.access_token) {
     throw new Error('Sign-in response did not include an access token')
   }
@@ -47,7 +47,7 @@ export async function signInWithEmail(body: SignInDto): Promise<{ totpToken?: st
  * a backup code. Backup codes are lowercase; a phone keyboard may have
  * capitalised one.
  */
-export async function verifyTotp(totpToken: string, code: string) {
+export async function verifyTotp(totpToken: string | undefined, code: string) {
   try {
     const res = isTotpCode(code)
       ? await services.auth.totpVerify(totpToken, code)

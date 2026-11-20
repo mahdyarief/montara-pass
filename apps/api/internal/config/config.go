@@ -91,6 +91,12 @@ type ConfigAuth struct {
 	ResendAPIKey       string
 	GoogleClientID     string
 	GoogleClientSecret string
+	// OIDC is sign-in through any OpenID Connect provider with discovery.
+	OIDC ConfigOIDC
+	// AdminBaseURL is the admin panel's public URL. Its OIDC sign-in comes
+	// back there, since the panel proxies /api from its own origin. Empty: no
+	// OIDC for the admin panel.
+	AdminBaseURL string
 	// PasskeyRPID is the domain account passkeys are made for. A passkey
 	// works on that domain and its subdomains only, so changing it orphans
 	// every passkey made before. Defaults to the host of BaseURL.
@@ -99,6 +105,45 @@ type ConfigAuth struct {
 	// turns it off; the hostnames are the ones a token is accepted from.
 	TurnstileSecret    string
 	TurnstileHostnames string
+}
+
+// ConfigOIDC configures OIDC sign-in (Pocket ID or any issuer with
+// discovery). An empty Issuer turns it off. The three endpoints are filled
+// from the issuer's discovery document at boot. Signing in to the admin
+// panel through it makes the account a super user: the provider's client
+// restrictions (Pocket ID's allowed groups) decide who that may be.
+type ConfigOIDC struct {
+	Issuer       string
+	ClientID     string
+	ClientSecret string
+	// Name is what the sign-in button says, e.g. "Pocket ID".
+	Name string
+	// RedirectURL is the web app's callback registered at the provider, for a
+	// proxy that rewrites the host; derived from BaseURL when empty.
+	RedirectURL string
+	// RequireEmailVerified lets in (and promotes) only a sign-in whose email
+	// the provider marked verified.
+	RequireEmailVerified bool
+	// AutoProvision keeps the account an OIDC sign-in just made for an email
+	// no account had. Off, such a sign-in is refused and nothing is kept.
+	AutoProvision bool
+	// DisablePasswordLogin refuses email and password sign-in while OIDC is
+	// configured, so it is the only way in.
+	DisablePasswordLogin bool
+
+	AuthURL     string
+	TokenURL    string
+	UserInfoURL string
+}
+
+// Enabled reports whether OIDC sign-in is configured.
+func (o ConfigOIDC) Enabled() bool { return o.Issuer != "" }
+
+// PasswordLogin reports whether email and password sign-in is accepted. It is
+// off only when OIDC_DISABLE_PASSWORD_LOGIN is set while OIDC is configured,
+// so SSO can be made the only way in.
+func (c Config) PasswordLogin() bool {
+	return !(c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Enabled())
 }
 
 type ConfigApp struct {

@@ -1,3 +1,10 @@
+import type {
+  AuthorizeData,
+  PasskeyCeremony,
+  PasskeySignInData,
+  SignInOptions,
+  TokenPair,
+} from '@montara-pass/shared/api/models/user'
 import type { AxiosResponse } from 'axios'
 
 import type { SignInDto } from '../../dtos/auth/schema'
@@ -13,8 +20,28 @@ export type AuthResources = {
   totpEnable: (password: string) => Promise<AxiosResponse<TotpSetup>>
   /** Takes the account password and a code from the app or a backup code. */
   totpDisable: (password: string, code: string) => Promise<AxiosResponse<unknown>>
-  /** Answers the TOTP step with a code from the authenticator app. */
-  totpVerify: (totpToken: string, code: string) => Promise<AxiosResponse<SignInData>>
+  /**
+   * Answers the TOTP step with a code from the authenticator app. No token for
+   * an OIDC sign-in: the API reads its HttpOnly cookie.
+   */
+  totpVerify: (totpToken: string | undefined, code: string) => Promise<AxiosResponse<SignInData>>
   /** Answers the TOTP step with a backup code. */
-  totpVerifyBackupCode: (totpToken: string, code: string) => Promise<AxiosResponse<SignInData>>
+  totpVerifyBackupCode: (
+    totpToken: string | undefined,
+    code: string
+  ) => Promise<AxiosResponse<SignInData>>
+  /** Begins answering the TOTP step with a passkey instead: 404 when the account has none. */
+  passkeySecondFactorOptions: (totpToken?: string) => Promise<AxiosResponse<PasskeyCeremony>>
+  passkeySecondFactorVerify: (
+    totpToken: string | undefined,
+    body: { ceremony: string; credential: unknown }
+  ) => Promise<AxiosResponse<PasskeySignInData>>
+  /** The signed-in user's role: the admin panel lets in only super users. */
+  role: () => Promise<AxiosResponse<{ data: { role: 'user' | 'super_user' } }>>
+  /** The redirect sign-ins the server offers. */
+  signInOptions: () => Promise<AxiosResponse<SignInOptions>>
+  /** Begins an OIDC sign-in: the provider's URL, with the flow cookies set. */
+  authorize: (provider: string, redirectTo: string) => Promise<AxiosResponse<AuthorizeData>>
+  /** A token pair for the session cookie a redirect sign-in set. */
+  token: () => Promise<AxiosResponse<TokenPair>>
 }

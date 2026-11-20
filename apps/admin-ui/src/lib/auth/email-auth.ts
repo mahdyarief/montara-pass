@@ -12,16 +12,15 @@ export const SUPER_USER_QUERY_KEY = ['super-user']
 const status = (error: unknown) => (error as AxiosError | undefined)?.response?.status
 
 /**
- * Whether the signed-in user is a super user. No endpoint answers the role,
- * so this asks for one that only a super user may read: 403 means a plain
- * user, 401 a dead session.
+ * Whether the signed-in user is a super user, from GET /me/role; a dead
+ * session (401) is not one either. An OIDC sign-in to the admin panel makes
+ * its account one (apps/api oidcGate).
  */
 export async function isSuperUser() {
   try {
-    await services.plans.list()
-    return true
+    return (await services.auth.role()).data.data.role === 'super_user'
   } catch (error) {
-    if (status(error) === 401 || status(error) === 403) return false
+    if (status(error) === 401) return false
     throw error
   }
 }
@@ -51,7 +50,7 @@ export async function signInWithEmail(body: SignInDto): Promise<{ totpToken?: st
  * a backup code. Backup codes are lowercase; a phone keyboard may have
  * capitalised one.
  */
-export async function verifyTotp(totpToken: string, code: string) {
+export async function verifyTotp(totpToken: string | undefined, code: string) {
   let res
   try {
     res = /^\d{6}$/.test(code)
@@ -88,7 +87,7 @@ export async function confirmTotp(totpToken: string, code: string) {
  * Store the tokens for the axios interceptor in client-fetch.ts; anyone but a
  * super user is signed out again.
  */
-async function startSession(data: SignInData) {
+export async function startSession(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
   if (!data.access_token) {
     throw new Error('The server did not start a session. Try signing in again.')
   }

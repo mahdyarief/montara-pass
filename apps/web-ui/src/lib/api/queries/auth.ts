@@ -15,6 +15,18 @@ const profile = () =>
     },
   })
 
+/** The redirect sign-ins the server offers; they change only with its config. */
+const signInOptions = () =>
+  queryOptions({
+    queryKey: ['sign-in-options'],
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      return services.auth.signInOptions()
+    },
+  })
+
 export const authQueries = {
   profile,
+  signInOptions,
 } as const

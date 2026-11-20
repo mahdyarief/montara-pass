@@ -139,13 +139,16 @@ func run() error {
 		logger.Info("restored ip blocks", "restored", restored, "of", len(active))
 	}
 
+	// The OIDC endpoints come from the issuer's discovery document.
+	resolveOIDC(&cfg, logger)
+
 	// Authula reads its email templates when it is built.
 	if err := emails.Install(); err != nil {
 		return fmt.Errorf("install email templates: %w", err)
 	}
 
 	// Creating the instance runs Authula's own migrations.
-	auth := newAuth(cfg, mirror, saveCustomer(application), recordSignIn(&repos.Activity), logger)
+	auth := newAuth(cfg, mirror, saveCustomer(application), recordSignIn(&repos.Activity), &repos.User, logger)
 	application.Auth = auth
 	registerPasskeyRoutes(auth, application)
 	registerTimeZoneOnMe(auth, &repos.User)

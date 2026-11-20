@@ -1,30 +1,56 @@
 import { TotpCodeSchema } from '@montara-pass/shared/api/dtos/auth/schema'
+import { passkeyCancelled, passkeysSupported } from '@montara-pass/shared/auth/passkey'
 import { cn } from '@montara-pass/shared/cn'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
+import { IconFingerprint } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { useAppForm } from '@/hooks/form'
 import { verifyTotp } from '@/lib/auth/email-auth'
+import { verifyWithPasskey } from '@/lib/auth/passkey-auth'
 import { HOME_PATH } from '@/lib/constants/auth'
 
 import AuthShell, { authLink } from './auth-shell'
 
 interface TotpFormProps {
-  /** From the sign-in that stopped at this step. */
-  totpToken: string
+  /**
+   * From the sign-in that stopped at this step. A Google or OIDC sign-in has
+   * none: the API keeps it in an HttpOnly cookie.
+   */
+  totpToken?: string
   onBack: () => void
 }
 
-/** The second step of signing in, for an account that turned TOTP on. */
+/**
+ * The second step of signing in, for an account that turned TOTP on: a code
+ * from the app, a backup code, or one of the account's passkeys instead.
+ */
 export default function TotpForm({ totpToken, onBack }: TotpFormProps) {
   const navigate = useNavigate()
   // What the server said, as opposed to what the field says about itself.
   const [error, setError] = useState('')
   // A backup code is longer than six digits and has letters: it gets a plain field.
   const [backup, setBackup] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+
+  // A passkey verifies the user, so it stands for the code. One that seals
+  // the vault key opens the vault as well.
+  const verifyPasskey = async () => {
+    setError('')
+    setPasskeyBusy(true)
+    try {
+      await verifyWithPasskey(totpToken)
+      await navigate({ to: HOME_PATH, replace: true })
+    } catch (err) {
+      if (!passkeyCancelled(err)) setError(errorMessage(err, 'Verification with a passkey failed'))
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   const form = useAppForm({
     defaultValues: { code: '' },
@@ -102,6 +128,20 @@ export default function TotpForm({ totpToken, onBack }: TotpFormProps) {
           />
         </form.AppForm>
       </form>
+
+      {passkeysSupported() && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={passkeyBusy}
+          onClick={() => void verifyPasskey()}
+        >
+          <IconFingerprint />
+          {passkeyBusy ? 'Waiting for your passkey…' : 'Use a passkey instead'}
+        </Button>
+      )}
     </AuthShell>
   )
 }

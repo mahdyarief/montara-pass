@@ -79,9 +79,15 @@ var authRouteMappings = []authulamodels.RouteMapping{
 			"POST:/email-password/request-password-reset",
 			"POST:/email-password/change-password",
 			"/magic-link/*",
-			"/oauth2/*",
 		},
 		Plugins: []string{sessionAuthOptional, totpIntercept},
+	},
+	// A redirect sign-in takes no session: Authula would turn one signed in
+	// already into a Link, and attach the Google or OIDC account to whoever
+	// that browser was signed in as.
+	{
+		Paths:   []string{"/oauth2/*"},
+		Plugins: []string{totpIntercept},
 	},
 	{
 		Paths: []string{
@@ -235,15 +241,17 @@ func totpTokenToCookie(reqCtx *authulamodels.RequestContext) error {
 	return nil
 }
 
-// totpVerifyUser returns, for a request answering the TOTP step, the user its
-// pending token was issued to, so attempts are counted per account however
-// many tokens and IPs they come from; "" for any other request.
+// totpVerifyUser returns, for a request answering the TOTP step (with a code,
+// or with a passkey in its place), the user its pending token was issued
+// to, so attempts are counted per account however many tokens and IPs they
+// come from; "" for any other request.
 func totpVerifyUser(auth *authula.Auth) func(fiber.Ctx) string {
 	tokens := auth.ServiceRegistry.Get(authulamodels.ServiceToken.String()).(authulaservices.TokenService)
 	verifications := auth.ServiceRegistry.Get(authulamodels.ServiceVerification.String()).(authulaservices.VerificationService)
 
 	return func(c fiber.Ctx) string {
-		if c.Method() != fiber.MethodPost || !strings.HasPrefix(c.Path(), authBasePath+"/totp/verify") {
+		if c.Method() != fiber.MethodPost || !(strings.HasPrefix(c.Path(), authBasePath+"/totp/verify") ||
+			strings.HasPrefix(c.Path(), authBasePath+passkeySecondFactorPath+"/")) {
 			return ""
 		}
 		token := c.Get(totpTokenHeader)
@@ -523,12 +531,19 @@ func (i tokenIssuer) route() authulamodels.Route {
 // mirror runs after every user it creates or updates. customer, when set,
 // runs after mirror on every user it creates. signedIn runs after every
 // session it creates.
-func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error, signedIn func(*authulamodels.Session) error, logger *slog.Logger) *authula.Auth {
+func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error, signedIn func(*authulamodels.Session) error, users *repositories.UserRepository, logger *slog.Logger) *authula.Auth {
+	// Assigned below; the hooks that use it (the password reset hook, the
+	// OIDC gate) only run once requests arrive.
+	var auth *authula.Auth
+
 	sessionHooks := &authulamodels.ServiceHooks[authulamodels.Session]{}
 	sessionHooks.RegisterAfterCreate(signedIn)
 
+	// created tells the OIDC gate whether a sign-in just made its user.
+	created := newCreatedUsers()
 	userHooks := &authulamodels.ServiceHooks[authulamodels.User]{}
 	userHooks.RegisterAfterCreate(mirror)
+	userHooks.RegisterAfterCreate(created.mark)
 	userHooks.RegisterAfterUpdate(mirror)
 	if customer != nil {
 		userHooks.RegisterAfterCreate(customer)
@@ -600,6 +615,27 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 	if !googleEnabled {
 		logger.Warn("google sign-in disabled: google-client-id is not set")
 	}
+	oidcEnabled := cfg.Auth.OIDC.Enabled()
+	oidcAdminEnabled := oidcEnabled && cfg.Auth.AdminBaseURL != ""
+	if !oidcEnabled {
+		logger.Info("oidc sign-in disabled: oidc-issuer is not set")
+	}
+	// The endpoints come from the issuer's discovery document (resolveOIDC).
+	// Authula signs a sign-in in to an existing user only when the provider
+	// marks the email verified.
+	oidcConfig := func(enabled *bool, redirectURL string) oauth2plugintypes.ProviderConfig {
+		return oauth2plugintypes.ProviderConfig{
+			Enabled:            enabled,
+			ClientID:           cfg.Auth.OIDC.ClientID,
+			ClientSecret:       cfg.Auth.OIDC.ClientSecret,
+			RedirectURL:        redirectURL,
+			AuthURL:            cfg.Auth.OIDC.AuthURL,
+			TokenURL:           cfg.Auth.OIDC.TokenURL,
+			UserInfoURL:        cfg.Auth.OIDC.UserInfoURL,
+			Scopes:             []string{"openid", "email", "profile"},
+			EmailVerifiedField: "email_verified",
+		}
+	}
 
 	// Only the Community Edition may run without (see validateFlag). The
 	// email-password plugin then sends nothing, and a magic link could not
@@ -618,8 +654,6 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		logger.Warn("auth emails disabled: resend-api-key is not set; no password reset or magic-link sign-in, change SUPER_USER to reset the password")
 	}
 
-	// Set below; the password reset hook runs only once requests arrive.
-	var auth *authula.Auth
 	auth = authula.New(&authula.AuthConfig{
 		Config: authConfig,
 		Plugins: append(plugins,
@@ -669,7 +703,7 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 				SecureCookie: cfg.App.Env != config.EnvDevelopment,
 			}),
 			oauth2plugin.New(oauth2plugintypes.OAuth2PluginConfig{
-				Enabled: googleEnabled,
+				Enabled: googleEnabled || oidcEnabled,
 				Providers: map[string]oauth2plugintypes.ProviderConfig{
 					"google": {
 						// A pointer since Authula v1.50: nil would mean enabled.
@@ -678,6 +712,9 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 						ClientSecret: cfg.Auth.GoogleClientSecret,
 						RedirectURL:  authConfig.BaseURL + authBasePath + "/oauth2/callback/google",
 					},
+					// One client, two callbacks: each app finishes on its own origin.
+					oidcProvider:      oidcConfig(&oidcEnabled, oidcRedirectURL(cfg)),
+					oidcAdminProvider: oidcConfig(&oidcAdminEnabled, oidcCallback(cfg.Auth.AdminBaseURL, oidcAdminProvider)),
 				},
 			}),
 		),
@@ -714,6 +751,53 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		Matcher: isTOTPVerify,
 		Handler: totpTokenToCookie,
 	})
+	// Right after the TOTP intercept (5), before the session cookie (10).
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookAfter,
+		Matcher: isRedirectCallback,
+		Handler: redirectToTOTPStep,
+		Order:   6,
+	})
+	// A callback that failed is sent back to the app as well. A completion
+	// hook: after hooks stop at the first one once a handler has failed.
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookOnComplete,
+		Matcher: isRedirectCallback,
+		Handler: redirectFailedCallback,
+	})
+	// The OIDC gate (see oidcGate): Order 4 runs it before the TOTP intercept
+	// (5), the session cookie (10) and the tokens (15), so a refusal leaves
+	// none of them. Only the admin panel's provider promotes.
+	gate := oidcGate{
+		autoProvision:   cfg.Auth.OIDC.AutoProvision,
+		requireVerified: cfg.Auth.OIDC.RequireEmailVerified,
+		isNew:           created.take,
+		user: func(ctx context.Context, id string) (*authulamodels.User, error) {
+			return auth.CoreServices().UserService.GetByID(ctx, id)
+		},
+		remove: func(ctx context.Context, id uuid.UUID) error {
+			if err := auth.CoreServices().UserService.Delete(ctx, id.String()); err != nil {
+				return err
+			}
+			return users.Delete(ctx, id)
+		},
+	}
+	auth.RegisterHook(authulamodels.Hook{Stage: authulamodels.HookAfter, Matcher: isOIDCSignIn(oidcProvider), Handler: gate.hook, Order: 4})
+	adminGate := gate
+	adminGate.promote = func(ctx context.Context, u *authulamodels.User) error {
+		// Mirrored first: Authula only logs a failed after-create hook.
+		if err := mirror(u); err != nil {
+			return err
+		}
+		id, err := uuid.Parse(u.ID)
+		if err != nil {
+			return err
+		}
+		return users.SetRole(ctx, id, constant.RoleSuperUser)
+	}
+	auth.RegisterHook(authulamodels.Hook{Stage: authulamodels.HookAfter, Matcher: isOIDCSignIn(oidcAdminProvider), Handler: adminGate.hook, Order: 4})
+
+	auth.RegisterRoute(signInOptionsRoute(googleEnabled, oidcEnabled, oidcAdminEnabled, cfg.Auth.OIDC.Name, cfg.PasswordLogin()))
 	auth.RegisterHook(authulamodels.Hook{
 		Stage:   authulamodels.HookAfter,
 		Handler: addTOTPTokenToResponse,
@@ -729,4 +813,89 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 	})
 
 	return auth
+}
+
+// isRedirectCallback matches a provider sending the browser back from a
+// Google or OIDC sign-in.
+func isRedirectCallback(reqCtx *authulamodels.RequestContext) bool {
+	return reqCtx.Method == http.MethodGet && strings.HasPrefix(reqCtx.Path, authBasePath+"/oauth2/callback/")
+}
+
+// redirectToTOTPStep keeps a redirect sign-in a redirect when it stops at the
+// TOTP step. The totp plugin answers it with JSON {"totp_redirect": true},
+// which would leave the browser on a page of JSON (and a Location header
+// with status 200, which no browser follows). The app's callback page gets
+// ?totp=1 instead; the pending token stays in its HttpOnly cookie, out of
+// the URL.
+func redirectToTOTPStep(reqCtx *authulamodels.RequestContext) error {
+	if reqCtx.RedirectURL == "" {
+		return nil
+	}
+	var body struct {
+		TOTPRedirect bool `json:"totp_redirect"`
+	}
+	if err := json.Unmarshal(reqCtx.ResponseBody, &body); err != nil || !body.TOTPRedirect {
+		return nil
+	}
+	target, err := url.Parse(reqCtx.RedirectURL)
+	if err != nil {
+		return err
+	}
+	q := target.Query()
+	q.Set("totp", "1")
+	target.RawQuery = q.Encode()
+	reqCtx.RedirectURL = target.String()
+	reqCtx.ResponseStatus = http.StatusFound
+	return nil
+}
+
+// signInOptionsRoute is GET /sign-in-options: which sign-ins this server
+// offers, so the apps show only the buttons that work. OIDC's name is
+// what its button says. admin_oidc tells the admin panel whether its own
+// OIDC callback is set up (admin-base-url).
+func signInOptionsRoute(google, oidc, adminOIDC bool, oidcName string, password bool) authulamodels.Route {
+	return authulamodels.Route{
+		Method: http.MethodGet,
+		Path:   "/sign-in-options",
+		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			reqCtx, _ := authulamodels.GetRequestContext(r.Context())
+			var named any
+			if oidc {
+				named = map[string]any{"name": oidcName}
+			}
+			reqCtx.SetJSONResponse(http.StatusOK, map[string]any{
+				// False while OIDC_DISABLE_PASSWORD_LOGIN makes SSO the only way in.
+				"password":   password,
+				"google":     google,
+				"oidc":       named,
+				"admin_oidc": adminOIDC,
+			})
+		}),
+	}
+}
+
+// redirectCallbackPath is where both apps finish a redirect sign-in. It is a
+// path, not a URL: each app's provider calls back on that app's own origin,
+// so the browser lands on the right one.
+const redirectCallbackPath = "/auth/callback"
+
+// redirectFailedCallback sends a callback that failed (the provider said no,
+// an account conflict, the Community Edition refusing a new account) back to
+// the app's callback page with ?error=<the API's message>, instead of
+// leaving the browser on a page of JSON at the API's URL.
+func redirectFailedCallback(reqCtx *authulamodels.RequestContext) error {
+	if reqCtx.ResponseStatus < http.StatusBadRequest {
+		return nil
+	}
+	var body struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(reqCtx.ResponseBody, &body); err != nil || body.Message == "" {
+		body.Message = "sign-in failed"
+	}
+	headers := make(http.Header)
+	headers.Set("Location", redirectCallbackPath+"?"+url.Values{"error": {body.Message}}.Encode())
+	headers.Set("Cache-Control", "no-store")
+	reqCtx.SetResponse(http.StatusFound, headers, nil)
+	return nil
 }

@@ -1,0 +1,35 @@
+import { REDIRECT_CALLBACK_PATH } from '@montara-pass/shared/auth/redirect'
+
+import { throwApiError } from '../api/api-error'
+import { services } from '../api/services'
+import { storeSignIn } from './email-auth'
+
+/** The providers the web app signs in with by redirect (apps/api authula.go). */
+export type RedirectProvider = 'google' | 'oidc'
+
+/**
+ * Leave for Google or the OIDC provider. The API sets its flow cookies and
+ * answers the provider's URL; the browser comes back to
+ * REDIRECT_CALLBACK_PATH on this origin, signed in or at the TOTP step.
+ */
+export async function startRedirectSignIn(provider: RedirectProvider) {
+  try {
+    const { auth_url } = await services.auth.authorize(provider, REDIRECT_CALLBACK_PATH)
+    window.location.assign(auth_url)
+  } catch (error) {
+    throwApiError(error)
+  }
+}
+
+/**
+ * Finish a redirect sign-in that needed no second step: trade the session
+ * cookie the provider's callback set for a token pair, as the other ways in
+ * leave one.
+ */
+export async function completeRedirectSignIn() {
+  try {
+    storeSignIn(await services.auth.token())
+  } catch (error) {
+    throwApiError(error)
+  }
+}

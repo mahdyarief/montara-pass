@@ -13,6 +13,7 @@ import (
 	"time"
 
 	authulaenv "github.com/Authula/authula/env"
+	authulautil "github.com/Authula/authula/util"
 	"github.com/joho/godotenv"
 
 	"montara-pass/api/internal/config"
@@ -107,6 +108,15 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.Auth.GoogleClientID, "google-client-id", envString("GOOGLE_CLIENT_ID", ""), "Google OAuth client ID (empty disables Google sign-in)")
 	flag.StringVar(&cfg.Auth.PasskeyRPID, "passkey-rp-id", envString("PASSKEY_RP_ID", ""), "Domain account passkeys are made for, e.g. montarapass.com; changing it orphans existing passkeys (default the host of auth-base-url)")
 	flag.StringVar(&cfg.Auth.GoogleClientSecret, "google-client-secret", envString("GOOGLE_CLIENT_SECRET", ""), "Google OAuth client secret")
+	flag.StringVar(&cfg.Auth.OIDC.Issuer, "oidc-issuer", envString("OIDC_ISSUER", ""), "OIDC issuer URL with a discovery document (Pocket ID, Keycloak, Authentik, …); empty disables OIDC sign-in")
+	flag.StringVar(&cfg.Auth.OIDC.ClientID, "oidc-client-id", envString("OIDC_CLIENT_ID", ""), "OIDC client ID")
+	flag.StringVar(&cfg.Auth.OIDC.ClientSecret, "oidc-client-secret", envString("OIDC_CLIENT_SECRET", ""), "OIDC client secret")
+	flag.StringVar(&cfg.Auth.OIDC.Name, "oidc-name", envString("OIDC_NAME", "SSO"), "What the OIDC sign-in button says, e.g. Pocket ID")
+	flag.StringVar(&cfg.Auth.OIDC.RedirectURL, "oidc-redirect-url", envString("OIDC_REDIRECT_URL", ""), "The web app's OIDC callback registered at the provider, behind a proxy that rewrites the host (default <auth-base-url>/api/v1/auth/oauth2/callback/oidc)")
+	flag.BoolVar(&cfg.Auth.OIDC.RequireEmailVerified, "oidc-require-email-verified", envBool("OIDC_REQUIRE_EMAIL_VERIFIED", true), "Let in, and make admins of, only OIDC sign-ins whose email the provider verified")
+	flag.BoolVar(&cfg.Auth.OIDC.AutoProvision, "oidc-auto-provision", envBool("OIDC_AUTO_PROVISION", true), "Create an account for an OIDC sign-in whose email no account has (false refuses it)")
+	flag.BoolVar(&cfg.Auth.OIDC.DisablePasswordLogin, "oidc-disable-password-login", envBool("OIDC_DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in while OIDC is configured (makes SSO the only way in)")
+	flag.StringVar(&cfg.Auth.AdminBaseURL, "admin-base-url", envString("ADMIN_BASE_URL", ""), "Public URL of the admin panel, e.g. https://admin.example.com: its OIDC sign-in comes back there (empty: no OIDC for the admin panel)")
 	flag.StringVar(&cfg.Auth.TurnstileSecret, "turnstile-secret", envString("TURNSTILE_SECRET", ""), "Cloudflare Turnstile secret key guarding sign-up and password reset (empty disables the check)")
 	flag.StringVar(&cfg.Auth.TurnstileHostnames, "turnstile-hostnames", envString("TURNSTILE_HOSTNAMES", ""), "Comma-separated hostnames a Turnstile token is accepted from (default the host of auth-base-url)")
 
@@ -261,6 +271,32 @@ func validateFlag(cfg *config.Config) {
 		log.Fatal("flags google-client-id and google-client-secret must be provided together")
 	}
 
+	// OIDC: issuer, client id and secret come together. The issuer is a URL
+	// (a path is fine: Keycloak realms have one); its discovery document is
+	// read at boot (resolveOIDC).
+	oidc := &cfg.Auth.OIDC
+	if (oidc.Issuer == "") != (oidc.ClientID == "") || (oidc.ClientID == "") != (oidc.ClientSecret == "") {
+		log.Fatal("flags oidc-issuer, oidc-client-id and oidc-client-secret must be provided together")
+	}
+	if oidc.Enabled() {
+		if !absoluteHTTPURL(oidc.Issuer) {
+			log.Fatalf("flag oidc-issuer: %q must be an absolute http(s) URL like https://id.example.com", oidc.Issuer)
+		}
+		oidc.Issuer = strings.TrimSuffix(oidc.Issuer, "/")
+		if oidc.RedirectURL != "" && !httpsOrLocal(oidc.RedirectURL) {
+			log.Fatalf("flag oidc-redirect-url: %q must be an absolute https URL (http only for localhost)", oidc.RedirectURL)
+		}
+	}
+	if cfg.Auth.AdminBaseURL != "" {
+		if !absoluteHTTPURL(cfg.Auth.AdminBaseURL) {
+			log.Fatalf("flag admin-base-url: %q must be an absolute http(s) URL like https://admin.example.com", cfg.Auth.AdminBaseURL)
+		}
+		cfg.Auth.AdminBaseURL = strings.TrimSuffix(cfg.Auth.AdminBaseURL, "/")
+		if !httpsOrLocal(cfg.Auth.AdminBaseURL) {
+			log.Fatalf("flag admin-base-url: %q must use https (http only for localhost)", cfg.Auth.AdminBaseURL)
+		}
+	}
+
 	// Entries feed fiber.TrustProxyConfig.Proxies — a malformed one panics in
 	// fiber.New, so reject it here with a readable flag error.
 	for _, p := range splitCSV(cfg.App.TrustedProxies) {
@@ -282,4 +318,17 @@ func splitCSV(s string) []string {
 		}
 	}
 	return out
+}
+
+// absoluteHTTPURL reports whether s is an absolute http or https URL with a host.
+func absoluteHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// httpsOrLocal reports whether s may be an OAuth callback: Authula refuses (at
+// boot, with a panic) a plain-http one anywhere but on this machine.
+func httpsOrLocal(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" && (u.Scheme == "https" || (u.Scheme == "http" && authulautil.IsLocalhost(u.Host)))
 }

@@ -98,3 +98,11 @@ func (r *UserRepository) SetTimeZone(ctx context.Context, id uuid.UUID, zone str
 	}
 	return requireAffected(res, "user")
 }
+
+// Delete removes a user's mirror row, and with it everything the app holds
+// for them. It is for a user Authula deleted as well (an OIDC sign-in the
+// gate refused), never on its own.
+func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.execContext(ctx, `DELETE FROM users WHERE id = $1`, id)
+	return err
+}
