@@ -1,7 +1,7 @@
 # Rendered by the nginx image's entrypoint: ${API_UPSTREAM} comes from the
 # container's environment. nginx's own $variables are left alone.
 server {
-    listen 8080;
+    listen 3001;
     server_name _;
     root /usr/share/nginx/html;
 

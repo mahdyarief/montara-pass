@@ -40,8 +40,8 @@ so this step is optional in development. Authula keeps its own tables in the
 
 ```sh
 bun run dev:api  # the API on http://localhost:8080
-bun run dev:web-ui  # the vault web app on http://localhost:5173
-bun run dev:main-web   # the marketing site on http://localhost:5174
+bun run dev:web-ui  # the vault web app on http://localhost:3000
+bun run dev:main-web   # the marketing site on http://localhost:5173
 bun run dev         # everything in parallel
 ```
 
@@ -50,13 +50,13 @@ and its database are up.
 
 <Callout title="One origin, no CORS" type="info">
   The Vite dev server proxies `/api` to the API, so the browser only ever talks
-  to `http://localhost:5173`. Start the API first; if it is not on port 8080,
+  to `http://localhost:3000`. Start the API first; if it is not on port 8080,
   set `VITE_API_PROXY_TARGET` when starting the app.
 </Callout>
 
 ## First account
 
-Open `http://localhost:5173/sign-up`, create an account and confirm the email.
+Open `http://localhost:3000/sign-up`, create an account and confirm the email.
 The first visit to the vault asks for a **master password** of at least 12
 characters. It is separate from the sign-in password and cannot be recovered:
 nobody, the server included, can reset it.

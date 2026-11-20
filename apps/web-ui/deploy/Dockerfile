@@ -53,7 +53,7 @@ ENV VITE_APP_NAME=$VITE_APP_NAME \
 # and development.
 RUN bun run --filter @montara-pass/web-ui build
 
-# Runs as a non-root user and listens on 8080.
+# Runs as a non-root user and listens on 3000.
 FROM nginxinc/nginx-unprivileged:1.30-alpine
 
 # The image's entrypoint renders /etc/nginx/templates/*.template into conf.d
@@ -64,7 +64,7 @@ COPY apps/web-ui/deploy/nginx/default.conf.template /etc/nginx/templates/default
 COPY apps/web-ui/deploy/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /build/apps/web-ui/dist /usr/share/nginx/html
 
-EXPOSE 8080
+EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD wget -qO /dev/null http://127.0.0.1:8080/ || exit 1
+  CMD wget -qO /dev/null http://127.0.0.1:3000/ || exit 1

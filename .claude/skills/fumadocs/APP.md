@@ -54,4 +54,4 @@ Validation runs at build time; output MUST be serializable. See [collections](ht
 
 1. Change confined to the owning file in the map above; no parallel convention introduced.
 2. `pnpm --filter @montara-pass/docs typecheck` and `build` pass.
-3. `pnpm --filter @montara-pass/docs dev`, open `http://localhost:3001`; layout, page, sidebar and search render. For wiring that touches the server, also `preview` the build.
+3. `pnpm --filter @montara-pass/docs dev`, open `http://localhost:5174`; layout, page, sidebar and search render. For wiring that touches the server, also `preview` the build.

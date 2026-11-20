@@ -28,9 +28,9 @@ bun run migrate:up
 ## Development
 
 ```sh
-bun run dev:web-ui   # http://localhost:5173, proxies /api to the API on :8080
-bun run dev:admin-ui   # http://localhost:3000, proxies /api to the API on :8080
-bun run dev:main-web   # http://localhost:5174 (Workers runtime via @cloudflare/vite-plugin)
+bun run dev:web-ui   # http://localhost:3000, proxies /api to the API on :8080
+bun run dev:admin-ui   # http://localhost:3001, proxies /api to the API on :8080
+bun run dev:main-web   # http://localhost:5173 (Workers runtime via @cloudflare/vite-plugin)
 bun run dev:api      # http://localhost:8080/api/health
 bun run dev          # everything in parallel
 ```
@@ -188,7 +188,7 @@ create it in the web app first.
 [Fumadocs](https://www.fumadocs.dev), pages as MDX under `content/docs`.
 
 ```sh
-bun run dev:docs    # http://localhost:3001
+bun run dev:docs    # http://localhost:5174
 ```
 
 ## Docker

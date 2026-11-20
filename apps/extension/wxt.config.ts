@@ -164,7 +164,7 @@ export default defineConfig({
         ),
         'import.meta.env.VITE_DEFAULT_APP_URL': JSON.stringify(
           env.VITE_DEFAULT_APP_URL ||
-            (dev ? 'http://localhost:5173' : 'https://app.montarapass.com')
+            (dev ? 'http://localhost:3000' : 'https://app.montarapass.com')
         ),
       },
     }

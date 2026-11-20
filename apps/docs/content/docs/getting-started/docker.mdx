@@ -46,7 +46,7 @@ docker run --rm --env-file apps/api/.env \
 
 ```sh
 docker build -f apps/web-ui/deploy/Dockerfile -t montara-pass/web-ui .
-docker run --rm -p 8080:8080 -e API_UPSTREAM=http://api:8080 montara-pass/web-ui
+docker run --rm -p 3000:3000 -e API_UPSTREAM=http://api:8080 montara-pass/web-ui
 ```
 
 nginx serves the Vite bundle and proxies `/api` to `API_UPSTREAM`, the API's
@@ -84,7 +84,7 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 
 ```sh
 docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
-docker run --rm -p 8081:8080 -e API_UPSTREAM=http://api:8080 montara-pass/admin-ui
+docker run --rm -p 3001:3001 -e API_UPSTREAM=http://api:8080 montara-pass/admin-ui
 ```
 
 The same shape as the web app: nginx, the bundle, and `/api` proxied to
@@ -105,8 +105,8 @@ the API gets no domain of its own.
    `POSTGRES_PASSWORD`, `APP_SECRET`, `AUTH_BASE_URL`, `FROM_ADDRESS` and
    `RESEND_API_KEY`. The stack refuses to start while one of them is empty;
    the Community Edition may leave the last two out.
-3. Add a **domain** for the `web-ui` service on port `8080`: the public URL.
-   For the admin panel, add another for `admin-ui` on port `8080`. Dokploy
+3. Add a **domain** for the `web-ui` service on port `3000`: the public URL.
+   For the admin panel, add another for `admin-ui` on port `3001`. Dokploy
    connects a service to its Traefik network; the compose file publishes no
    ports.
 4. Deploy. The API waits for PostgreSQL and Redis to be healthy and applies

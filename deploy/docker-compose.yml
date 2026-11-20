@@ -6,8 +6,8 @@
 # In Dokploy: create a Compose service from this repository, set the compose
 # path to ./deploy/docker-compose.yml, paste deploy/.env.example into the
 # Environment tab and fill it in, then add a domain for the `web-ui` service on
-# port 8080 (the public URL, AUTH_BASE_URL) and, for the admin panel, another
-# for `admin-ui` on port 8080. The API needs no domain of its own: both UIs
+# port 3000 (the public URL, AUTH_BASE_URL) and, for the admin panel, another
+# for `admin-ui` on port 3001. The API needs no domain of its own: both UIs
 # reach it over the compose network, and visitors reach it through them.
 # Dokploy attaches a service to its Traefik network when a domain is added, so
 # no ports are published and no labels are written here.
@@ -137,7 +137,7 @@ services:
     environment:
       API_UPSTREAM: http://api:8080
     expose:
-      - '8080'
+      - '3000'
 
   admin-ui:
     build:
@@ -151,7 +151,7 @@ services:
     environment:
       API_UPSTREAM: http://api:8080
     expose:
-      - '8080'
+      - '3001'
 
 volumes:
   postgres-data:

@@ -5,7 +5,7 @@ Query, Form and Table, and Tailwind 4.
 
 ## Scripts
 
-- `bun run dev` starts Vite on http://localhost:5173 and proxies `/api` to the
+- `bun run dev` starts Vite on http://localhost:3000 and proxies `/api` to the
   API on http://localhost:8080 (`VITE_API_PROXY_TARGET` overrides the target).
 - `bun run build` writes the static bundle to `dist/`.
 - `bun run preview` serves that bundle locally.

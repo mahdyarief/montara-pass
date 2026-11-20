@@ -47,7 +47,7 @@ ENV VITE_APP_NAME=$VITE_APP_NAME \
 # and development.
 RUN bun run --filter @montara-pass/admin-ui build
 
-# Runs as a non-root user and listens on 8080.
+# Runs as a non-root user and listens on 3001.
 FROM nginxinc/nginx-unprivileged:1.30-alpine
 
 # The image's entrypoint renders /etc/nginx/templates/*.template into conf.d
@@ -57,4 +57,4 @@ COPY --chmod=755 apps/admin-ui/deploy/nginx/15-check-api-upstream.sh /docker-ent
 COPY apps/admin-ui/deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /build/apps/admin-ui/dist /usr/share/nginx/html
 
-EXPOSE 8080
+EXPOSE 3001

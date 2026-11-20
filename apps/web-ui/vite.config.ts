@@ -25,7 +25,7 @@ export default defineConfig({
     dedupe: ['react', 'react-dom', '@tanstack/react-form', '@tanstack/react-query'],
   },
   server: {
-    port: 5173,
+    port: 3000,
     strictPort: true,
     // Same origin as in production, where this image's nginx proxies /api:
     // no CORS in development either.
@@ -34,7 +34,7 @@ export default defineConfig({
     },
   },
   preview: {
-    port: 5173,
+    port: 3000,
     strictPort: true,
   },
 })

@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => ({
     dedupe: ['react', 'react-dom', '@tanstack/react-form', '@tanstack/react-query'],
   },
   server: {
-    port: 3000,
+    port: 3001,
     strictPort: true,
     // Same origin as the API, so no CORS in development.
     proxy: {
@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   preview: {
-    port: 3000,
+    port: 3001,
     strictPort: true,
   },
 }))
