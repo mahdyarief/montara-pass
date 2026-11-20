@@ -1,6 +1,7 @@
+import { cn } from '@montara-pass/shared/cn'
+
 import StatusBadge, { type BadgeTone } from '@/components/block/common/status-badge'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 interface SecuritySectionProps {
   id: string

@@ -1,10 +1,9 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconCheck, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Select as SelectPrimitive } from 'radix-ui'
 import * as React from 'react'
 import { isValidElement, type ReactNode } from 'react'
-
-import { cn } from '@/lib/utils'
 
 // Create a Context for `indicatorPosition` and `indicator` control
 const SelectContext = React.createContext<{

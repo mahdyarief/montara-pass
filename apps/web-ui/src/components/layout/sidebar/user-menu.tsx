@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { initials } from '@montara-pass/shared/string'
 import { IconLock } from '@tabler/icons-react'
 import { Fragment } from 'react'
@@ -12,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
 
 import type { IconType } from './nav-item'
 

@@ -1,7 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
 import { type ReactTable, type RowData } from '@tanstack/react-table'
 import { createContext, type ReactNode, useContext } from 'react'
-
-import { cn } from '@/lib/utils'
 
 declare module '@tanstack/react-table' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

@@ -1,9 +1,10 @@
+import { checked } from '@montara-pass/shared/react/form'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
-import { checked, useAppForm } from '@/hooks/form'
+import { useAppForm } from '@/hooks/form'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 

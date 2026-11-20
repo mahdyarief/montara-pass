@@ -1,8 +1,7 @@
+import type { ApiErrorResponse } from '@montara-pass/shared/types/api'
 import type { AxiosError } from 'axios'
 
 import { toast } from 'sonner'
-
-import type { ApiErrorResponse } from '@/types/api'
 
 /**
  * Extract a readable message from an API failure. Validation failures from the

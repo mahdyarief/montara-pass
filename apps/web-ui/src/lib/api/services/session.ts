@@ -1,6 +1,5 @@
 import type { Models } from '@montara-pass/shared/api/models'
-
-import type { ApiItemResponse } from '@/types/api'
+import type { ApiItemResponse } from '@montara-pass/shared/types/api'
 
 import { request } from '../client-fetch'
 

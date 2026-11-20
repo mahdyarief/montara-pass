@@ -1,4 +1,5 @@
 import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useState } from 'react'
 
@@ -6,7 +7,7 @@ import { createItem, SignedOutError } from '../../lib/api'
 import { fetchIcon } from '../../lib/icon'
 import { hostOf } from '../../lib/origin'
 import { AddLoginFormSchema, type AddLoginFormDto } from '../../lib/schemas'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { ArrowLeftIcon } from '../icons'
 
 interface AddItemProps {
@@ -74,7 +75,7 @@ export default function AddItem({ keys, tab, onSaved, onCancel, onSignedOut }: A
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          void submit(e.currentTarget, form)
+          void submitForm(e.currentTarget, form)
         }}
       >
         <header>

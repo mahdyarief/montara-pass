@@ -1,5 +1,6 @@
 import type { VaultFolder, VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import {
   CARD_FIELDS,
@@ -7,7 +8,7 @@ import {
   ITEM_ROLE_OWNER,
   ITEM_TYPE_LABEL,
 } from '@montara-pass/shared/constants/vault'
-import { cardEnding } from '@montara-pass/shared/crypto/vault'
+import { cardFieldText, itemSubtitle, MASK, WHEN } from '@montara-pass/shared/item'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { sharingLabel } from '@montara-pass/shared/sharing'
 import { linkOf } from '@montara-pass/shared/url'
@@ -41,10 +42,10 @@ import {
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 import { copySecret } from '@/lib/clipboard'
-import { cn } from '@/lib/utils'
+import { STRENGTH } from '@/lib/strength'
 
 import { EditItemForm } from './form'
-import ItemTile, { itemSubtitle } from './item-tile'
+import ItemTile from './item-tile'
 import { ShareItemForm } from './share-form'
 
 // Notes are Markdown, and the renderer is the editor: fetched when a note is
@@ -54,12 +55,6 @@ const MarkdownView = lazy(() =>
     default: module.MarkdownView,
   }))
 )
-
-/** Stands for a password that is not shown, whatever its length. */
-const MASK = '••••••••••••'
-
-/** When something happened to an item, to the minute: the seconds say nothing. */
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 async function copy(value: string | undefined, label: string) {
   if (!value) {
@@ -155,13 +150,6 @@ function IconAction({
   )
 }
 
-/** How a password's strength is drawn: how many of the four bars it fills. */
-const STRENGTH = {
-  weak: { label: 'Weak', bars: 1, text: 'text-danger', bar: 'bg-danger' },
-  fair: { label: 'Fair', bars: 3, text: 'text-warn', bar: 'bg-warn' },
-  strong: { label: 'Strong', bars: 4, text: 'text-good', bar: 'bg-good' },
-} as const
-
 function Strength({ password }: { password: string }) {
   const strength = STRENGTH[passwordStrength(password)]
   return (
@@ -190,13 +178,6 @@ function Strength({ password }: { password: string }) {
 }
 
 const none = <span className="text-muted-foreground">None</span>
-
-/** A card field as shown: a hidden one is masked, a hidden number down to its last four digits. */
-function cardFieldText(key: string, value: string, masked: boolean) {
-  if (!masked) return value
-  if (key === 'number') return cardEnding(value) ?? MASK
-  return MASK
-}
 
 interface ItemDetailProps {
   item: VaultItem

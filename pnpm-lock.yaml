@@ -49,6 +49,9 @@ importers:
 
   apps/admin-ui:
     dependencies:
+      '@montara-pass/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@t3-oss/env-core':
         specifier: 0.13.11
         version: 0.13.11(typescript@7.0.2)(zod@4.6.7)
@@ -213,8 +216,8 @@ importers:
         specifier: 1.33.5
         version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-query':
-        specifier: 5.104.1
-        version: 5.104.1(react@19.3.0)
+        specifier: 5.104.2
+        version: 5.104.2(react@19.3.0)
       input-otp:
         specifier: 1.5.0
         version: 1.5.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -341,8 +344,8 @@ importers:
         specifier: 1.33.5
         version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-query':
-        specifier: 5.104.1
-        version: 5.104.1(react@19.3.0)
+        specifier: 5.104.2
+        version: 5.104.2(react@19.3.0)
       '@tanstack/react-router':
         specifier: 1.170.41
         version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -410,9 +413,15 @@ importers:
 
   packages/shared:
     dependencies:
+      clsx:
+        specifier: 2.1.1
+        version: 2.1.1
       hash-wasm:
         specifier: 4.12.0
         version: 4.12.0
+      tailwind-merge:
+        specifier: 3.7.0
+        version: 3.7.0
       uqr:
         specifier: 0.1.3
         version: 0.1.3
@@ -420,6 +429,18 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@tanstack/react-form':
+        specifier: 1.33.5
+        version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-query':
+        specifier: 5.104.2
+        version: 5.104.2(react@19.3.0)
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -3737,9 +3758,6 @@ packages:
     resolution: {integrity: sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w==}
     engines: {node: '>=18'}
 
-  '@tanstack/query-core@5.104.1':
-    resolution: {integrity: sha512-TiRghcrGkUTE+M4JBxvpPSpBhxvIzQairw+cksrHYGr+2uwC77yW1SY9nYxnYRYOppvucf8rEg6b5byoz4rTpw==}
-
   '@tanstack/query-core@5.104.2':
     resolution: {integrity: sha512-/qbsxJK5c3Ve1aFIULWYNcT2jeRUAiD4HME6Eu2ZdpofHoVgAjpkQhLg5xHuOoBkTPQUJLfP7zOxy0qsBcqROA==}
 
@@ -3769,11 +3787,6 @@ packages:
     peerDependencies:
       '@tanstack/react-query': ^5.104.2
       '@types/react': ^18 || ^19
-      react: ^18 || ^19
-
-  '@tanstack/react-query@5.104.1':
-    resolution: {integrity: sha512-Zz70EgjahNI7aCz8BZxM3vUGU44ycxEAzMuCUjLeA7SVhhOkg3ZgPjPJPvHjs6Rmky/dtmnu1WzjGHNHmhCoZQ==}
-    peerDependencies:
       react: ^18 || ^19
 
   '@tanstack/react-query@5.104.2':
@@ -11900,8 +11913,6 @@ snapshots:
 
   '@tanstack/pacer-lite@0.1.1': {}
 
-  '@tanstack/query-core@5.104.1': {}
-
   '@tanstack/query-core@5.104.2': {}
 
   '@tanstack/query-devtools@5.104.2(csstype@3.2.3)':
@@ -11949,11 +11960,6 @@ snapshots:
       react: 19.3.0
     transitivePeerDependencies:
       - csstype
-
-  '@tanstack/react-query@5.104.1(react@19.3.0)':
-    dependencies:
-      '@tanstack/query-core': 5.104.1
-      react: 19.3.0
 
   '@tanstack/react-query@5.104.2(react@19.3.0)':
     dependencies:

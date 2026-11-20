@@ -1,7 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import * as React from 'react'
-
-import { cn } from '@/lib/utils'
 
 // ReUI's popover (v1.reui.io/docs/popover).
 

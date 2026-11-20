@@ -1,3 +1,5 @@
+import { cn } from '@montara-pass/shared/cn'
+import { DRAW_MS, DRAW_STEP_MS } from '@montara-pass/shared/password'
 import {
   characterKind,
   DEFAULT_PASSWORD_OPTIONS,
@@ -16,7 +18,7 @@ import { PAGE_CONTAINER } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { copySecret } from '@/lib/clipboard'
-import { cn } from '@/lib/utils'
+import { STRENGTH } from '@/lib/strength'
 
 type Kind = 'uppercase' | 'lowercase' | 'digits' | 'symbols'
 
@@ -27,13 +29,6 @@ const KINDS: { kind: Kind; label: string; sample: string }[] = [
   { kind: 'symbols', label: 'Symbols', sample: '!@#' },
 ]
 
-/** How a strength is drawn: its color, and how many of the four bars it fills. */
-const STRENGTH = {
-  weak: { label: 'Weak', bars: 1, text: 'text-danger', bar: 'bg-danger' },
-  fair: { label: 'Fair', bars: 3, text: 'text-warn', bar: 'bg-warn' },
-  strong: { label: 'Strong', bars: 4, text: 'text-good', bar: 'bg-good' },
-} as const
-
 /** A card's title line: what it holds on the left, a count on the right. */
 const CARD_HEAD =
   'border-border/60 text-muted-foreground flex items-center justify-between border-b px-4 font-mono text-[10px] tracking-[0.08em] uppercase'
@@ -41,11 +36,6 @@ const MONO_NOTE = 'text-muted-foreground font-mono text-[10px] tracking-[0.08em]
 
 /** Digits and symbols are tinted, so 5 and S, or l and |, are told apart. */
 const CHARACTER = { letter: '', digit: 'text-focus', symbol: 'text-warn' } as const
-
-/** However long the password, its characters are all on their way in by now. */
-const DRAW_MS = 280
-/** The longest one character waits for the one before it. */
-const DRAW_STEP_MS = 14
 
 /** Makes random passwords in the browser. Nothing here is saved or sent. */
 export default function PasswordGenerator() {

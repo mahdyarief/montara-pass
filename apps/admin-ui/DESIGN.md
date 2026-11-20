@@ -345,7 +345,7 @@ bar, buttons, row actions and table cell padding take the same factor. A
 component never scales its text without scaling the box that holds it.
 
 **The Ramp Is Registered Rule.** These names are also handed to
-`tailwind-merge` (`src/lib/utils.ts`), so `cn('text-label text-good')` keeps
+`tailwind-merge` (`packages/shared/src/cn.ts`), so `cn('text-label text-good')` keeps
 both. Unregistered, the merge reads `text-label` and `text-good` as two
 font-size classes, drops the first, and the element silently falls back to the
 inherited body size. Every new size token must be added there in the same

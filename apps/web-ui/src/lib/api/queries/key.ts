@@ -1,8 +1,7 @@
 import type { KDFUpdateRequest, UserKeysRequest } from '@montara-pass/shared/api/dtos/vault/schema'
 
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { mutationOptions, queryOptions } from '@tanstack/react-query'
-
-import { getQueryClient } from '@/lib/providers/react-query'
 
 import { isNotFound } from '../api-error'
 import { services } from '../services'

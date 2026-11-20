@@ -7,6 +7,7 @@ import type {
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { isTotpCode, TOTP_CODE_REQUIRED, TOTP_TOKEN_HEADER } from '@montara-pass/shared/auth/totp'
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 import z from 'zod'
 
 import { serverAllowed } from './origin'
@@ -17,7 +18,6 @@ import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
 // (apps/web-ui/lib/api); the popup is kept dependency-free, but speaks to the
 // same API with the same bearer token and the same refresh-on-401 rule.
 
-const AUTH_PATH = '/api/v1/auth'
 const PAGE_SIZE = 100
 
 export class ApiError extends Error {

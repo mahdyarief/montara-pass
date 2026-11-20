@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -21,7 +22,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/date'
 import { formatPrice } from '@/lib/money'
-import { cn } from '@/lib/utils'
 
 import { columnMeta } from '../common/react-table'
 import StatusBadge from '../common/status-badge'

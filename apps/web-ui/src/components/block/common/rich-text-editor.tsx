@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 
+import { cn } from '@montara-pass/shared/cn'
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
@@ -19,7 +20,6 @@ import {
   MarkdownEditorProvider,
   useMarkdownEditor,
 } from '@/hooks/use-markdown-editor'
-import { cn } from '@/lib/utils'
 
 // The web app's rich text editor: a toolbar and a frame around the Markdown
 // editor in hooks/use-markdown-editor.ts.

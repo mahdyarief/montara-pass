@@ -1,6 +1,7 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { describeActivity, deviceName } from '@montara-pass/shared/activity'
+import { cn } from '@montara-pass/shared/cn'
 import { ITEM_TYPE_LABEL } from '@montara-pass/shared/constants/vault'
 import { formatDateTime } from '@montara-pass/shared/date'
 import { IconHistory } from '@tabler/icons-react'
@@ -21,7 +22,6 @@ import { usePaginationQuery } from '@/hooks/use-pagination-query'
 import { useAllItems } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 import { MONO_NOTE } from './section'
 

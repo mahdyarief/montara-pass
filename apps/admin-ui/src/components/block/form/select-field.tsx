@@ -1,8 +1,6 @@
+import { useFieldErrors } from '@montara-pass/shared/react/form'
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { IconArrowDown } from '@tabler/icons-react'
-
-import { useFieldContext } from '@/hooks/form-context'
-
-import { useFieldErrors } from './field-error'
 
 interface SelectOption {
   label: string

@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@montara-pass/shared/cn'
 
 /** The mono line style for labels, counts and footnotes on the page. */
 export const MONO_NOTE = 'text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase'

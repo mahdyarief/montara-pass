@@ -1,8 +1,8 @@
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { useFieldContext } from '@/hooks/form-context'
-import { cn } from '@/lib/utils'
+import { cn } from '@montara-pass/shared/cn'
+import { useFieldErrors } from '@montara-pass/shared/react/form'
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 
-import { useFieldErrors } from './field-error'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 
 type TextFieldProps = Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'onBlur'> & {
   label?: string

@@ -1,7 +1,7 @@
+import type { VaultItem } from '@montara-pass/shared/types/vault'
+
 import './firefox'
 import '../popup/styles.css'
-
-import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import { CARD_FIELDS, CONTACT_FIELDS } from '@montara-pass/shared/constants/vault'
 import {
@@ -14,6 +14,7 @@ import {
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
 import { generatePassword } from '@montara-pass/shared/password'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { maskUsername } from '@montara-pass/shared/username'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -50,7 +51,7 @@ import {
 import { fillsSite, matchesSite } from '../lib/site'
 import { getSettings, getTokens } from '../lib/storage'
 import { lastUsedLabel } from '../lib/usage'
-import { checked, submit, useAppForm } from '../popup/form'
+import { useAppForm } from '../popup/form'
 import { CloseIcon, ExpandIcon, KeyIcon, RefreshIcon } from '../popup/icons'
 import { ItemTile } from '../popup/item-tile'
 import { openFullScreen } from '../popup/layout'
@@ -415,7 +416,7 @@ function SaveLogin({ page, keys, expired, onLocked, login }: SaveProps & { login
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        if (meant(e.nativeEvent)) void submit(e.currentTarget, form)
+        if (meant(e.nativeEvent)) void submitForm(e.currentTarget, form)
       }}
     >
       <p>
@@ -580,7 +581,7 @@ function SaveDetails({
         e.preventDefault()
         const { isTrusted, timeStamp } = e.nativeEvent
         if (isTrusted && timeStamp - shownAt.current >= SETTLE_MS)
-          void submit(e.currentTarget, form)
+          void submitForm(e.currentTarget, form)
       }}
     >
       <p>

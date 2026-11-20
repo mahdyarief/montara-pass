@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { useMemo } from 'react'
 
 import type { Models } from '@/lib/api/models'
@@ -5,7 +6,6 @@ import type { AppColumnDef } from '@/types/column'
 
 import { formatDateTime, formatUtc } from '@/lib/date'
 import { deviceName, ipKind } from '@/lib/string'
-import { cn } from '@/lib/utils'
 
 import { columnMeta, OrderHeader } from '../common/react-table'
 import { IconTile, QuietAction } from './section'

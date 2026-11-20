@@ -1,8 +1,10 @@
 import type { Models } from '@montara-pass/shared/api/models'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { ITEM_ROLE_OWNER } from '@montara-pass/shared/constants/vault'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { IconDots, IconLayoutGrid, IconShare, IconUsers } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
@@ -11,7 +13,7 @@ import { useId, useMemo, useState } from 'react'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
 import { MONO_NOTE } from '@/components/block/security/section'
-import ItemTile, { itemSubtitle } from '@/components/block/vault/item-tile'
+import ItemTile from '@/components/block/vault/item-tile'
 import { ShareItemForm } from '@/components/block/vault/share-form'
 import { PAGE_CONTAINER } from '@/components/layout/page'
 import { Button, ButtonArrow } from '@/components/ui/button'
@@ -34,7 +36,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAllItems, useSharedItems } from '@/hooks/use-vault'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 type SharedItem = VaultItem & { members: Models.ItemMember[] }
 

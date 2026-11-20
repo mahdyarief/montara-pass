@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { cn } from '@montara-pass/shared/cn'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
@@ -15,7 +16,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 
 interface DataGridPaginationProps {
   sizes?: number[]

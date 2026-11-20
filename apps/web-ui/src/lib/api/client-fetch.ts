@@ -1,6 +1,7 @@
 import type { TokenPair } from '@montara-pass/shared/api/models/user'
+import type { ApiErrorResponse } from '@montara-pass/shared/types/api'
 
-import type { ApiErrorResponse } from '@/types/api'
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 
 import { env } from '@/config/env'
 
@@ -11,9 +12,6 @@ import {
   setAuthTokens,
 } from '../auth/token-storage'
 import { SIGN_IN_PATH } from '../constants/auth'
-
-/** Authula is mounted here on the Go API (apps/api cmd/api/authula.go). */
-export const AUTH_PATH = '/api/v1/auth'
 
 const TIME_OUT = 60_000
 

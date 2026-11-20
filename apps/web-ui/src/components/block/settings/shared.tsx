@@ -1,6 +1,7 @@
 import type { Models } from '@montara-pass/shared/api/models'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
 import { ITEM_ROLE_OWNER, ITEM_TYPE_LABEL } from '@montara-pass/shared/constants/vault'
 import { IconLink, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -16,7 +17,6 @@ import { Button } from '@/components/ui/button'
 import { useSharedItems } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 import {
   ListCard,

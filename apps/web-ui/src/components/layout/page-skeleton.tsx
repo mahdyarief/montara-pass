@@ -1,5 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
+
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 
 import { PAGE_CONTAINER } from './page'
 

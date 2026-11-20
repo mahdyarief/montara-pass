@@ -7,6 +7,8 @@ import {
 } from '@montara-pass/shared/api/dtos/auth/schema'
 import { totpSecret } from '@montara-pass/shared/auth/totp'
 import { totpQrCode } from '@montara-pass/shared/auth/totp-qr'
+import { cn } from '@montara-pass/shared/cn'
+import { checked } from '@montara-pass/shared/react/form'
 import { IconCircleCheck, IconShieldCheck } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -14,13 +16,12 @@ import { toast } from 'sonner'
 import z from 'zod'
 
 import { Button } from '@/components/ui/button'
-import { checked, useAppForm } from '@/hooks/form'
+import { useAppForm } from '@/hooks/form'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 import { PROFILE_QUERY_KEY } from '@/lib/api/queries/auth'
 import { services } from '@/lib/api/services'
 import { confirmTotp } from '@/lib/auth/email-auth'
-import { cn } from '@/lib/utils'
 
 import { Chip, MethodCard } from './section'
 

@@ -1,7 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
 import { OTPInput, OTPInputContext } from 'input-otp'
 import { useContext } from 'react'
-
-import { cn } from '@/lib/utils'
 
 // A one-time code, a box per character, after HeroUI's InputOTP and on the
 // same library (input-otp). One invisible input takes the typing, pasting

@@ -1,9 +1,9 @@
+import { cn } from '@montara-pass/shared/cn'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { Link } from '@tanstack/react-router'
 
 import { MONO_NOTE } from '@/components/block/security/section'
 import { PAGE_CONTAINER } from '@/components/layout/page'
-import { cn } from '@/lib/utils'
 
 /** Settings' tabs, each its own page under the same head. */
 const TABS = [

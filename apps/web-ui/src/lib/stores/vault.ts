@@ -1,5 +1,6 @@
 import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 
+import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import { useSyncExternalStore } from 'react'
 
 interface VaultStore {
@@ -8,9 +9,6 @@ interface VaultStore {
   unlock: (keys: VaultKeys) => void
   lock: () => void
 }
-
-/** Minutes without a click or a key after which the vault locks itself. */
-export const AUTO_LOCK_MINUTES = 15
 
 const listeners = new Set<() => void>()
 

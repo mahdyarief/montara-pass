@@ -1,6 +1,5 @@
-import { useFieldContext } from '@/hooks/form-context'
-
-import { useFieldErrors } from './field-error'
+import { useFieldErrors } from '@montara-pass/shared/react/form'
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 
 interface TextFieldProps {
   label: string

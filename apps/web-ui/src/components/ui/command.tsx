@@ -1,10 +1,9 @@
 import type { Icon } from '@tabler/icons-react'
 
+import { cn } from '@montara-pass/shared/cn'
 import { IconCheck, IconSearch } from '@tabler/icons-react'
 import { Command as CommandPrimitive } from 'cmdk'
 import * as React from 'react'
-
-import { cn } from '@/lib/utils'
 
 // ReUI's command (v1.reui.io/docs/command), without its CommandDialog: nothing
 // here opens a command palette.

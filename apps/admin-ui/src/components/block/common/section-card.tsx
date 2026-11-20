@@ -1,5 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
+
 import Page from '@/components/layout/page'
-import { cn } from '@/lib/utils'
 
 interface SectionCardProps {
   title: string

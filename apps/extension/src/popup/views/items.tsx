@@ -2,6 +2,7 @@ import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
@@ -43,7 +44,7 @@ import {
   TrashIcon,
   UserIcon,
 } from '../icons'
-import { itemSubtitle, ItemTile } from '../item-tile'
+import { ItemTile } from '../item-tile'
 import { openFullScreen } from '../layout'
 import { UpdateButton } from '../update-button'
 import { useDismiss } from '../use-dismiss'

@@ -1,6 +1,7 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { ipKind } from '@montara-pass/shared/activity'
+import { cn } from '@montara-pass/shared/cn'
 import { formatDateTime } from '@montara-pass/shared/date'
 import { IconForbid, IconSearch, IconShieldCheck } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -19,7 +20,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 type Column = AppColumnDef<Models.IPBlock>
 

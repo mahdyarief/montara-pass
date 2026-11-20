@@ -1,5 +1,7 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
+import { halves } from '@montara-pass/shared/password'
 import { passwordHealth } from '@montara-pass/shared/password'
 import { IconLayoutGrid, IconRefresh, IconShieldCheck } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
@@ -11,7 +13,6 @@ import { PAGE_CONTAINER } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAllItems } from '@/hooks/use-vault'
-import { cn } from '@/lib/utils'
 
 const MONO_NOTE = 'text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase'
 
@@ -153,19 +154,6 @@ function AllHealthy({
       </p>
     </div>
   )
-}
-
-/** Splits the groups in two, each half about as tall as the other. */
-function halves(groups: VaultItem[][]): [VaultItem[][], VaultItem[][]] {
-  const halfway = groups.reduce((sum, group) => sum + group.length + 1, 0) / 2
-  const left: VaultItem[][] = []
-  let rows = 0
-  for (const group of groups) {
-    if (rows >= halfway) break
-    left.push(group)
-    rows += group.length + 1
-  }
-  return [left, groups.slice(left.length)]
 }
 
 /**

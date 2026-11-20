@@ -7,8 +7,11 @@ import type {
   ItemUpdateRequest,
 } from '@montara-pass/shared/api/dtos/vault/schema'
 import type { Models } from '@montara-pass/shared/api/models'
-
-import type { ApiDeleteResponse, ApiItemResponse, ApiListResponse } from '@/types/api'
+import type {
+  ApiDeleteResponse,
+  ApiItemResponse,
+  ApiListResponse,
+} from '@montara-pass/shared/types/api'
 
 import { request } from '../client-fetch'
 

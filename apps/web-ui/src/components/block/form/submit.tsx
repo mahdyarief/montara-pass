@@ -1,9 +1,9 @@
 import type { ButtonHTMLAttributes } from 'react'
 
+import { useFormContext } from '@montara-pass/shared/react/form-context'
 import { useSelector } from '@tanstack/react-form'
 
 import { Button } from '@/components/ui/button'
-import { useFormContext } from '@/hooks/form-context'
 
 interface SubmitButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string

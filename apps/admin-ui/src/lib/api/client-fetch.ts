@@ -1,3 +1,4 @@
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { env } from '@/config/env'
@@ -11,9 +12,6 @@ import {
   setAuthTokens,
 } from '../auth/token-storage'
 import { SIGN_IN_PATH } from '../constants/auth'
-
-/** Authula is mounted here on the Go API (apps/server cmd/api/authula.go). */
-export const AUTH_PATH = '/api/v1/auth'
 
 const TIME_OUT = 60_000
 

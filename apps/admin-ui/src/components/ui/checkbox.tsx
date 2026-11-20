@@ -1,9 +1,8 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconCheck, IconMinus } from '@tabler/icons-react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Checkbox as CheckboxPrimitive } from 'radix-ui'
 import * as React from 'react'
-
-import { cn } from '@/lib/utils'
 
 // Define the variants for the Checkbox using cva.
 const checkboxVariants = cva(

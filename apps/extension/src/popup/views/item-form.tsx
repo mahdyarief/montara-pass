@@ -12,11 +12,10 @@ import {
   encryptItemUpdate,
   encryptNewItem,
   keepUnedited,
-  toCard,
-  toContact,
-  type ItemSecret,
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
+import { toSecret } from '@montara-pass/shared/item'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useStore } from '@tanstack/react-form'
 import { useState } from 'react'
@@ -24,7 +23,7 @@ import { useState } from 'react'
 import { ApiError, createItem, setItemPlacement, SignedOutError, updateItem } from '../../lib/api'
 import { fetchIcon } from '../../lib/icon'
 import { ItemEditFormSchema, type ItemEditFormDto } from '../../lib/schemas'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 
 /** Select value standing for "no folder". */
 const NO_FOLDER = ''
@@ -32,25 +31,6 @@ const NO_FOLDER = ''
 export interface FolderOption {
   id: string
   name: string
-}
-
-function toSecret(value: ItemEditFormDto): ItemSecret {
-  if (value.type === 'secure_note') {
-    return { name: value.name, notes: value.notes }
-  }
-  if (value.type === 'contact') {
-    return { name: value.name, contact: toContact(value.contact), notes: value.notes }
-  }
-  if (value.type === 'card') {
-    return { name: value.name, card: toCard(value.card), notes: value.notes }
-  }
-  return {
-    name: value.name,
-    username: value.username,
-    password: value.password,
-    url: value.url,
-    notes: value.notes,
-  }
 }
 
 interface ItemFormProps {
@@ -107,11 +87,7 @@ export default function ItemForm({
 
       try {
         const secret = keepUnedited(
-          {
-            ...toSecret(parsed),
-            // Only "hidden" is written down; a note is visible without it.
-            ...(parsed.type === 'secure_note' && !parsed.visible ? { visible: false } : {}),
-          },
+          toSecret(parsed),
           // What this form sets is not carried over from the old secret.
           item?.secret && { ...item.secret, visible: undefined }
         )
@@ -160,7 +136,7 @@ export default function ItemForm({
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <header>

@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { initials } from '@montara-pass/shared/string'
 import {
   IconCircleCheck,
@@ -19,7 +20,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 import { requestPasswordReset } from '@/lib/auth/email-auth'
-import { cn } from '@/lib/utils'
 
 import ChangeMasterPasswordForm from './change-master-password-form'
 import TimeZoneSelect from './time-zone-select'

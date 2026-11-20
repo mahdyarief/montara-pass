@@ -1,7 +1,9 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
 import { ITEM_TYPE_LABEL } from '@montara-pass/shared/constants/vault'
 import { formatDateTime } from '@montara-pass/shared/date'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import { IconRestore, IconTrash } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -14,13 +16,12 @@ import EmptyState from '@/components/block/common/empty-state'
 import ReactTable, { WIDE_ONLY } from '@/components/block/common/react-table'
 import SectionCard from '@/components/block/common/section-card'
 import SimpleAlertDialog from '@/components/block/common/simple-alert-dialog'
-import ItemTile, { itemSubtitle } from '@/components/block/vault/item-tile'
+import ItemTile from '@/components/block/vault/item-tile'
 import { Button } from '@/components/ui/button'
 import { usePaginationQuery } from '@/hooks/use-pagination-query'
 import { useItems } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 type Column = AppColumnDef<VaultItem>
 

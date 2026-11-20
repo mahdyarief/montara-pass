@@ -1,6 +1,5 @@
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { mutationOptions, queryOptions } from '@tanstack/react-query'
-
-import { getQueryClient } from '@/lib/providers/react-query'
 
 import type { IPBlockCreateRequest, IPBlockListParams } from '../services/security'
 

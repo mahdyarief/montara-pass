@@ -1,6 +1,6 @@
 import type { Icon } from '@tabler/icons-react'
 
-import { cn } from '@/lib/utils'
+import { cn } from '@montara-pass/shared/cn'
 
 interface PageProps {
   title: string

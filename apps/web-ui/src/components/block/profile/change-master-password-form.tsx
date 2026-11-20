@@ -2,6 +2,7 @@ import {
   ChangeMasterPasswordFormSchema,
   type ChangeMasterPasswordFormDto,
 } from '@montara-pass/shared/api/dtos/vault/schema'
+import { cn } from '@montara-pass/shared/cn'
 import { changeMasterPassword } from '@montara-pass/shared/crypto/vault'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { IconAlertTriangle } from '@tabler/icons-react'
@@ -14,7 +15,7 @@ import { useAppForm } from '@/hooks/form'
 import { toastApiError } from '@/lib/api/api-error'
 import { parseDto } from '@/lib/api/dtos/parse'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
+import { STRENGTH } from '@/lib/strength'
 
 import { SettingsSection } from '../settings/list'
 
@@ -142,13 +143,6 @@ export default function ChangeMasterPasswordForm() {
     </SettingsSection>
   )
 }
-
-/** How strong the new master password is: four bars, filled by strength, and its name. */
-const STRENGTH = {
-  weak: { label: 'Weak', bars: 1, text: 'text-danger', bar: 'bg-danger' },
-  fair: { label: 'Fair', bars: 3, text: 'text-warn', bar: 'bg-warn' },
-  strong: { label: 'Strong', bars: 4, text: 'text-good', bar: 'bg-good' },
-} as const
 
 function StrengthMeter({ password }: { password: string }) {
   const strength = password ? STRENGTH[passwordStrength(password)] : null

@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { useMemo } from 'react'
 
 import type { Models } from '@/lib/api/models'
@@ -5,7 +6,6 @@ import type { AppColumnDef } from '@/types/column'
 
 import { formatDay } from '@/lib/date'
 import { formatPrice } from '@/lib/money'
-import { cn } from '@/lib/utils'
 
 import PersonCell from '../common/person-cell'
 import { columnMeta } from '../common/react-table'

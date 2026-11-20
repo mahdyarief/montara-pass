@@ -1,8 +1,10 @@
 import type { VaultFolder, VaultItem } from '@montara-pass/shared/types/vault'
 
+import { cn } from '@montara-pass/shared/cn'
 import { ItemTypeOptions } from '@montara-pass/shared/constants/vault'
 import { matchesSearch } from '@montara-pass/shared/crypto/vault'
 import { formatDate } from '@montara-pass/shared/date'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import {
   IconBook,
   IconChevronRight,
@@ -25,11 +27,10 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAllItems, useFolders, useInfiniteItems } from '@/hooks/use-vault'
 import { apiErrorMessage } from '@/lib/api/api-error'
-import { cn } from '@/lib/utils'
 
 import { AddItemForm } from './form'
 import ItemDetail from './item-detail'
-import ItemTile, { itemSubtitle } from './item-tile'
+import ItemTile from './item-tile'
 
 /** Select value standing for "no filter": a select item cannot be empty. */
 const ALL = 'all'

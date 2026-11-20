@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconReceipt, IconRepeat, IconUserPlus, IconUsers } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -9,7 +10,6 @@ import { caption } from '@/components/layout/page'
 import { Skeleton } from '@/components/ui/skeleton'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 const count = new Intl.NumberFormat('en-US')
 

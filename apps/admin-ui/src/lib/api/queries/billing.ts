@@ -1,6 +1,5 @@
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { keepPreviousData, mutationOptions, queryOptions } from '@tanstack/react-query'
-
-import { getQueryClient } from '@/lib/providers/react-query'
 
 import type { PaginateDto } from '../dtos/paginate'
 import type { BillingListParams } from '../services/types/billing'

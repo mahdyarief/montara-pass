@@ -1,7 +1,7 @@
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { useId } from 'react'
 
 import { Switch } from '@/components/ui/switch'
-import { useFieldContext } from '@/hooks/form-context'
 
 interface SwitchFieldProps {
   label: string

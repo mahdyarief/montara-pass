@@ -1,12 +1,11 @@
 import { generatePassword } from '@montara-pass/shared/password'
+import { useFieldErrors } from '@montara-pass/shared/react/form'
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { useFieldContext } from '@/hooks/form-context'
-
-import { useFieldErrors } from './field-error'
 
 interface PasswordFieldProps {
   label?: string

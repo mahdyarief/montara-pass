@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 
 // By address, so Node finds the file without the bundler's resolution.
-const { generatePassword } = (await import(
+const { generatePassword, halves } = (await import(
   new URL('./password.ts', import.meta.url).href
 )) as typeof import('./password')
 
@@ -20,5 +20,13 @@ for (let i = 0; i < 200; i++) {
 // be all but impossible.
 const drawn = Array.from({ length: 200 }, () => generatePassword({ length: 64, ambiguous: true }))
 assert.match(drawn.join(''), CONFUSED)
+
+// The reused groups split in two columns of about the same height: each group
+// is its rows plus a head.
+const group = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i) })) as never[]
+const [left, right] = halves([group(3), group(1), group(1), group(1)])
+// Heights 4, 2, 2, 2: the left column fills until it passes half of 10.
+assert.deepEqual([left.length, right.length], [2, 2])
+assert.deepEqual(halves([]), [[], []])
 
 console.log('password.check: ok')

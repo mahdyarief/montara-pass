@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/incompatible-library */
 
+import { cn } from '@montara-pass/shared/cn'
 import {
   columnFilteringFeature,
   columnOrderingFeature,
@@ -25,7 +26,6 @@ import { type ReactNode } from 'react'
 
 import { MONO_NOTE } from '@/components/block/security/section'
 import { ListFooter, ListSkeleton } from '@/components/block/settings/list'
-import { cn } from '@/lib/utils'
 
 export const features = tableFeatures({
   columnFilteringFeature,

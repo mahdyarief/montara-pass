@@ -1,8 +1,8 @@
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { useSelector } from '@tanstack/react-form'
 import { lazy, Suspense } from 'react'
 
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { useFieldContext } from '@/hooks/form-context'
 
 // Every form shares the form hook that registers this field, the sign-in form
 // included. The editor (Milkdown, on ProseMirror) is fetched when a field is

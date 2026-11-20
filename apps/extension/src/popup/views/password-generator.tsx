@@ -1,3 +1,5 @@
+import { STRENGTH } from '@montara-pass/shared/password'
+import { DRAW_MS, DRAW_STEP_MS } from '@montara-pass/shared/password'
 import {
   characterKind,
   DEFAULT_PASSWORD_OPTIONS,
@@ -21,18 +23,6 @@ const KINDS: { kind: Kind; label: string; sample: string }[] = [
   { kind: 'digits', label: 'Numbers', sample: '0-9' },
   { kind: 'symbols', label: 'Symbols', sample: '!@#' },
 ]
-
-/** How a strength is named, and how many of the four bars it fills. */
-const STRENGTH = {
-  weak: { label: 'Weak', bars: 1 },
-  fair: { label: 'Fair', bars: 3 },
-  strong: { label: 'Strong', bars: 4 },
-}
-
-/** However long the password, its characters are all on their way in by now. */
-const DRAW_MS = 280
-/** The longest one character waits for the one before it. */
-const DRAW_STEP_MS = 14
 
 interface PasswordGeneratorProps {
   /** Says what just happened, in the view's toast. */

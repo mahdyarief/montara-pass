@@ -59,3 +59,9 @@ export const ShareRoleOptions = SHARE_ROLES.map((role) => ({
 }))
 
 export const ITEM_ROLE_OWNER = 'owner'
+
+/**
+ * Minutes after which an unlocked vault locks itself: without a click or a
+ * key in the web app, without opening the popup in the extension.
+ */
+export const AUTO_LOCK_MINUTES = 15

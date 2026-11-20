@@ -8,8 +8,9 @@ import type {
 } from '@montara-pass/shared/api/models/user'
 
 import { TOTP_TOKEN_HEADER } from '@montara-pass/shared/auth/totp'
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 
-import { AUTH_PATH, request } from '../client-fetch'
+import { request } from '../client-fetch'
 
 // The header the API reads the Turnstile token from.
 const turnstileHeader = (token?: string): Record<string, string> =>

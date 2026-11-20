@@ -1,11 +1,12 @@
 import { ForgotPasswordSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { checked } from '@montara-pass/shared/react/form'
+import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { checked, useAppForm } from '@/hooks/form'
-import { submitForm } from '@/hooks/submit-form'
+import { useAppForm } from '@/hooks/form'
 import { requestPasswordReset } from '@/lib/auth/email-auth'
 import { SIGN_IN_PATH } from '@/lib/constants/auth'
 

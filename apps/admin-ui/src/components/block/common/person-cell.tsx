@@ -1,5 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
+
 import { initials } from '@/lib/string'
-import { cn } from '@/lib/utils'
 
 // A narrow table wraps the name and email, so the whole value can be read
 // without a pointer to hover for the tooltip. An email has no spaces to break

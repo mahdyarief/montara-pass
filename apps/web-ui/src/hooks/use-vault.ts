@@ -1,10 +1,9 @@
 import type { ItemListParams } from '@montara-pass/shared/api/dtos/vault/schema'
+import type { ApiListResponse } from '@montara-pass/shared/types/api'
 import type { VaultFolder, VaultItem } from '@montara-pass/shared/types/vault'
 
 import { decryptFolderName, decryptItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
-
-import type { ApiListResponse } from '@/types/api'
 
 import { FOLDER_QUERY_KEY } from '@/lib/api/queries/folder'
 import { ITEM_QUERY_KEY, LIST_ITEM_QUERY_KEY } from '@/lib/api/queries/item'

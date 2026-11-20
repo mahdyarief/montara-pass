@@ -151,8 +151,9 @@ export default defineConfig({
       plugins: [tailwindcss(), dropFlaggedCode()],
       resolve: {
         // The sidebar comes from the web app, whose packages would otherwise
-        // bring a second React.
-        dedupe: ['react', 'react-dom'],
+        // bring a second React; packages/shared's form and query contexts
+        // must be the extension's own copy too.
+        dedupe: ['react', 'react-dom', '@tanstack/react-form', '@tanstack/react-query'],
       },
       define: {
         'import.meta.env.VITE_DEFAULT_API_URL': JSON.stringify(

@@ -1,3 +1,4 @@
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -16,7 +17,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { toastApiError } from '@/lib/api/api-error'
 import { PROFILE_QUERY_KEY } from '@/lib/api/queries/auth'
 import { services } from '@/lib/api/services'
-import { getQueryClient } from '@/lib/providers/react-query'
 import { setTimeZone, timeZones, useTimeZone, zoneOffset } from '@/lib/time-zone'
 
 /** "America/Argentina/Buenos_Aires" as people write it. */

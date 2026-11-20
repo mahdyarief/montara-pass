@@ -1,4 +1,3 @@
-import type { ItemSecret } from '@montara-pass/shared/crypto/vault'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import {
@@ -17,15 +16,15 @@ import {
   encryptItemUpdate,
   encryptNewItem,
   keepUnedited,
-  toCard,
-  toContact,
 } from '@montara-pass/shared/crypto/vault'
+import { toSecret } from '@montara-pass/shared/item'
+import { checked } from '@montara-pass/shared/react/form'
 import { useSelector } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
-import { checked, useAppForm } from '@/hooks/form'
+import { useAppForm } from '@/hooks/form'
 import { useFolders, useVaultKeys } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { parseDto } from '@/lib/api/dtos/parse'
@@ -33,30 +32,6 @@ import { queries } from '@/lib/api/queries'
 
 /** Select value standing for "no folder": a select item cannot be empty. */
 const NO_FOLDER = 'none'
-
-function toSecret(value: ItemEditFormDto): ItemSecret {
-  if (value.type === 'secure_note') {
-    return {
-      name: value.name,
-      notes: value.notes,
-      // Only "hidden" is written down; a note is visible without it.
-      ...(value.visible ? {} : { visible: false }),
-    }
-  }
-  if (value.type === 'contact') {
-    return { name: value.name, contact: toContact(value.contact), notes: value.notes }
-  }
-  if (value.type === 'card') {
-    return { name: value.name, card: toCard(value.card), notes: value.notes }
-  }
-  return {
-    name: value.name,
-    username: value.username,
-    password: value.password,
-    url: value.url,
-    notes: value.notes,
-  }
-}
 
 function toFolderId(value: ItemEditFormDto): string | null {
   return value.folder_id && value.folder_id !== NO_FOLDER ? value.folder_id : null

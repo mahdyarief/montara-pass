@@ -1,10 +1,9 @@
+import { useFieldErrors } from '@montara-pass/shared/react/form'
+import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
 
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp'
-import { useFieldContext } from '@/hooks/form-context'
-
-import { useFieldErrors } from './field-error'
 
 interface OtpFieldProps {
   label: string

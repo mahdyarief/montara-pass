@@ -1,6 +1,8 @@
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
+
 import type { AuthResources } from './types/auth'
 
-import { api, AUTH_PATH } from '../client-fetch'
+import { api } from '../client-fetch'
 
 /**
  * Carries the pending token of the TOTP step back to the API, which otherwise

@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import React, { useMemo } from 'react'
 
 import {
@@ -9,7 +10,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 interface SimpleAlertScrollableDialogFormProps {
   open: boolean

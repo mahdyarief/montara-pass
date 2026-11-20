@@ -2,9 +2,9 @@ import type { SignInDto, SignUpDto } from '@montara-pass/shared/api/dtos/auth/sc
 import type { SignInData } from '@montara-pass/shared/api/models/user'
 
 import { isTotpCode, TOTP_CODE_REQUIRED } from '@montara-pass/shared/auth/totp'
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 
 import { env } from '@/config/env'
-import { getQueryClient } from '@/lib/providers/react-query'
 
 import { throwApiError } from '../api/api-error'
 import { ROLE_QUERY_KEY } from '../api/queries/security'

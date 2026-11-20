@@ -1,16 +1,18 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import { formatDate } from '@montara-pass/shared/date'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 
 import { getBilling, getProfile, signOut } from '../../lib/api'
 import { originOf } from '../../lib/origin'
 import { ServerFormSchema } from '../../lib/schemas'
-import { AUTO_LOCK_MINUTES, lockVault } from '../../lib/session'
+import { lockVault } from '../../lib/session'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../../lib/storage'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from '../icons'
 import TwoFactor from './two-factor'
 
@@ -269,7 +271,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
           onSubmit={(e) => {
             e.preventDefault()
             ask()
-            void submit(e.currentTarget, form)
+            void submitForm(e.currentTarget, form)
           }}
         >
           <label className="set-row toggle" htmlFor="set-self-hosted">

@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconChevronRight, IconDots } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { useMemo } from 'react'
@@ -14,7 +15,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { formatDay } from '@/lib/date'
 import { shortPlanName } from '@/lib/string'
-import { cn } from '@/lib/utils'
 
 import PersonCell from '../common/person-cell'
 import { columnMeta, OrderHeader } from '../common/react-table'

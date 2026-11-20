@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@montara-pass/shared/cn'
 
 interface EmptyStateProps {
   title: string

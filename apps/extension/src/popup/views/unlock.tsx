@@ -2,6 +2,7 @@ import type { Models } from '@montara-pass/shared/api/models'
 
 import { UnlockFormSchema } from '@montara-pass/shared/api/dtos/vault/schema'
 import { passkeyCancelled, passkeysSupported } from '@montara-pass/shared/auth/passkey'
+import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import {
   importVaultMaterial,
   unlockVaultMaterial,
@@ -10,14 +11,15 @@ import {
   type VaultKeys,
   type VaultMaterial,
 } from '@montara-pass/shared/crypto/vault'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage, initials } from '@montara-pass/shared/string'
 import { useEffect, useState } from 'react'
 
 import { unlockWithPasskey } from '../../lib/account-passkey'
 import { getProfile, listPasskeys } from '../../lib/api'
-import { AUTO_LOCK_MINUTES, storeVault } from '../../lib/session'
+import { storeVault } from '../../lib/session'
 import { BrandMark } from '../brand-mark'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { FingerprintIcon } from '../icons'
 
 interface UnlockProps {
@@ -94,7 +96,7 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps)
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <BrandMark />

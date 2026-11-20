@@ -158,3 +158,31 @@ export function passwordHealth(items: VaultItem[]): PasswordHealth {
       .sort((a, b) => b.length - a.length),
   }
 }
+
+/**
+ * The reused-password groups split in two columns, each about as tall as the
+ * other: a group counts its rows plus one for its head.
+ */
+export function halves(groups: VaultItem[][]): [VaultItem[][], VaultItem[][]] {
+  const halfway = groups.reduce((sum, group) => sum + group.length + 1, 0) / 2
+  const left: VaultItem[][] = []
+  let rows = 0
+  for (const group of groups) {
+    if (rows >= halfway) break
+    left.push(group)
+    rows += group.length + 1
+  }
+  return [left, groups.slice(left.length)]
+}
+
+/** How a strength is named, and how many of the four bars it fills. */
+export const STRENGTH = {
+  weak: { label: 'Weak', bars: 1 },
+  fair: { label: 'Fair', bars: 3 },
+  strong: { label: 'Strong', bars: 4 },
+} as const satisfies Record<PasswordStrength, { label: string; bars: number }>
+
+/** However long a new password, its characters are all on their way in by now. */
+export const DRAW_MS = 280
+/** The longest one character of a new password waits for the one before it. */
+export const DRAW_STEP_MS = 14

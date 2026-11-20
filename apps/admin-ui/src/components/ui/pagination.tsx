@@ -1,7 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconDots } from '@tabler/icons-react'
 import * as React from 'react'
-
-import { cn } from '@/lib/utils'
 
 // ReUI v1 Pagination (https://v1.reui.io/docs/pagination): the frame only.
 // Its page links are Buttons, laid in a PaginationItem each.

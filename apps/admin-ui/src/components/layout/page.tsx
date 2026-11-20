@@ -1,8 +1,8 @@
+import { cn } from '@montara-pass/shared/cn'
 import { useEffect } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { env } from '@/config/env'
-import { cn } from '@/lib/utils'
 
 interface PageProps {
   title: string

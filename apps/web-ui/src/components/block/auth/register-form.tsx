@@ -1,10 +1,11 @@
 import { SignUpSchema } from '@montara-pass/shared/api/dtos/auth/schema'
+import { checked } from '@montara-pass/shared/react/form'
+import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { checked, useAppForm } from '@/hooks/form'
-import { submitForm } from '@/hooks/submit-form'
+import { useAppForm } from '@/hooks/form'
 import { signUpWithEmail } from '@/lib/auth/email-auth'
 import { HOME_PATH, SIGN_IN_PATH } from '@/lib/constants/auth'
 

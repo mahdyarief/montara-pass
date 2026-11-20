@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => ({
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
     },
+    // packages/shared imports these too: one copy each, or its form and query
+    // contexts would not be the app's.
+    dedupe: ['react', 'react-dom', '@tanstack/react-form', '@tanstack/react-query'],
   },
   server: {
     port: 3000,

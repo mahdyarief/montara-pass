@@ -3,7 +3,9 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { CARD_FIELDS, CONTACT_FIELDS, ITEM_TYPE_LABEL } from '@montara-pass/shared/constants/vault'
-import { cardEnding, decryptItem } from '@montara-pass/shared/crypto/vault'
+import { decryptItem } from '@montara-pass/shared/crypto/vault'
+import { cardFieldText, itemSubtitle, MASK, WHEN } from '@montara-pass/shared/item'
+import { STRENGTH } from '@montara-pass/shared/password'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { sharingLabel } from '@montara-pass/shared/sharing'
 import { linkOf } from '@montara-pass/shared/url'
@@ -54,7 +56,7 @@ import {
   TrashIcon,
   UserIcon,
 } from '../icons'
-import { itemSubtitle, ItemTile } from '../item-tile'
+import { ItemTile } from '../item-tile'
 import { useDismiss } from '../use-dismiss'
 import {
   searchAndSort,
@@ -107,15 +109,6 @@ function inFilter(item: VaultItem, filter: Filter) {
 const NotesView = lazy(() =>
   import('../notes-editor').then((module) => ({ default: module.NotesView }))
 )
-
-const MASK = '••••••••••••'
-
-/** A card field as shown. Hidden, a card number still shows its last four digits. */
-function cardFieldText(key: string, value: string, hidden: boolean): string {
-  if (!hidden) return value
-  if (key === 'number') return cardEnding(value) || MASK
-  return MASK
-}
 
 /** Items asked for at a time. The server cannot sort or search, so the list grows as it comes. */
 const PAGE_SIZE = 25
@@ -569,9 +562,6 @@ export default function FullVault({
   )
 }
 
-/** When something happened to an item, to the minute: the seconds say nothing. */
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
 function When({ at }: { at: string }) {
   return <time dateTime={at}>{WHEN.format(new Date(at))}</time>
 }
@@ -968,13 +958,6 @@ function FieldGroup({
     </section>
   )
 }
-
-/** How many of the four bars a password's strength fills. */
-const STRENGTH = {
-  weak: { label: 'Weak', bars: 1 },
-  fair: { label: 'Fair', bars: 3 },
-  strong: { label: 'Strong', bars: 4 },
-} as const
 
 function Strength({ password }: { password: string }) {
   const level = passwordStrength(password)

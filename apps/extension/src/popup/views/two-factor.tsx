@@ -7,12 +7,13 @@ import {
 } from '@montara-pass/shared/api/dtos/auth/schema'
 import { totpSecret } from '@montara-pass/shared/auth/totp'
 import { totpQrCode } from '@montara-pass/shared/auth/totp-qr'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useState } from 'react'
 import z from 'zod'
 
 import { confirmTotp, disableTotp, enableTotp } from '../../lib/api'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 
 interface TwoFactorProps {
   /** undefined while the profile loads. */
@@ -119,7 +120,7 @@ export default function TwoFactor({ enabled, onChange }: TwoFactorProps) {
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            void submit(e.currentTarget, passwordForm)
+            void submitForm(e.currentTarget, passwordForm)
           }}
         >
           <passwordForm.AppField
@@ -165,7 +166,7 @@ export default function TwoFactor({ enabled, onChange }: TwoFactorProps) {
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            void submit(e.currentTarget, codeForm)
+            void submitForm(e.currentTarget, codeForm)
           }}
         >
           <p>Scan the code with your authenticator app, or enter this key:</p>

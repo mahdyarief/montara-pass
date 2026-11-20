@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@montara-pass/shared/cn'
 
 /** A tone's tint and ink, for anything drawn in it. */
 export const TONES = {

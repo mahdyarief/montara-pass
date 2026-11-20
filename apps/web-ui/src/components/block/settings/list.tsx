@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import { useState } from 'react'
 
@@ -10,7 +11,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 
 const PAGE_SIZES = [10, 25, 50]
 

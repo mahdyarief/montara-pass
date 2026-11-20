@@ -8,8 +8,7 @@ import {
   WrongPasskeyError,
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
-
-import { getQueryClient } from '@/lib/providers/react-query'
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 
 import { throwApiError } from '../api/api-error'
 import { queries } from '../api/queries'

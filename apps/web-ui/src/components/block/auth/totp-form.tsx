@@ -1,13 +1,14 @@
 import { TotpCodeSchema } from '@montara-pass/shared/api/dtos/auth/schema'
+import { cn } from '@montara-pass/shared/cn'
+import { checked } from '@montara-pass/shared/react/form'
+import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { checked, useAppForm } from '@/hooks/form'
-import { submitForm } from '@/hooks/submit-form'
+import { useAppForm } from '@/hooks/form'
 import { verifyTotp } from '@/lib/auth/email-auth'
 import { HOME_PATH } from '@/lib/constants/auth'
-import { cn } from '@/lib/utils'
 
 import AuthShell, { authLink } from './auth-shell'
 

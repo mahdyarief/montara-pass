@@ -1,7 +1,9 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
+import { cn } from '@montara-pass/shared/cn'
 import { formatDate } from '@montara-pass/shared/date'
 import { formatPrice } from '@montara-pass/shared/money'
+import { BILLING_NOTE, CURRENCIES, GATEWAY } from '@montara-pass/shared/plan'
 import {
   BILLING_STATUS,
   billingTerms,
@@ -25,18 +27,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
-import { cn } from '@/lib/utils'
 
 const label = 'text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase'
-
-/** Who takes the payment, by the currency the plans are priced in. */
-const GATEWAY = { USD: 'Lemon Squeezy', IDR: 'BorderPay' } as const
-
-/** What each checkout leaves behind, under how billing works. */
-const BILLING_NOTE = {
-  USD: 'VAT and receipts are issued by Lemon Squeezy',
-  IDR: 'Paid by QRIS · no card stored',
-} as const
 
 /** A fact in the page head: a label and its value. */
 function Fact({ name, value, accent }: { name: string; value: string; accent?: boolean }) {
@@ -47,9 +39,6 @@ function Fact({ name, value, accent }: { name: string; value: string; accent?: b
     </div>
   )
 }
-
-/** The tabs, and the currencies their plans are priced in. */
-const CURRENCIES = ['USD', 'IDR'] as const
 
 /**
  * Billing, Cloud Edition only: the subscription and purchases of the

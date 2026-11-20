@@ -4,11 +4,12 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 import { ShareFormSchema, type ShareFormDto } from '@montara-pass/shared/api/dtos/vault/schema'
 import { SHARE_ROLES } from '@montara-pass/shared/constants/vault'
 import { wrapItemKeyFor, type VaultKeys } from '@montara-pass/shared/crypto/vault'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage, initials } from '@montara-pass/shared/string'
 import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, getPublicKey, listItemMembers, shareItem, SignedOutError } from '../../lib/api'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { ItemTile } from '../item-tile'
 
 interface ShareItemProps {
@@ -95,7 +96,7 @@ export default function ShareItem({ keys, item, onDone, onSignedOut, onNotice }:
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <header className="detail-head">

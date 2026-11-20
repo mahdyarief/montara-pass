@@ -1,8 +1,7 @@
+import type { ApiItemResponse } from '@montara-pass/shared/types/api'
 import type { UseMutationResult } from '@tanstack/react-query'
 
 import z from 'zod'
-
-import type { ApiItemResponse } from './api'
 
 type Mutation<TVariables, TResponse = TVariables> = UseMutationResult<
   ApiItemResponse<TResponse> | undefined,

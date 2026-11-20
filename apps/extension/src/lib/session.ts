@@ -1,3 +1,4 @@
+import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import {
   importVaultMaterial,
   type Card,
@@ -14,9 +15,6 @@ import {
 /** Keep in sync with src/entrypoints/background.ts. */
 const VAULT_SESSION_KEY = 'vault'
 const AUTO_LOCK_ALARM = 'auto-lock'
-
-/** Minutes without opening the popup after which the vault locks itself. */
-export const AUTO_LOCK_MINUTES = 15
 
 /** Store the unlocked keys and (re)start the auto-lock countdown. */
 export async function storeVault(material: VaultMaterial): Promise<void> {

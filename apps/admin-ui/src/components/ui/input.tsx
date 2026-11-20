@@ -1,7 +1,6 @@
+import { cn } from '@montara-pass/shared/cn'
 import { cva, type VariantProps } from 'class-variance-authority'
 import * as React from 'react'
-
-import { cn } from '@/lib/utils'
 
 // Define input size variants
 const inputVariants = cva(

@@ -1,8 +1,8 @@
+import { cn } from '@montara-pass/shared/cn'
 import { IconClock } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useTimeZone, zoneOffset } from '@/lib/time-zone'
-import { cn } from '@/lib/utils'
 
 /**
  * The date and the time, ticking, at the far end of the header, in the zone

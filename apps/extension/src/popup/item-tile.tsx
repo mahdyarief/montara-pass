@@ -1,8 +1,6 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { ITEM_TYPE_LABEL } from '@montara-pass/shared/constants/vault'
-import { cardEnding, itemIcon } from '@montara-pass/shared/crypto/vault'
-import { maskUsername } from '@montara-pass/shared/username'
+import { itemIcon } from '@montara-pass/shared/crypto/vault'
 
 import { CardIcon, KeyholeIcon, NoteIcon, UserIcon } from './icons'
 
@@ -23,13 +21,4 @@ export function ItemTile({ item, large }: { item: VaultItem; large?: boolean }) 
     .join(' ')
 
   return <span className={className}>{icon ? <img src={icon} alt="" /> : <Icon />}</span>
-}
-
-/** A row's second line: the masked username, email or card ending, else the item's type. */
-export function itemSubtitle(item: VaultItem) {
-  const secret = item.secret!
-  if (item.type === 'login') return secret.username ? maskUsername(secret.username) : 'No username'
-  if (item.type === 'contact' && secret.contact?.email) return secret.contact.email
-  if (item.type === 'card') return cardEnding(secret.card?.number) ?? ITEM_TYPE_LABEL.card
-  return ITEM_TYPE_LABEL[item.type]
 }

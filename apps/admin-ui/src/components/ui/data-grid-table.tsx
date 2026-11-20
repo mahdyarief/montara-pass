@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import {
   type Cell,
   type Column,
@@ -13,7 +14,6 @@ import { type CSSProperties, Fragment, type ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox'
 import { useDataGrid } from '@/components/ui/data-grid'
-import { cn } from '@/lib/utils'
 
 const headerCellSpacingVariants = cva('', {
   variants: {

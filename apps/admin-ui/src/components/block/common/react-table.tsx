@@ -2,6 +2,7 @@
 
 'use client'
 
+import { cn } from '@montara-pass/shared/cn'
 import { IconArrowDown } from '@tabler/icons-react'
 import {
   columnFilteringFeature,
@@ -37,7 +38,6 @@ import { useState } from 'react'
 import { DataGrid, DataGridContainer } from '@/components/ui/data-grid'
 import { DataGridTable } from '@/components/ui/data-grid-table'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { cn } from '@/lib/utils'
 
 import { SheetFooter } from './sheet-table'
 

@@ -1,11 +1,12 @@
 import { ResetPasswordSchema } from '@montara-pass/shared/api/dtos/auth/schema'
+import { checked } from '@montara-pass/shared/react/form'
+import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { Link, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { checked, useAppForm } from '@/hooks/form'
-import { submitForm } from '@/hooks/submit-form'
+import { useAppForm } from '@/hooks/form'
 import { resetPassword } from '@/lib/auth/email-auth'
 import { FORGOT_PASSWORD_PATH, SIGN_IN_PATH } from '@/lib/constants/auth'
 

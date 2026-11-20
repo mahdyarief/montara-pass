@@ -1,6 +1,7 @@
 import { SignInSchema, TotpCodeSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { passkeyCancelled, passkeysSupported } from '@montara-pass/shared/auth/passkey'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useEffect, useState } from 'react'
 
@@ -8,7 +9,7 @@ import { signInWithPasskey } from '../../lib/account-passkey'
 import { signIn, verifyTotp } from '../../lib/api'
 import { DEFAULT_SETTINGS, getSettings } from '../../lib/storage'
 import { BrandMark } from '../brand-mark'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { FingerprintIcon } from '../icons'
 
 interface SignInProps {
@@ -77,7 +78,7 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <BrandMark />
@@ -184,7 +185,7 @@ function TotpStep({ totpToken, onSignedIn, onBack }: TotpStepProps) {
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <BrandMark />

@@ -68,13 +68,19 @@ Everything lives under `apps/web-ui/src`.
 | `components/{ui,block,layout}` | Primitives, feature blocks and page chrome |
 | `config/env.ts` | The `VITE_*` variables, validated once |
 
-The code both clients need lives in `packages/shared` (`@montara-pass/shared`):
+The code the clients share lives in `packages/shared` (`@montara-pass/shared`),
+used by the web app, the admin panel and the extension. A file that one app
+needs stays in that app; one that two need moves here:
 
 | Path | Role |
 | --- | --- |
 | `crypto` | Key derivation, AES-GCM, RSA-OAEP and the vault operations built on them |
 | `api/models`, `api/dtos` | The API models and their zod schemas |
 | `auth/totp`, `password`, `validation`, `constants` | TOTP, password generation and health, shared validation and constants |
+| `auth/token-storage` | The token cookies, under each app's own names (`createTokenStorage`) |
+| `item`, `plan`, `vault-export`, `vault-import` | How an item reads and saves, billing constants, the export file |
+| `types/api`, `cn` | The API's response envelopes; Tailwind class merging |
+| `react/*` | Form contexts, `checked`, `submitForm`, `useFieldErrors`, `useIsMobile`, the query client. `react`, `@tanstack/react-form` and `@tanstack/react-query` are peer dependencies: each app pins the same versions and dedupes them, or the contexts would not be the app's |
 
 The extension still borrows a few UI components from the web app through its
 `@/` alias, which points at `apps/web-ui/src`.
