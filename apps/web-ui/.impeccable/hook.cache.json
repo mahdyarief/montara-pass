@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "sessions": {
+    "4624b614-de88-4ebe-b6e9-87674dc4c45f": {
+      "updatedAt": 1795103893251,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/auth/use-turnstile.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
+    "2d9c591e-5f40-4134-8245-2e68ac61eac5": {
+      "updatedAt": 1794364287720,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/trash/table.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/common/react-table.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
+    "7a3625a7-50aa-4c16-aa5f-f2614bd46724": {
+      "updatedAt": 1794322511520,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/settings/list.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/settings/folders.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/settings/shared.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/profile/profile.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/security/devices.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/security/audit-log.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/security/block-form.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/layout/sidebar/app-sidebar.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/profile/time-zone-select.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
+    "efcfe93b-f959-4cc8-bc5d-a58912a6893f": {
+      "updatedAt": 1794132659553,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/layout/server-time.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/security/audit-log.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/security/audit-table.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
+    "cefa4dc6-783b-4ab6-8ab8-8bbc24c45c0f": {
+      "updatedAt": 1793763440322,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/activity/activity-log.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
+    "e86393ed-2194-4488-8f5d-ee23db2ad5f0": {
+      "updatedAt": 1793345737814,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/lib/api/client-fetch.ts": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} }
+        }
+      }
+    },
+    "032b4e57-206a-4a5b-9670-b177f6256e6a": {
+      "updatedAt": 1792392917406,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/lib/clipboard.ts": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} }
+        }
+      }
+    },
+    "d48a3fee-2721-4782-999d-dbf7bcf60532": {
+      "updatedAt": 1792308523804,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/auth/totp-form.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        },
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/profile/two-factor.tsx": {
+          "editCount": 2,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    }
+  }
+}
