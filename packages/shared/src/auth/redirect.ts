@@ -18,6 +18,8 @@ const REDIRECT_ERRORS: Record<string, string> = {
   'invalid request': 'The sign-in took too long or was opened in another tab. Start it again.',
   'provider request failed': 'The provider did not answer. Try again in a moment.',
   'provider not found': 'This way of signing in is not set up on this server.',
+  'extension not allowed':
+    "This server does not let this extension sign in this way. Its admin can add the extension's ID to EXTENSION_IDS.",
 }
 
 /** The ?error= a callback came back with, as a sentence. */

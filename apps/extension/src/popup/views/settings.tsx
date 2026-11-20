@@ -1,5 +1,6 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
+import { hasAccountPassword } from '@montara-pass/shared/auth/reauth'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import { formatDate } from '@montara-pass/shared/date'
@@ -78,6 +79,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
   const [email, setEmail] = useState('')
   // Whether signing in asks for an authenticator code; undefined while loading.
   const [totpEnabled, setTotpEnabled] = useState<boolean>()
+  const [hasPassword, setHasPassword] = useState(true)
   // undefined while loading; null where the server has no billing.
   const [billing, setBilling] = useState<Models.BillingOverview | null>()
   // What the browser said about reaching the server, as opposed to the fields.
@@ -145,6 +147,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       .then((profile) => {
         setEmail(profile.user.email)
         setTotpEnabled(profile.totp_enabled ?? false)
+        setHasPassword(hasAccountPassword(profile))
       })
       .catch(() => {})
     if (!COMMUNITY) {
@@ -252,7 +255,9 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       <section className="set-section" aria-labelledby="set-security">
         <h2 id="set-security">Security</h2>
         <div className="set-card">
-          {signedIn && <TwoFactor enabled={totpEnabled} onChange={setTotpEnabled} />}
+          {signedIn && (
+            <TwoFactor enabled={totpEnabled} hasPassword={hasPassword} onChange={setTotpEnabled} />
+          )}
           <div className="set-row">
             <span className="set-text">
               Auto-lock

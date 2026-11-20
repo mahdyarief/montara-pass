@@ -2,10 +2,12 @@
 // a copied secret from the clipboard when its alarm fires, tells
 // the inline menu which tab it sits in, holds a login, a card or a contact
 // that was just submitted until the save prompt takes it, and says whether anyone is
-// signed in to answer a request for a passkey. In Firefox it also does for the
+// signed in to answer a request for a passkey, and runs the popup's Google or
+// OIDC sign-in, whose window closes the popup. In Firefox it also does for the
 // inline menu what the menu's frame may not (src/inline/firefox.ts). It imports
 // nothing but WXT's wrapper and src/lib/autofill.ts, which imports nothing.
 // Keep the names in sync with src/lib/session.ts, src/lib/storage.ts,
+// src/lib/redirect-sign-in.ts,
 // src/lib/clipboard.ts and the contact fields with CONTACT_FIELDS in
 // packages/shared/src/constants/vault.ts.
 
@@ -18,6 +20,8 @@ const CLEAR_CLIPBOARD_ALARM = 'clear-clipboard'
 const VAULT_SESSION_KEY = 'vault'
 const TOKENS_KEY = 'tokens'
 const SETTINGS_KEY = 'settings'
+/** Where a redirect sign-in's end waits for the popup to open again. */
+const REDIRECT_RESULT_KEY = 'redirect-sign-in'
 /** The version the browser has downloaded and waits to install. */
 const UPDATE_KEY = 'update'
 /** A sign-up may take a redirect or two before it lands somewhere. */
@@ -178,6 +182,30 @@ export default defineBackground({
     })
 
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      // The popup's Google or OIDC sign-in, from the popup alone (also when
+      // open in a tab). The identity window takes focus and closes the popup,
+      // so the flow runs here and its end is kept for the popup to read. A
+      // closed window keeps nothing: there is nothing to say.
+      if (
+        message?.type === 'auth:redirect' &&
+        sender.id === chrome.runtime.id &&
+        sender.url?.startsWith(chrome.runtime.getURL('popup.html'))
+      ) {
+        void chrome.storage.session.remove(REDIRECT_RESULT_KEY)
+        chrome.identity
+          .launchWebAuthFlow({ url: String(message.url), interactive: true })
+          .then(
+            (url) =>
+              url
+                ? chrome.storage.session.set({ [REDIRECT_RESULT_KEY]: { url, at: Date.now() } })
+                : undefined,
+            () => undefined
+          )
+          .finally(() => sendResponse(true))
+        // The answer comes later.
+        return true
+      }
+
       if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined) return
       const tabId = sender.tab.id
 

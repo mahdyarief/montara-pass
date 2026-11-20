@@ -73,13 +73,9 @@ func (h *keyHandler) UpdateKDF(c fiber.Ctx) error {
 	if err := lib.ValidateRequestBody(c, &body); err != nil {
 		return err
 	}
-	ok, err := AccountPasswordMatches(c.Context(), h.app.Auth, uid.String(), body.Password)
-	if err != nil {
+	// 403, not 401, which the clients would take for a dead session.
+	if err := ReverifyAccount(c.Context(), h.app.Auth, h.app.Config.PasswordLogin(), uid.String(), lib.ContextGetSessionID(c), body.Password, apperr.New(apperr.KindForbidden, "incorrect account password")); err != nil {
 		return err
-	}
-	if !ok {
-		// 403, not 401, which the clients would take for a dead session.
-		return apperr.New(apperr.KindForbidden, "incorrect account password")
 	}
 
 	if err := h.repo().UpdateKDF(c.Context(), kdfKeys(uid, body.KDFBody)); err != nil {

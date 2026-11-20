@@ -88,7 +88,11 @@ services:
       OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-true}
       # true: OIDC is the only way in (password sign-in refused).
       OIDC_DISABLE_PASSWORD_LOGIN: ${OIDC_DISABLE_PASSWORD_LOGIN:-false}
+      # true: Google, OIDC and passkeys are the only ways in.
+      DISABLE_PASSWORD_LOGIN: ${DISABLE_PASSWORD_LOGIN:-false}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
+      # Extensions that may sign in with Google or OIDC; empty: the Firefox add-ons.
+      EXTENSION_IDS: ${EXTENSION_IDS:-}
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}

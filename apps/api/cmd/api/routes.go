@@ -129,19 +129,22 @@ func routes(r *fiber.App, app *app.Application) {
 	// plus GET /me and POST /sign-out, all under authBasePath. The limiter
 	// guards password guessing and sign-in/reset email flooding.
 
-	// OIDC_DISABLE_PASSWORD_LOGIN with OIDC configured: SSO is the only way
-	// in, so the email-password routes answer as if they did not exist. A
+	// DISABLE_PASSWORD_LOGIN (or OIDC_DISABLE_PASSWORD_LOGIN with OIDC
+	// configured): Google, OIDC and passkeys are the only ways in, so the
+	// email-password and magic-link routes answer as if they did not exist. A
 	// route guard rather than turning the plugin off: the super user seeder
 	// still sets its password through it.
 	if !app.Config.PasswordLogin() {
-		r.Use(authBasePath+"/email-password", func(fiber.Ctx) error { return apperr.ErrNotFound })
+		gone := func(fiber.Ctx) error { return apperr.ErrNotFound }
+		r.Use(authBasePath+"/email-password", gone)
+		r.Use(authBasePath+"/magic-link", gone)
 	}
 
 	r.Use(authBasePath,
 		middlewares.RateLimit("auth", authRateLimit, exemptLoopback, exemptIPs, store),
 		middlewares.RateLimitEmail("auth-email", authEmailRateLimit, store),
 		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth), store),
-		requirePassword(app.Auth, m),
+		requirePassword(app.Auth, m, app.Config.PasswordLogin()),
 		requireTurnstile(app.Config.Auth.TurnstileSecret, splitCSV(app.Config.Auth.TurnstileHostnames), m),
 		fiberadapter.New(fiberadapter.Config{Handler: app.Auth.Handler()}),
 	)

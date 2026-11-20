@@ -109,6 +109,8 @@ export default defineConfig({
       'scripting',
       'alarms',
       'clipboardWrite',
+      // Google and OIDC sign-in open in the browser's identity window.
+      'identity',
       ...(browser === 'chrome' ? ['offscreen'] : []),
     ],
     // Every site: the inline menu looks for login fields on each page, and

@@ -1,7 +1,8 @@
 import {
-  ChangeMasterPasswordFormSchema,
+  changeMasterPasswordFormSchema,
   type ChangeMasterPasswordFormDto,
 } from '@montara-pass/shared/api/dtos/vault/schema'
+import { hasAccountPassword, REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
 import { cn } from '@montara-pass/shared/cn'
 import { changeMasterPassword } from '@montara-pass/shared/crypto/vault'
 import { passwordStrength } from '@montara-pass/shared/password'
@@ -25,6 +26,9 @@ import { SettingsSection } from '../settings/list'
  */
 export default function ChangeMasterPasswordForm() {
   const { data: userKeys } = useQuery(queries.keys.get())
+  const { data: profile } = useQuery(queries.auth.profile())
+  const hasPassword = hasAccountPassword(profile)
+  const schema = changeMasterPasswordFormSchema(hasPassword)
   const mutation = useMutation(queries.keys.updateKDF())
   const [isLoading, setIsLoading] = useState(false)
 
@@ -38,14 +42,14 @@ export default function ChangeMasterPasswordForm() {
   const form = useAppForm({
     defaultValues,
     validators: {
-      onSubmit: ChangeMasterPasswordFormSchema,
+      onSubmit: schema,
     },
     onSubmit: async ({ value }) => {
       if (!userKeys) return
       setIsLoading(true)
 
       try {
-        const dto = parseDto(ChangeMasterPasswordFormSchema, value)
+        const dto = parseDto(schema, value)
         await mutation.mutateAsync({
           ...(await changeMasterPassword(dto.current_password, dto.master_password, userKeys)),
           password: dto.account_password,
@@ -79,17 +83,21 @@ export default function ChangeMasterPasswordForm() {
           beats a short scramble.
         </p>
 
+        {!hasPassword && <p className="text-muted-foreground text-xs">{REAUTH_NOTE}</p>}
+
         <div className="grid gap-3 md:grid-cols-2">
-          <form.AppField
-            name="account_password"
-            children={(field) => (
-              <field.PasswordField
-                label="Account password"
-                autoComplete="current-password"
-                asterisk
-              />
-            )}
-          />
+          {hasPassword && (
+            <form.AppField
+              name="account_password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Account password"
+                  autoComplete="current-password"
+                  asterisk
+                />
+              )}
+            />
+          )}
           <form.AppField
             name="current_password"
             children={(field) => (

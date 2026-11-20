@@ -767,8 +767,9 @@ func vaultFlow(
 		"kdf_salt": b64("fedcba9876543210"), "kdf_memory_kib": 65536, "kdf_iterations": 3, "kdf_parallelism": 4,
 		"encrypted_vault_key": b64("vault-key-2"),
 	}
-	// Replacing the one wrapped vault key takes the account password too.
-	want(http.StatusUnprocessableEntity, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped)
+	// Replacing the one wrapped vault key takes the account password too. It
+	// may be left out only by an account that has none (ReverifyAccount).
+	want(http.StatusForbidden, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped)
 	rewrapped["password"] = "wrong-password"
 	want(http.StatusForbidden, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped)
 	rewrapped["password"] = ownerPassword

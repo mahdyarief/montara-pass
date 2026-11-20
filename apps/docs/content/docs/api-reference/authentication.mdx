@@ -91,7 +91,17 @@ session, TOTP step or token:
 | Through the web app's provider (`oidc`) | A plain sign-in; the role is not touched |
 
 `sign-in-options` also answers `password: false` while
-`OIDC_DISABLE_PASSWORD_LOGIN` makes OIDC the only way in. The admin panel reads
+`DISABLE_PASSWORD_LOGIN` (or `OIDC_DISABLE_PASSWORD_LOGIN`) leaves Google, OIDC
+and passkeys as the ways in.
+
+The account changes that take the account password (`POST /totp/enable`,
+`POST /totp/disable`, `POST /email-password/request-email-change`,
+`POST /api/v1/passkeys/register/begin`, `PUT /api/v1/keys`) take none from an
+account that has no password (made with Google or OIDC), nor from any account
+while `DISABLE_PASSWORD_LOGIN` is on. Such an account passes when its session
+was signed in within the last 10 minutes, and gets `403` `sign in again to
+confirm this change` otherwise. `GET /me` answers `has_password`: whether the
+account confirms with its password. The admin panel reads
 the role from `GET /api/v1/me/role`.
 
 ## Passkey instead of the TOTP code

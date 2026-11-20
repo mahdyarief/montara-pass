@@ -68,7 +68,9 @@ type redirectSignIn struct {
 //     and the passkey step answers 404 for an account without passkeys;
 //   - a sign-in over another user's session cookie makes its own account
 //     instead of linking to that user;
-//   - the admin panel's provider comes back on its own origin.
+//   - the admin panel's provider comes back on its own origin;
+//   - the browser extension's identity window gets its result in the
+//     redirect's fragment (extensionFlow).
 func oidcFlow(t *testing.T, base *app.Application) {
 	provider := newFakeOIDC(t)
 	// build makes a server on base's database with OIDC configured as tera
@@ -77,6 +79,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 		t.Helper()
 		cfg := base.Config
 		cfg.Auth.AdminBaseURL = "http://localhost:3000"
+		cfg.Auth.ExtensionIDs = testExtensionID
 		cfg.Auth.OIDC = config.ConfigOIDC{
 			Issuer: provider.srv.URL, ClientID: "montara", ClientSecret: "secret", Name: "Pocket ID",
 			AutoProvision: true, RequireEmailVerified: true,
@@ -196,6 +199,9 @@ func oidcFlow(t *testing.T, base *app.Application) {
 		t.Fatalf("token for the oidc session: %v", out)
 	}
 
+	// The extension signs in through the browser's identity window.
+	extensionFlow(t, server, oidcProvider, nil)
+
 	// With TOTP on, the callback stops at the second step and stays a redirect.
 	ctx := context.Background()
 	totp := totprepository.NewTOTPRepository(auth.DB())
@@ -244,6 +250,14 @@ func oidcFlow(t *testing.T, base *app.Application) {
 	if out := jsonOf(resp); resp.StatusCode != http.StatusOK || out["access_token"] == nil {
 		t.Fatalf("totp verify with the cookie: %d %v", resp.StatusCode, out)
 	}
+
+	extensionFlow(t, server, oidcProvider, func() string {
+		code, err := codes.GenerateCode(secret, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	})
 
 	// Another person signing in over this browser's session gets their own account.
 	const other = "oidc-other@example.com"
@@ -324,5 +338,17 @@ func oidcFlow(t *testing.T, base *app.Application) {
 	req.Header.Set("Content-Type", "application/json")
 	if resp, err = server.Test(req, fiber.TestConfig{Timeout: 30 * time.Second}); err != nil || resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("password sign-in with SSO only: %v %v", resp.StatusCode, err)
+	}
+
+	// DISABLE_PASSWORD_LOGIN: Google, OIDC and passkeys are the ways in.
+	server, _ = build(func(c *config.Config) { c.Auth.DisablePasswordLogin = true })
+	provider.info = map[string]any{"sub": "sub-5", "email": "oidc-nopass@example.com", "email_verified": true, "name": "No Password"}
+	passwordlessFlow(t, server, base.DB, signIn)
+	// The integration run's user, made with a password, signs in through OIDC.
+	provider.info = map[string]any{"sub": "sub-6", "email": "user@example.com", "email_verified": true, "name": "User"}
+	if got := signIn(oidcProvider, "/auth/callback", ""); got.session == "" {
+		t.Fatalf("password holder through oidc: %+v", got)
+	} else {
+		passwordHolderWithoutPasswordLogin(t, server, got.session)
 	}
 }

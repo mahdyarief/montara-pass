@@ -61,11 +61,17 @@ export interface Profile {
   totp_enabled?: boolean
   /** The IANA zone the clock shows, the same in the web app and the extension. GET /me only. */
   time_zone?: string
+  /**
+   * Whether the account confirms account changes with its account password.
+   * False for one without (Google or OIDC only), and for every account while
+   * DISABLE_PASSWORD_LOGIN is on: a recent sign-in stands for it. GET /me only.
+   */
+  has_password?: boolean
 }
 
 /** Body of GET /api/v1/auth/sign-in-options: the redirect sign-ins this server offers. */
 export interface SignInOptions {
-  /** False while OIDC_DISABLE_PASSWORD_LOGIN makes SSO the only way in. */
+  /** False while DISABLE_PASSWORD_LOGIN leaves Google, OIDC and passkeys as the ways in. */
   password: boolean
   google: boolean
   /** OIDC sign-in, and what its button says; null when it is off. */

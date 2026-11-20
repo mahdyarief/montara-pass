@@ -53,6 +53,20 @@ The API accepts extension origins without a CORS entry.
 
 ## The popup
 
+**Continue with Google** and **Continue with** the OIDC provider's name
+appear when the server offers them (`GET /api/v1/auth/sign-in-options`).
+With `DISABLE_PASSWORD_LOGIN` the password form is hidden, as in the
+web app. The sign-in opens in the browser's identity window
+(`identity.launchWebAuthFlow`). That window closes the popup, so the
+background script runs the flow. Open the popup again once the provider is
+done: it is signed in, or it asks for the TOTP code. The provider's redirect
+URI is the API's own callback, so nothing new is registered with Google or
+the OIDC provider. The server lets in only the extensions in `EXTENSION_IDS`
+(by default the published Firefox add-ons). Add the Chrome Web Store ID there,
+and the ID `chrome://extensions` shows for an unpacked build. Safari and Firefox for Android have no identity window and
+show no such buttons. A redirect sign-in never unlocks the vault: the popup
+asks for the master password, or a passkey that can unlock it.
+
 **Sign in with a passkey** signs in with a passkey on the account, made in
 the web app under **Account → Passkeys**. Where that passkey can unlock the
 vault too, the popup opens unlocked; otherwise it asks for the master
@@ -249,6 +263,7 @@ without the route is ignored: the login is filled all the same.
 | `activeTab`, `scripting` | Fill the page the user is looking at, on click |
 | `alarms` | The auto-lock timer, and the one that wipes the clipboard |
 | `clipboardWrite` | Copy buttons, and wiping what they copied |
+| `identity` | Sign in with Google or OIDC in the browser's identity window |
 | `offscreen` (Chrome only) | Wipe the clipboard: Chrome's service worker has none, so it borrows an offscreen page. Firefox's event page wipes it itself. |
 | Host permission for every site | Run the inline menu's content script, and call a self-hosted server at any address |
 

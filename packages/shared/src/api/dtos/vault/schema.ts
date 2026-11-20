@@ -36,21 +36,25 @@ export const SetupVaultFormSchema = z
     path: ['confirm_password'],
   })
 
-export const ChangeMasterPasswordFormSchema = z
-  .object({
-    // The server asks for it too: an access token alone must not be enough
-    // to replace the one wrapped copy of the vault key.
-    account_password: requiredString('account password'),
-    current_password: requiredString('current master password'),
-    master_password: masterPassword('new master password'),
-    confirm_password: requiredString('confirmation'),
-  })
-  .refine((value) => value.master_password === value.confirm_password, {
-    message: 'The confirmation does not match the new master password.',
-    path: ['confirm_password'],
-  })
+/**
+ * Changing the master password. The server asks for the account password too:
+ * an access token alone must not be enough to replace the one wrapped copy of
+ * the vault key. An account without one (Google or OIDC only) gives none.
+ */
+export const changeMasterPasswordFormSchema = (hasAccountPassword = true) =>
+  z
+    .object({
+      account_password: hasAccountPassword ? requiredString('account password') : z.string(),
+      current_password: requiredString('current master password'),
+      master_password: masterPassword('new master password'),
+      confirm_password: requiredString('confirmation'),
+    })
+    .refine((value) => value.master_password === value.confirm_password, {
+      message: 'The confirmation does not match the new master password.',
+      path: ['confirm_password'],
+    })
 
-export type ChangeMasterPasswordFormDto = z.infer<typeof ChangeMasterPasswordFormSchema>
+export type ChangeMasterPasswordFormDto = z.infer<ReturnType<typeof changeMasterPasswordFormSchema>>
 
 /**
  * Exporting or importing the vault: the master password again, then the

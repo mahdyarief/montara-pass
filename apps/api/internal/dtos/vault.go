@@ -82,7 +82,8 @@ type KDFUpdateBody struct {
 
 func (dto KDFUpdateBody) Validate(v *validator.MapValidator) {
 	kdfRules(v)
-	v.Field("password").Required().String().MaxLen(maxAccountPasswordLen)
+	// Empty for an account without a password: see handlers.ReverifyAccount.
+	v.Field("password").String().MaxLen(maxAccountPasswordLen)
 }
 
 // UserKeysBody creates a user's key set, once.

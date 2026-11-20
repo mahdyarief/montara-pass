@@ -36,7 +36,9 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `OIDC_REDIRECT_URL` | derived | The web app's OIDC callback, when a proxy rewrites the host. Default `AUTH_BASE_URL/api/v1/auth/oauth2/callback/oidc`. |
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | Only a sign-in whose email the provider verified gets in, and only such one is made an admin. |
 | `OIDC_AUTO_PROVISION` | `true` | Create an account for an OIDC email no account has (Cloud Edition). `false` refuses it with `error=no-access` and keeps nothing. |
-| `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | With OIDC configured, `true` refuses email and password sign-in (`/email-password/*` answers 404) and both apps hide the form. |
+| `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | With OIDC configured, `true` refuses email and password sign-in (`/email-password/*` answers 404) and both apps hide the form. `DISABLE_PASSWORD_LOGIN` does the same and counts Google too. |
+| `DISABLE_PASSWORD_LOGIN` | `false` | `true` leaves Google, OIDC and passkeys as the only ways in. `/email-password/*` (sign-in, sign-up, password reset, email change) and `/magic-link/*` answer 404, `sign-in-options` answers `password: false`, and the web app, the admin panel and the extension hide the password form. New accounts are made by signing in with Google or OIDC. The API refuses to start without Google or OIDC configured. The admin panel signs in only through its own OIDC callback then (`OIDC_ISSUER` and `ADMIN_BASE_URL`); the API warns when it has none. Every account confirms TOTP, passkey and master password changes by a sign-in within the last 10 minutes, as one without a password always does; `GET /me` answers `has_password: false`. |
+| `EXTENSION_IDS` | the Firefox add-ons | Browser extensions that may sign in with Google or OIDC, comma-separated: Chrome and Edge extension IDs, Firefox add-on IDs. The API sends the result to `https://<id>.chromiumapp.org` for a Chrome or Edge ID, and to the SHA-1 of a Firefox ID under `extensions.allizom.org`. Empty keeps the default, `montara-pass@montarapass.com` and `montara-pass-ce@montarapass.com`. Add the Chrome Web Store ID, and an unpacked build's ID to try one. Any other extension gets `error=extension not allowed`. |
 | `ADMIN_BASE_URL` | none | Public URL of the admin panel, for its own OIDC callback. https, except on localhost. Empty: the admin panel has no OIDC sign-in. Signing in there through OIDC makes the account a super user, so the provider decides who the admins are (Pocket ID: the client's allowed groups). |
 | `PASSKEY_RP_ID` | host of `AUTH_BASE_URL` | The domain account passkeys are made for. A passkey works on that domain and its subdomains, so `montarapass.com` serves `app.montarapass.com` too. Changing it orphans every passkey made before. |
 | `TURNSTILE_SECRET` | none | Cloud Edition: the [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) secret key. Set, sign-up and signed-out password reset answer 403 without a valid token. Build the image with the widget's site key as `--build-arg VITE_TURNSTILE_SITE_KEY=...` so the web app shows it. Empty turns the check off. |
@@ -52,7 +54,9 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `SENTRY_DSN` | none | Sentry DSN for error reports. |
 
 The Google redirect URI to register is
-`$AUTH_BASE_URL/api/v1/auth/oauth2/callback/google`.
+`$AUTH_BASE_URL/api/v1/auth/oauth2/callback/google`. The browser extension
+signs in through the same callback. The API then sends the result back to
+the extension's identity redirect, only for an extension in `EXTENSION_IDS`.
 
 <Callout type="info">
   Browser extensions are a special case of CORS: the API accepts requests

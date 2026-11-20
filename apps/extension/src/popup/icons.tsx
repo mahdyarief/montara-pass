@@ -172,6 +172,11 @@ export const HistoryIcon = icon(
   </>
 )
 
+// Tabler's brand-google, as the web app's button has it.
+export const GoogleIcon = icon(
+  <path d="M20.945 11a9 9 0 1 1 -3.284 -5.997l-2.655 2.392a5.5 5.5 0 1 0 2.119 6.605h-4.125v-3h7.945z" />
+)
+
 export const FingerprintIcon = icon(
   <>
     <path d="M18.9 7a8 8 0 0 1 1.1 5v1a6 6 0 0 0 .8 3" />

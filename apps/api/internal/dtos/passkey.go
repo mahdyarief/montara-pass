@@ -13,7 +13,8 @@ type PasskeyRegisterBeginBody struct {
 }
 
 func (dto PasskeyRegisterBeginBody) Validate(v *validator.MapValidator) {
-	v.Field("password").Required().String().MaxLen(128)
+	// Empty for an account without a password: see handlers.ReverifyAccount.
+	v.Field("password").String().MaxLen(128)
 }
 
 // PasskeyRegisterFinishBody is the browser's answer to a registration, and

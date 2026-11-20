@@ -5,6 +5,7 @@ import {
   TotpCodeSchema,
   TotpDisableSchema,
 } from '@montara-pass/shared/api/dtos/auth/schema'
+import { hasAccountPassword, REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
 import { totpSecret } from '@montara-pass/shared/auth/totp'
 import { totpQrCode } from '@montara-pass/shared/auth/totp-qr'
 import { cn } from '@montara-pass/shared/cn'
@@ -27,6 +28,8 @@ import { Chip, MethodCard } from './section'
 
 // Turning it on takes the password alone; the code field is not shown.
 const PasswordSchema = SignInSchema.pick({ password: true }).extend({ code: z.string() })
+// An account without a password gives none: a recent sign-in stands for it.
+const NO_PASSWORD = { password: z.string() }
 
 /**
  * Optional TOTP: signing in also asks for a code from an authenticator app
@@ -38,6 +41,7 @@ export default function TwoFactor() {
   const queryClient = useQueryClient()
   const { data } = useQuery(queries.auth.profile())
   const enabled = data?.totp_enabled
+  const hasPassword = hasAccountPassword(data)
   // Asking for the password (and to turn it off, a code), before turning it on or off.
   const [asking, setAsking] = useState(false)
   // The secret being set up, until a code from it is verified.
@@ -48,7 +52,11 @@ export default function TwoFactor() {
   const passwordForm = useAppForm({
     defaultValues: { password: '', code: '' },
     validationLogic: checked,
-    validators: { onDynamic: enabled ? TotpDisableSchema : PasswordSchema },
+    validators: {
+      onDynamic: (enabled ? TotpDisableSchema : PasswordSchema).extend(
+        hasPassword ? {} : NO_PASSWORD
+      ),
+    },
     onSubmit: async ({ value }) => {
       try {
         if (enabled) {
@@ -154,16 +162,20 @@ export default function TwoFactor() {
               void passwordForm.handleSubmit()
             }}
           >
-            <passwordForm.AppField
-              name="password"
-              children={(field) => (
-                <field.PasswordField
-                  label="Account password"
-                  autoComplete="current-password"
-                  asterisk
-                />
-              )}
-            />
+            {hasPassword ? (
+              <passwordForm.AppField
+                name="password"
+                children={(field) => (
+                  <field.PasswordField
+                    label="Account password"
+                    autoComplete="current-password"
+                    asterisk
+                  />
+                )}
+              />
+            ) : (
+              <p className="text-muted-foreground text-[13px]">{REAUTH_NOTE}</p>
+            )}
             {enabled && (
               <passwordForm.AppField
                 name="code"

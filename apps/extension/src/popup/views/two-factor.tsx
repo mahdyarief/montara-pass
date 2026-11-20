@@ -5,6 +5,7 @@ import {
   TotpCodeSchema,
   TotpDisableSchema,
 } from '@montara-pass/shared/api/dtos/auth/schema'
+import { REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
 import { totpSecret } from '@montara-pass/shared/auth/totp'
 import { totpQrCode } from '@montara-pass/shared/auth/totp-qr'
 import { checked, submitForm } from '@montara-pass/shared/react/form'
@@ -18,11 +19,15 @@ import { useAppForm } from '../form'
 interface TwoFactorProps {
   /** undefined while the profile loads. */
   enabled?: boolean
+  /** False for an account made with Google or OIDC: a recent sign-in stands for the password. */
+  hasPassword: boolean
   onChange: (enabled: boolean) => void
 }
 
 // Turning it on takes the password alone; the code field is not shown.
 const PasswordSchema = SignInSchema.pick({ password: true }).extend({ code: z.string() })
+// An account without a password gives none.
+const NO_PASSWORD = { password: z.string() }
 
 /**
  * The rows of the Security card that turn optional TOTP on and off, as the
@@ -31,7 +36,7 @@ const PasswordSchema = SignInSchema.pick({ password: true }).extend({ code: z.st
  * shows the secret and the backup codes once, and takes effect when a code
  * from the app has been verified.
  */
-export default function TwoFactor({ enabled, onChange }: TwoFactorProps) {
+export default function TwoFactor({ enabled, hasPassword, onChange }: TwoFactorProps) {
   // Asking for the password (and to turn it off, a code), before turning it on or off.
   const [asking, setAsking] = useState(false)
   // The secret being set up, until a code from it is verified.
@@ -41,7 +46,11 @@ export default function TwoFactor({ enabled, onChange }: TwoFactorProps) {
   const passwordForm = useAppForm({
     defaultValues: { password: '', code: '' },
     validationLogic: checked,
-    validators: { onDynamic: enabled ? TotpDisableSchema : PasswordSchema },
+    validators: {
+      onDynamic: (enabled ? TotpDisableSchema : PasswordSchema).extend(
+        hasPassword ? {} : NO_PASSWORD
+      ),
+    },
     onSubmit: async ({ value }) => {
       setError('')
       try {
@@ -123,16 +132,20 @@ export default function TwoFactor({ enabled, onChange }: TwoFactorProps) {
             void submitForm(e.currentTarget, passwordForm)
           }}
         >
-          <passwordForm.AppField
-            name="password"
-            children={(field) => (
-              <field.PasswordField
-                label="Account password"
-                autoComplete="current-password"
-                required
-              />
-            )}
-          />
+          {hasPassword ? (
+            <passwordForm.AppField
+              name="password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Account password"
+                  autoComplete="current-password"
+                  required
+                />
+              )}
+            />
+          ) : (
+            <p className="muted">{REAUTH_NOTE}</p>
+          )}
           {enabled && (
             <passwordForm.AppField
               name="code"

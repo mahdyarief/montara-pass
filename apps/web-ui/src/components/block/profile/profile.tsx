@@ -34,6 +34,8 @@ const SINCE = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeri
 export default function ProfileBlock() {
   const { data, isLoading } = useQuery(queries.auth.profile())
   const { data: role } = useQuery(queries.security.role())
+  // DISABLE_PASSWORD_LOGIN: no password signs in, and the reset routes are gone.
+  const { data: options } = useQuery(queries.auth.signInOptions())
   const user = data?.user
   const admin = role?.role === 'super_user'
   const name = user?.name || user?.email || 'Account'
@@ -149,7 +151,7 @@ export default function ProfileBlock() {
         </div>
       </SettingsSection>
 
-      <AccountPassword email={user?.email} />
+      {options?.password !== false && <AccountPassword email={user?.email} />}
 
       <ChangeMasterPasswordForm />
     </SettingsFrame>

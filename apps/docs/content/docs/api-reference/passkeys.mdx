@@ -45,7 +45,8 @@ POST /api/v1/passkeys/register/begin
 { "password": "account password" }
 ```
 
-Answers `{ "ceremony", "options" }`, `403` for a wrong password. At most 10
+Answers `{ "ceremony", "options" }`, `403` for a wrong password. An account
+without a password sends none and passes within 10 minutes of signing in. At most 10
 passkeys per account.
 
 ```http

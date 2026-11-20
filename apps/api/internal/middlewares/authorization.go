@@ -70,6 +70,12 @@ func (m *Middlewares) UserID(c fiber.Ctx) string {
 	return userID
 }
 
+// Session returns the user and the session a request is signed in with, or
+// "" for none, as UserID does.
+func (m *Middlewares) Session(c fiber.Ctx) (userID, sessionID string) {
+	return m.signedIn(c)
+}
+
 // signedIn returns the user and the session a request is signed in with, by
 // a valid access token or else a live session cookie, or "" for none.
 func (m *Middlewares) signedIn(c fiber.Ctx) (userID, sessionID string) {

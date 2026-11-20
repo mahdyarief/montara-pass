@@ -49,7 +49,7 @@ function SignInForm({ onTotp }: { onTotp: (totpToken: string) => void }) {
   // What the server said, as opposed to what the fields say about themselves.
   const [error, setError] = useState('')
   const { data: options } = useQuery(queries.auth.signInOptions())
-  // Shown until the server says otherwise: SSO only (OIDC_DISABLE_PASSWORD_LOGIN) hides it.
+  // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
 
   const form = useAppForm({

@@ -105,16 +105,20 @@ var authRouteMappings = []authulamodels.RouteMapping{
 // same name (see migration 000002, which also creates the schema).
 const authSchema = "authula"
 
-// authDSN points Authula's connections at authSchema. Its driver (lib/pq)
-// passes search_path to the server as a session default.
+// authDSN points Authula's connections at authSchema, in UTC. Its driver
+// (lib/pq) passes both to the server as session defaults. Authula keeps its
+// times in timestamp columns without a zone and reads them back as UTC, so a
+// server in another zone would shift every one: sign-in times among them,
+// which decide whether a sign-in is recent (handlers.ReverifyAccount).
 func authDSN(dsn string) string {
 	u, err := url.Parse(dsn)
 	if err != nil || u.Scheme == "" {
 		// Not a URL, so a key/value DSN.
-		return dsn + " search_path=" + authSchema
+		return dsn + " search_path=" + authSchema + " timezone=UTC"
 	}
 	q := u.Query()
 	q.Set("search_path", authSchema)
+	q.Set("timezone", "UTC")
 	u.RawQuery = q.Encode()
 	return u.String()
 }
@@ -292,14 +296,14 @@ var passwordPaths = []string{
 //
 // ponytail: a wrong code here is counted by the IP block, not per account
 // as at sign-in; guessing it already takes the password and a live session.
-func requirePassword(auth *authula.Auth, m *middlewares.Middlewares) fiber.Handler {
+func requirePassword(auth *authula.Auth, m *middlewares.Middlewares, passwordLogin bool) fiber.Handler {
 	totp := totprepository.NewTOTPRepository(auth.DB())
 
 	return func(c fiber.Ctx) error {
 		if c.Method() != fiber.MethodPost || !slices.Contains(passwordPaths, c.Path()) {
 			return c.Next()
 		}
-		userID := m.UserID(c)
+		userID, sessionID := m.Session(c)
 		if userID == "" {
 			return apperr.ErrUnauthorized
 		}
@@ -310,15 +314,12 @@ func requirePassword(auth *authula.Auth, m *middlewares.Middlewares) fiber.Handl
 		}
 		_ = json.Unmarshal(c.Body(), &body)
 
-		ok, err := handlers.AccountPasswordMatches(c.Context(), auth, userID, body.Password)
-		if err != nil {
+		if err := handlers.ReverifyAccount(c.Context(), auth, passwordLogin, userID, sessionID, body.Password, apperr.New(apperr.KindForbidden, "incorrect password")); err != nil {
 			return err
 		}
-		if !ok {
-			return apperr.New(apperr.KindForbidden, "incorrect password")
-		}
 		if c.Path() == authBasePath+"/totp/disable" {
-			if ok, err = totpCodeMatches(c.Context(), auth, totp, userID, body.Code); err != nil {
+			ok, err := totpCodeMatches(c.Context(), auth, totp, userID, body.Code)
+			if err != nil {
 				return err
 			}
 			if !ok {
@@ -376,6 +377,24 @@ func addTOTPStatusToMe(repo *totprepository.TOTPRepository) func(*authulamodels.
 			return err
 		}
 		return addToResponse(reqCtx, map[string]any{"totp_enabled": enabled})
+	}
+}
+
+// addHasPasswordToMe returns the hook that tells GET /me, as has_password,
+// whether the user confirms account changes with an account password. False
+// for one without (Google or OIDC only), and for everyone while password
+// login is off: a recent sign-in stands for it (handlers.ReverifyAccount),
+// so the apps ask for no password.
+func addHasPasswordToMe(auth *authula.Auth, passwordLogin bool) func(*authulamodels.RequestContext) error {
+	return func(reqCtx *authulamodels.RequestContext) error {
+		if reqCtx.Actor == nil {
+			return nil
+		}
+		has, err := handlers.ConfirmsWithPassword(reqCtx.Request.Context(), auth, reqCtx.Actor.ID, passwordLogin)
+		if err != nil {
+			return err
+		}
+		return addToResponse(reqCtx, map[string]any{"has_password": has})
 	}
 }
 
@@ -563,6 +582,8 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 	}
 
 	origins := splitCSV(cfg.App.CORSAllowedOrigins)
+	// The browser extensions that may sign in with Google or OIDC (extension_signin.go).
+	extensions := newExtensionRedirects(cfg.Auth.ExtensionIDs)
 
 	logLevel := "info"
 	if cfg.App.Debug {
@@ -595,7 +616,10 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		// Empty origins leave Authula's CORS at its "*" default, which it never
 		// answers with credentials: same-origin only, like the rest of the API.
 		authulaconfig.WithSecurity(authulamodels.SecurityConfig{
-			TrustedOrigins: origins,
+			// The allowed extensions' identity redirects too. Authula takes
+			// them as any callback_url, the email links' too; those hosts do
+			// not resolve. CORS stays with origins.
+			TrustedOrigins: append(slices.Clone(origins), extensions.origins()...),
 			TrustedProxies: splitCSV(cfg.App.TrustedProxies),
 			CORS: authulamodels.CORSConfig{
 				AllowCredentials: true,
@@ -758,12 +782,27 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		Handler: redirectToTOTPStep,
 		Order:   6,
 	})
+	// The browser extension's Google and OIDC sign-in (extension_signin.go).
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookAfter,
+		Matcher: isAuthorize,
+		Handler: extensions.authorizeAsRedirect(cfg),
+		Order:   21,
+	})
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookAfter,
+		Matcher: isRedirectCallback,
+		Handler: extensions.finishSignIn(cfg),
+		Order:   21,
+	})
 	// A callback that failed is sent back to the app as well. A completion
 	// hook: after hooks stop at the first one once a handler has failed.
 	auth.RegisterHook(authulamodels.Hook{
-		Stage:   authulamodels.HookOnComplete,
-		Matcher: isRedirectCallback,
-		Handler: redirectFailedCallback,
+		Stage: authulamodels.HookOnComplete,
+		Matcher: func(reqCtx *authulamodels.RequestContext) bool {
+			return isRedirectCallback(reqCtx) || isAuthorizeRedirect(reqCtx)
+		},
+		Handler: extensions.failedSignIn,
 	})
 	// The OIDC gate (see oidcGate): Order 4 runs it before the TOTP intercept
 	// (5), the session cookie (10) and the tokens (15), so a refusal leaves
@@ -809,6 +848,14 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 			return reqCtx.Method == http.MethodGet && reqCtx.Path == authBasePath+"/me"
 		},
 		Handler: addTOTPStatusToMe(totprepository.NewTOTPRepository(auth.DB())),
+		Order:   20,
+	})
+	auth.RegisterHook(authulamodels.Hook{
+		Stage: authulamodels.HookAfter,
+		Matcher: func(reqCtx *authulamodels.RequestContext) bool {
+			return reqCtx.Method == http.MethodGet && reqCtx.Path == authBasePath+"/me"
+		},
+		Handler: addHasPasswordToMe(auth, cfg.PasswordLogin()),
 		Order:   20,
 	})
 
@@ -884,6 +931,11 @@ const redirectCallbackPath = "/auth/callback"
 // the app's callback page with ?error=<the API's message>, instead of
 // leaving the browser on a page of JSON at the API's URL.
 func redirectFailedCallback(reqCtx *authulamodels.RequestContext) error {
+	return redirectFailure(reqCtx, redirectCallbackPath)
+}
+
+// redirectFailure redirects a failed response to target with ?error=.
+func redirectFailure(reqCtx *authulamodels.RequestContext, target string) error {
 	if reqCtx.ResponseStatus < http.StatusBadRequest {
 		return nil
 	}
@@ -894,7 +946,7 @@ func redirectFailedCallback(reqCtx *authulamodels.RequestContext) error {
 		body.Message = "sign-in failed"
 	}
 	headers := make(http.Header)
-	headers.Set("Location", redirectCallbackPath+"?"+url.Values{"error": {body.Message}}.Encode())
+	headers.Set("Location", target+"?"+url.Values{"error": {body.Message}}.Encode())
 	headers.Set("Cache-Control", "no-store")
 	reqCtx.SetResponse(http.StatusFound, headers, nil)
 	return nil

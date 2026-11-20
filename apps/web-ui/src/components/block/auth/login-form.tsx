@@ -31,7 +31,7 @@ export default function LoginForm() {
   const [leavingFor, setLeavingFor] = useState<RedirectProvider | null>(null)
   // Which redirect sign-ins the server offers; none while it is asked.
   const { data: options } = useQuery(queries.auth.signInOptions())
-  // Shown until the server says otherwise: SSO only (OIDC_DISABLE_PASSWORD_LOGIN) hides it.
+  // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
 
   // Google and OIDC come back to /auth/callback, signed in or at the TOTP step.
@@ -92,7 +92,7 @@ export default function LoginForm() {
       note={
         passwordLogin
           ? 'Sign in with your account password.'
-          : `Sign in with ${options?.oidc?.name ?? 'single sign-on'}.`
+          : `Sign in with ${[options?.google && 'Google', options?.oidc?.name].filter(Boolean).join(' or ') || 'single sign-on'}.`
       }
       foot={
         passwordLogin && (

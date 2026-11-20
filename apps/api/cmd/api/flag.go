@@ -117,6 +117,8 @@ func parseFlag(cfg *config.Config) {
 	flag.BoolVar(&cfg.Auth.OIDC.AutoProvision, "oidc-auto-provision", envBool("OIDC_AUTO_PROVISION", true), "Create an account for an OIDC sign-in whose email no account has (false refuses it)")
 	flag.BoolVar(&cfg.Auth.OIDC.DisablePasswordLogin, "oidc-disable-password-login", envBool("OIDC_DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in while OIDC is configured (makes SSO the only way in)")
 	flag.StringVar(&cfg.Auth.AdminBaseURL, "admin-base-url", envString("ADMIN_BASE_URL", ""), "Public URL of the admin panel, e.g. https://admin.example.com: its OIDC sign-in comes back there (empty: no OIDC for the admin panel)")
+	flag.BoolVar(&cfg.Auth.DisablePasswordLogin, "disable-password-login", envBool("DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in: Google, OIDC and passkeys are the ways in (needs Google or OIDC)")
+	flag.StringVar(&cfg.Auth.ExtensionIDs, "extension-ids", envString("EXTENSION_IDS", ""), "Comma-separated browser extension IDs that may sign in with Google or OIDC: Chrome and Edge extension IDs, Firefox add-on IDs (empty: the published Firefox add-ons)")
 	flag.StringVar(&cfg.Auth.TurnstileSecret, "turnstile-secret", envString("TURNSTILE_SECRET", ""), "Cloudflare Turnstile secret key guarding sign-up and password reset (empty disables the check)")
 	flag.StringVar(&cfg.Auth.TurnstileHostnames, "turnstile-hostnames", envString("TURNSTILE_HOSTNAMES", ""), "Comma-separated hostnames a Turnstile token is accepted from (default the host of auth-base-url)")
 
@@ -286,6 +288,18 @@ func validateFlag(cfg *config.Config) {
 		if oidc.RedirectURL != "" && !httpsOrLocal(oidc.RedirectURL) {
 			log.Fatalf("flag oidc-redirect-url: %q must be an absolute https URL (http only for localhost)", oidc.RedirectURL)
 		}
+	}
+	// Without a provider, nobody new could sign in, and nobody without a
+	// passkey at all.
+	if cfg.Auth.DisablePasswordLogin && cfg.Auth.GoogleClientID == "" && !oidc.Enabled() {
+		log.Fatal("flag disable-password-login needs google-client-id or oidc-issuer: there would be no way in")
+	}
+	// The admin panel signs in by password or its own OIDC callback only.
+	if cfg.Auth.DisablePasswordLogin && (!oidc.Enabled() || cfg.Auth.AdminBaseURL == "") {
+		log.Print("warning: disable-password-login without oidc-issuer and admin-base-url leaves the admin panel no way in")
+	}
+	if strings.TrimSpace(cfg.Auth.ExtensionIDs) == "" {
+		cfg.Auth.ExtensionIDs = defaultExtensionIDs
 	}
 	if cfg.Auth.AdminBaseURL != "" {
 		if !absoluteHTTPURL(cfg.Auth.AdminBaseURL) {

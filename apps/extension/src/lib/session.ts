@@ -7,6 +7,8 @@ import {
   type VaultMaterial,
 } from '@montara-pass/shared/crypto/vault'
 
+import { REDIRECT_RESULT_KEY } from './redirect-sign-in'
+
 // The unlocked vault keys. A popup lives only while it is open, so the keys
 // are kept in chrome.storage.session between openings: it is held in memory,
 // never written to disk, cleared when the browser closes, and not readable by
@@ -85,10 +87,12 @@ export async function storePendingLogin(tabId: number, login: PendingLogin): Pro
 }
 
 /**
- * Drop every tab's pending save. What a page submitted belongs to whoever was
- * signed in then: another account must not be offered it.
+ * Drop every tab's pending save, and a redirect sign-in's unread end. What a
+ * page submitted belongs to whoever was signed in then: another account must
+ * not be offered it, nor a signed-out user signed back in.
  */
 export async function clearAllPending(): Promise<void> {
+  await chrome.storage.session.remove(REDIRECT_RESULT_KEY)
   const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) =>
     key.startsWith('pending:')
   )

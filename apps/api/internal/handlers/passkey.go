@@ -77,12 +77,8 @@ func (h *passkeyHandler) RegisterBegin(c fiber.Ctx) error {
 	if err := lib.ValidateRequestBody(c, &body); err != nil {
 		return err
 	}
-	ok, err := AccountPasswordMatches(c.Context(), h.app.Auth, uid.String(), body.Password)
-	if err != nil {
+	if err := ReverifyAccount(c.Context(), h.app.Auth, h.app.Config.PasswordLogin(), uid.String(), lib.ContextGetSessionID(c), body.Password, apperr.New(apperr.KindForbidden, "incorrect password")); err != nil {
 		return err
-	}
-	if !ok {
-		return apperr.New(apperr.KindForbidden, "incorrect password")
 	}
 
 	user, err := h.user(c, uid)

@@ -97,6 +97,13 @@ type ConfigAuth struct {
 	// back there, since the panel proxies /api from its own origin. Empty: no
 	// OIDC for the admin panel.
 	AdminBaseURL string
+	// DisablePasswordLogin refuses email and password sign-in and everything
+	// under /email-password: sign-up, reset, email change. Google, OIDC and
+	// passkeys are the ways in. It needs Google or OIDC configured.
+	DisablePasswordLogin bool
+	// ExtensionIDs are the browser extensions that may sign in with Google
+	// or OIDC, comma-separated: Chrome and Edge IDs, Firefox add-on IDs.
+	ExtensionIDs string
 	// PasskeyRPID is the domain account passkeys are made for. A passkey
 	// works on that domain and its subdomains only, so changing it orphans
 	// every passkey made before. Defaults to the host of BaseURL.
@@ -128,7 +135,8 @@ type ConfigOIDC struct {
 	// no account had. Off, such a sign-in is refused and nothing is kept.
 	AutoProvision bool
 	// DisablePasswordLogin refuses email and password sign-in while OIDC is
-	// configured, so it is the only way in.
+	// configured, so it is the only way in. Kept for OIDC_DISABLE_PASSWORD_LOGIN;
+	// ConfigAuth.DisablePasswordLogin also covers Google.
 	DisablePasswordLogin bool
 
 	AuthURL     string
@@ -140,10 +148,10 @@ type ConfigOIDC struct {
 func (o ConfigOIDC) Enabled() bool { return o.Issuer != "" }
 
 // PasswordLogin reports whether email and password sign-in is accepted. It is
-// off only when OIDC_DISABLE_PASSWORD_LOGIN is set while OIDC is configured,
-// so SSO can be made the only way in.
+// off with DISABLE_PASSWORD_LOGIN, which leaves Google, OIDC and passkeys, or
+// with OIDC_DISABLE_PASSWORD_LOGIN while OIDC is configured.
 func (c Config) PasswordLogin() bool {
-	return !(c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Enabled())
+	return !(c.Auth.DisablePasswordLogin || (c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Enabled()))
 }
 
 type ConfigApp struct {

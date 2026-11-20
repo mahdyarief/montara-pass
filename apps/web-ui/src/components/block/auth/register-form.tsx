@@ -2,10 +2,12 @@ import { SignUpSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { useAppForm } from '@/hooks/form'
+import { queries } from '@/lib/api/queries'
 import { signUpWithEmail } from '@/lib/auth/email-auth'
 import { HOME_PATH, SIGN_IN_PATH } from '@/lib/constants/auth'
 
@@ -19,6 +21,8 @@ export default function RegisterForm() {
   const turnstile = useTurnstile('sign-up')
   // The address the verification link went to, once the account exists.
   const [sentTo, setSentTo] = useState('')
+  // DISABLE_PASSWORD_LOGIN: accounts are made by signing in with a provider.
+  const { data: options } = useQuery(queries.auth.signInOptions())
 
   const form = useAppForm({
     defaultValues: { name: '', email: '', password: '' },
@@ -49,6 +53,22 @@ export default function RegisterForm() {
       }
     },
   })
+
+  if (options?.password === false) {
+    return (
+      <AuthShell
+        title="Create your account"
+        note={`This server makes accounts through ${[options.google && 'Google', options.oidc?.name].filter(Boolean).join(' or ')}. Sign in with it to create yours.`}
+        foot={
+          <Link to={SIGN_IN_PATH} className={authLink}>
+            Go to sign in
+          </Link>
+        }
+      >
+        {null}
+      </AuthShell>
+    )
+  }
 
   if (sentTo) {
     return (

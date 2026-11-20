@@ -4,6 +4,7 @@ import { deviceName } from '@montara-pass/shared/activity'
 import { SignInSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { UnlockFormSchema } from '@montara-pass/shared/api/dtos/vault/schema'
 import { passkeyCancelled, passkeysSupported } from '@montara-pass/shared/auth/passkey'
+import { hasAccountPassword, REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
 import { cn } from '@montara-pass/shared/cn'
 import { formatDate } from '@montara-pass/shared/date'
 import { checked } from '@montara-pass/shared/react/form'
@@ -27,6 +28,8 @@ import { Chip, MethodCard, MONO_NOTE } from './section'
 const AddPasskeySchema = SignInSchema.pick({ password: true })
   .extend(UnlockFormSchema.shape)
   .extend({ name: z.string().trim().min(1, 'name is required').max(100) })
+// An account without a password gives none: a recent sign-in stands for it.
+const AddPasskeyNoPasswordSchema = AddPasskeySchema.extend({ password: z.string() })
 
 /**
  * Passkeys on the account: signing in with a touch or a face instead of the
@@ -37,6 +40,8 @@ export default function Passkeys() {
   const queryClient = useQueryClient()
   const { data: passkeys, isLoading } = useQuery(queries.passkeys.list())
   const { data: userKeys } = useQuery(queries.keys.get())
+  const { data: profile } = useQuery(queries.auth.profile())
+  const hasPassword = hasAccountPassword(profile)
   const remove = useMutation(queries.passkeys.remove())
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Models.AccountPasskey | null>(null)
@@ -48,7 +53,7 @@ export default function Passkeys() {
       master_password: '',
     },
     validationLogic: checked,
-    validators: { onDynamic: AddPasskeySchema },
+    validators: { onDynamic: hasPassword ? AddPasskeySchema : AddPasskeyNoPasswordSchema },
     onSubmit: async ({ value }) => {
       if (!userKeys) return
       try {
@@ -188,16 +193,20 @@ export default function Passkeys() {
               name="name"
               children={(field) => <field.TextField label="Name" asterisk />}
             />
-            <form.AppField
-              name="password"
-              children={(field) => (
-                <field.PasswordField
-                  label="Account password"
-                  autoComplete="current-password"
-                  asterisk
-                />
-              )}
-            />
+            {hasPassword ? (
+              <form.AppField
+                name="password"
+                children={(field) => (
+                  <field.PasswordField
+                    label="Account password"
+                    autoComplete="current-password"
+                    asterisk
+                  />
+                )}
+              />
+            ) : (
+              <p className="text-muted-foreground text-[13px]">{REAUTH_NOTE}</p>
+            )}
             <form.AppField
               name="master_password"
               children={(field) => (

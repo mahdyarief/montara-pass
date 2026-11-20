@@ -131,7 +131,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 type Envelope<T> = { data: T }
 type ListEnvelope<T> = { data: T[]; metadata: { total?: number } }
 
-async function saveSignIn(data: Models.SignInData): Promise<void> {
+export async function saveSignIn(
+  data: Pick<Models.SignInData, 'access_token' | 'refresh_token'>
+): Promise<void> {
   if (!data.access_token || !data.refresh_token) {
     throw new ApiError('Sign-in response did not include tokens', 200)
   }
@@ -156,6 +158,13 @@ export async function signIn(email: string, password: string): Promise<{ totpTok
 
   await saveSignIn(data)
   return {}
+}
+
+/** Which sign-ins the server offers, so the popup shows only the ones that work. */
+export async function signInOptions(): Promise<Models.SignInOptions> {
+  const res = await send(`${AUTH_PATH}/sign-in-options`, { method: 'GET' })
+  if (!res.ok) throw await errorFrom(res)
+  return (await res.json()) as Models.SignInOptions
 }
 
 /** Begins a passkey sign-in: a challenge any passkey on the account can sign. */

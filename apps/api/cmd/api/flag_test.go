@@ -8,9 +8,9 @@ import (
 
 func TestAuthDSN(t *testing.T) {
 	cases := map[string]string{
-		"postgres://u:p@localhost:5432/montara_pass?sslmode=disable": "postgres://u:p@localhost:5432/montara_pass?search_path=authula&sslmode=disable",
-		"postgres://u:p@localhost:5432/montara_pass":                 "postgres://u:p@localhost:5432/montara_pass?search_path=authula",
-		"host=localhost dbname=montara_pass":                         "host=localhost dbname=montara_pass search_path=authula",
+		"postgres://u:p@localhost:5432/montara_pass?sslmode=disable": "postgres://u:p@localhost:5432/montara_pass?search_path=authula&sslmode=disable&timezone=UTC",
+		"postgres://u:p@localhost:5432/montara_pass":                 "postgres://u:p@localhost:5432/montara_pass?search_path=authula&timezone=UTC",
+		"host=localhost dbname=montara_pass":                         "host=localhost dbname=montara_pass search_path=authula timezone=UTC",
 	}
 	for dsn, want := range cases {
 		if got := authDSN(dsn); got != want {
