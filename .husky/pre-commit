@@ -1,1 +1,4 @@
-pnpm exec lint-staged
+# Staged files over 5,000 tokens block the commit (scripts/file-size-rules.mts),
+# then lint-staged runs oxlint and oxfmt on what is staged.
+bun scripts/check-file-size.mts
+bunx lint-staged

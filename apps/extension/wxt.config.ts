@@ -144,7 +144,7 @@ export default defineConfig({
   }),
   vite: ({ mode }) => {
     const env = loadEnv(mode, import.meta.dirname, 'VITE_')
-    // `pnpm watch` runs in development mode, against the local servers.
+    // `bun run watch` runs in development mode, against the local servers.
     const dev = mode === 'development'
 
     return {

@@ -1,29 +1,37 @@
 # syntax=docker/dockerfile:1
 
-# The admin SPA, built with pnpm and served by nginx. nginx also proxies /api to
+# The admin SPA, built with bun and served by nginx. nginx also proxies /api to
 # the montara-pass API, so the UI and the API share one origin as in dev: no CORS.
 #
-# Build context: repository root (pnpm installs from the workspace lockfile)
+# Build context: repository root (bun installs from the workspace lockfile)
 #   docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
 #   docker run -p 8080:8080 -e API_UPSTREAM=http://api:8080 montara-pass/admin
 #
 # API_UPSTREAM is required at runtime: nginx refuses to start without it.
 
 # The bundle is static, so it is built once on the builder's own architecture.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.4-alpine AS build
 
-ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+# No git in the build context: skip husky's prepare hook.
+ENV HUSKY=0
 
 WORKDIR /build
 
-# The workspace manifest and lockfile must be present before install so pnpm
-# resolves the frozen workspace graph.
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY apps/admin-ui/package.json apps/admin-ui/package.json
+# Every workspace manifest must be present for a frozen install of the graph.
+COPY package.json bun.lock bunfig.toml ./
+COPY apps/admin-ui/package.json apps/admin-ui/
+COPY apps/api/package.json apps/api/
+COPY apps/docs/package.json apps/docs/
+COPY apps/extension/package.json apps/extension/
+COPY apps/main-web/package.json apps/main-web/
+COPY apps/web-ui/package.json apps/web-ui/
+COPY packages/shared/package.json packages/shared/
 
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    corepack enable && pnpm install --frozen-lockfile --filter @montara-pass/admin-ui
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --filter @montara-pass/admin-ui
 
+# admin-ui imports @montara-pass/shared from the workspace.
+COPY packages/shared packages/shared
 COPY apps/admin-ui apps/admin-ui
 
 # Vite inlines VITE_* into the bundle at build time: .env is docker-ignored and
@@ -35,9 +43,9 @@ ARG VITE_API_URL=""
 ENV VITE_APP_NAME=$VITE_APP_NAME \
     VITE_API_URL=$VITE_API_URL
 
-# `exec` bypasses the package.json lifecycle: image builds only bundle; lint,
-# format and type checks belong to CI and development.
-RUN pnpm --filter @montara-pass/admin-ui exec vite build
+# Only the bundle is built here: lint, format and type checks belong to CI
+# and development.
+RUN bun run --filter @montara-pass/admin-ui build
 
 # Runs as a non-root user and listens on 8080.
 FROM nginxinc/nginx-unprivileged:1.30-alpine

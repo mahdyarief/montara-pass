@@ -26,7 +26,7 @@ interface SettingsProps {
 }
 
 /**
- * `pnpm watch`: dev mode can be switched on, for an API and a web app that
+ * `bun run watch`: dev mode can be switched on, for an API and a web app that
  * run apart, each with its own URL. A released build never offers it.
  */
 const DEV = import.meta.env.MODE === 'development'

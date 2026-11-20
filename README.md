@@ -1,6 +1,6 @@
 # montara-pass
 
-pnpm monorepo.
+Bun monorepo.
 
 | Path             | Stack                                  | Deploy                      |
 | ---------------- | -------------------------------------- | --------------------------- |
@@ -13,53 +13,61 @@ pnpm monorepo.
 
 ## Requirements
 
-Node >= 22, pnpm 11, Go 1.27, Docker.
+Bun 1.4, Node >= 22, Go 1.27, Docker.
 
 ## Setup
 
 ```sh
-pnpm install
+bun install
 cp apps/api/.env.example apps/api/.env   # fill in APP_SECRET, RESEND_API_KEY, SUPER_USER
 cp apps/web-ui/.env.example apps/web-ui/.env         # optional; the defaults work
-pnpm db:up          # postgres on localhost:5432 (override: POSTGRES_PORT=55432)
-pnpm migrate:up
+bun run db:up       # postgres on localhost:5432 (override: POSTGRES_PORT=55432)
+bun run migrate:up
 ```
 
 ## Development
 
 ```sh
-pnpm dev:web-ui     # http://localhost:5173, proxies /api to the API on :8080
-pnpm dev:admin-ui   # http://localhost:3000, proxies /api to the API on :8080
-pnpm dev:main-web   # http://localhost:5174 (Workers runtime via @cloudflare/vite-plugin)
-pnpm dev:api     # http://localhost:8080/api/health
-pnpm dev            # everything in parallel
+bun run dev:web-ui   # http://localhost:5173, proxies /api to the API on :8080
+bun run dev:admin-ui   # http://localhost:3000, proxies /api to the API on :8080
+bun run dev:main-web   # http://localhost:5174 (Workers runtime via @cloudflare/vite-plugin)
+bun run dev:api      # http://localhost:8080/api/health
+bun run dev          # everything in parallel
 ```
 
 ## Lint, format and commits
 
 ```sh
-pnpm lint            # oxlint (.oxlintrc.json)
-pnpm lint:fix
-pnpm format          # oxfmt (.oxfmtrc.json; apps/main-web keeps its own style)
-pnpm format:check
+bun run lint         # oxlint (.oxlintrc.json)
+bun run lint:fix
+bun run format       # oxfmt (.oxfmtrc.json; apps/main-web keeps its own style)
+bun run format:check
 ```
 
-`pnpm install` sets up two git hooks with husky: `pre-commit` runs lint-staged
-(oxlint and oxfmt on the staged files), and `commit-msg` runs commitlint, which
-only accepts [conventional commits](https://www.conventionalcommits.org). The
-release workflow reads those messages to pick the next version.
+`bun install` sets up two git hooks with husky: `pre-commit` refuses a staged
+file that grows past 5,000 tokens (`scripts/check-file-size.mts`), then runs
+lint-staged (oxlint and oxfmt on the staged files), and `commit-msg` runs
+commitlint, which only accepts
+[conventional commits](https://www.conventionalcommits.org). The release
+workflow reads those messages to pick the next version.
+`bun run check:file-size` (or `--all`) runs the size check on the working tree.
+
+Dependencies are installed with Bun (`bun.lock`, `bunfig.toml`): a version
+must be a day old before it is installed, the overrides that lift vulnerable
+versions are in `package.json` (`bunfig.toml` says why each exists), and only
+`trustedDependencies` may run install scripts.
 
 ## Migrations
 
 SQL files live in `apps/api/migrations` and are embedded in the binary.
 
 ```sh
-pnpm --filter @montara-pass/api run migrate:create add_something
-pnpm migrate:up
-pnpm migrate:down                                          # rolls back everything (localhost only)
-pnpm --filter @montara-pass/api run migrate:refresh     # down + up
-pnpm --filter @montara-pass/api run migrate:force 2     # after a failed migration
-pnpm --filter @montara-pass/api run migrate:version
+bun run --filter @montara-pass/api migrate:create add_something
+bun run migrate:up
+bun run migrate:down                                       # rolls back everything (localhost only)
+bun run --filter @montara-pass/api migrate:refresh     # down + up
+bun run --filter @montara-pass/api migrate:force 2     # after a failed migration
+bun run --filter @montara-pass/api migrate:version
 ```
 
 `down` and `refresh` delete all data, users included, so they refuse a
@@ -133,7 +141,7 @@ Chromium browsers) and Firefox 140+. It shares `packages/shared` with the web
 app, so both read and write the same ciphertext.
 
 ```sh
-pnpm build:extension   # writes apps/extension/dist/chrome and dist/firefox
+bun run build:extension   # writes apps/extension/dist/chrome and dist/firefox
 ```
 
 - **Chrome**: `chrome://extensions` → enable Developer mode → Load unpacked →
@@ -170,7 +178,7 @@ create it in the web app first.
   schemas where it has one and by `src/lib/schemas.ts` otherwise.
 - The build points at `https://app.montarapass.com`; Settings → Server →
   Self-hosted takes the URL of another server.
-  `pnpm --filter @montara-pass/extension watch` runs it against the local servers instead
+  `bun run --filter @montara-pass/extension watch` runs it against the local servers instead
   (`apps/extension/.env.example`), in a Chrome that WXT opens with the extension loaded
   and reloads on each change (`watch:firefox` for Firefox).
 
@@ -180,7 +188,7 @@ create it in the web app first.
 [Fumadocs](https://www.fumadocs.dev), pages as MDX under `content/docs`.
 
 ```sh
-pnpm dev:docs       # http://localhost:3001
+bun run dev:docs    # http://localhost:3001
 ```
 
 ## Docker
@@ -220,9 +228,9 @@ CLI; there is no `wrangler.jsonc`. `cf` and `@cloudflare/vite-plugin` 2 are
 still beta releases.
 
 ```sh
-pnpm --filter @montara-pass/main-web exec cf auth login
-pnpm deploy:main-web                                      # builds, then deploys
-pnpm --filter @montara-pass/main-web run start            # serve the build locally
+cd apps/main-web && bunx cf auth login
+bun run deploy:main-web                                   # builds, then deploys
+bun run --filter @montara-pass/main-web start            # serve the build locally
 ```
 
 ## Deploy docs (Cloudflare Workers)
@@ -232,9 +240,9 @@ compatibility date, the `docs.montarapass.com` domain) and deployed with the `cf
 CLI, like `apps/main-web`; every page is at the root.
 
 ```sh
-pnpm --filter @montara-pass/docs exec cf auth login
-pnpm deploy:docs                                     # builds, then deploys
-pnpm --filter @montara-pass/docs run preview         # serve the build locally
+cd apps/docs && bunx cf auth login
+bun run deploy:docs                                  # builds, then deploys
+bun run --filter @montara-pass/docs preview         # serve the build locally
 ```
 
 ## Releases

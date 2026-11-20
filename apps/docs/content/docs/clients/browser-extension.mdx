@@ -15,7 +15,7 @@ browsers and Firefox 140 or newer (142 on Android). It uses the same
 ## Build and load
 
 ```sh
-pnpm build:extension   # writes apps/extension/dist/chrome and dist/firefox
+bun run build:extension   # writes apps/extension/dist/chrome and dist/firefox
 ```
 
 - **Chrome**: open `chrome://extensions`, enable Developer mode, choose
@@ -28,7 +28,7 @@ as a service worker, Firefox as an event page with an add-on id.
 
 ## Pointing it at a server
 
-`pnpm build:extension` builds for `https://app.montarapass.com`. To use
+`bun run build:extension` builds for `https://app.montarapass.com`. To use
 another server, turn on **Settings → Self-hosted** and enter its **Server
 URL**, such as `https://pass.example.com/api`. Only the origin is kept: the
 extension adds `/api/v1/…` itself, and links to the web app on the same
@@ -41,7 +41,7 @@ while signed in signs out of the old one first: its session is ended there,
 and its tokens and the unlocked vault keys are forgotten before the new
 address is saved, so they never reach the new server.
 
-`pnpm --filter @montara-pass/extension watch` runs [WXT](https://wxt.dev)'s
+`bun run --filter @montara-pass/extension watch` runs [WXT](https://wxt.dev)'s
 development mode: it opens Chrome with the extension loaded and reloads it on
 each change (`watch:firefox` does the same in Firefox). In development mode
 the API and the web app run on separate ports. That build points at

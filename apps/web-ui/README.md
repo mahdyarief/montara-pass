@@ -5,11 +5,11 @@ Query, Form and Table, and Tailwind 4.
 
 ## Scripts
 
-- `pnpm run dev` starts Vite on http://localhost:5173 and proxies `/api` to the
+- `bun run dev` starts Vite on http://localhost:5173 and proxies `/api` to the
   API on http://localhost:8080 (`VITE_API_PROXY_TARGET` overrides the target).
-- `pnpm run build` writes the static bundle to `dist/`.
-- `pnpm run preview` serves that bundle locally.
-- `pnpm run typecheck` runs `tsc --noEmit`.
+- `bun run build` writes the static bundle to `dist/`.
+- `bun run preview` serves that bundle locally.
+- `bun run typecheck` runs `tsc --noEmit`.
 
 ## Layout
 

@@ -9,22 +9,22 @@ Run from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm dev` | Every app in parallel |
-| `pnpm dev:api` | The API on port 8080 |
-| `pnpm dev:web-ui` | The web app on port 5173, proxying `/api` to the API |
-| `pnpm dev:admin-ui` | The admin panel on port 3000, proxying `/api` to the API |
-| `pnpm dev:main-web` | The marketing site on port 5174 |
-| `pnpm dev:docs` | This site on port 3001 |
-| `pnpm build` | Build every app |
-| `pnpm build:extension` | Build the extension for Chrome and Firefox |
-| `pnpm lint`, `pnpm lint:fix` | oxlint |
-| `pnpm format`, `pnpm format:check` | oxfmt |
+| `bun run dev` | Every app in parallel |
+| `bun run dev:api` | The API on port 8080 |
+| `bun run dev:web-ui` | The web app on port 5173, proxying `/api` to the API |
+| `bun run dev:admin-ui` | The admin panel on port 3000, proxying `/api` to the API |
+| `bun run dev:main-web` | The marketing site on port 5174 |
+| `bun run dev:docs` | This site on port 3001 |
+| `bun run build` | Build every app |
+| `bun run build:extension` | Build the extension for Chrome and Firefox |
+| `bun run lint`, `bun run lint:fix` | oxlint |
+| `bun run format`, `bun run format:check` | oxfmt |
 
 ## Lint and format
 
 - **oxlint** reads `.oxlintrc.json`. The `correctness` category is an error,
   imports must be sorted (`perfectionist/sort-imports`, fixed by
-  `pnpm lint:fix`), and a few rules are off because the code relies on what
+  `bun run lint:fix`), and a few rules are off because the code relies on what
   they forbid, such as the `children` prop of TanStack Form fields.
 - **oxfmt** reads `.oxfmtrc.json`: no semicolons, single quotes, 100 columns.
   `apps/main-web` has its own config and keeps semicolons and double quotes.
@@ -35,12 +35,17 @@ tool.
 
 ## Commits
 
-`pnpm install` sets up two git hooks with husky.
+`bun install` sets up two git hooks with husky.
 
 | Hook | Runs | Effect |
 | --- | --- | --- |
-| `pre-commit` | lint-staged | oxlint and oxfmt on the staged JS and TS files, oxfmt on staged JSON, CSS and YAML |
+| `pre-commit` | `scripts/check-file-size.mts`, then lint-staged | Refuses a staged file that is new or grows past 5,000 tokens (bytes / 4); then oxlint and oxfmt on the staged JS and TS files, oxfmt on staged JSON, CSS and YAML |
 | `commit-msg` | commitlint | Rejects a message that is not a conventional commit |
+
+`bun run check:file-size` runs the size check on the working tree before
+anything is staged, and `--all` lists every file over the limit. Paths nobody
+writes by hand (lockfiles, codegen, binaries, tool output) are skipped in
+`scripts/file-size-rules.mts`.
 
 A message looks like `type(scope): subject`, for example
 `fix(server): refuse a stale revision`. The types are the conventional ones:
@@ -51,11 +56,11 @@ these messages to choose the next version and to write the changelog.
 ## Checks before a change
 
 ```sh
-pnpm lint && pnpm format:check
-pnpm --filter @montara-pass/web-ui run typecheck
-pnpm --filter @montara-pass/extension run typecheck
-pnpm --filter @montara-pass/docs run typecheck
-pnpm --filter @montara-pass/api run test
+bun run lint && bun run format:check
+bun run --filter @montara-pass/web-ui typecheck
+bun run --filter @montara-pass/extension typecheck
+bun run --filter @montara-pass/docs typecheck
+bun run --filter @montara-pass/api test
 ```
 
 The server's integration test needs a real database; see

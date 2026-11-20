@@ -10,12 +10,12 @@ schema.
 ## Commands
 
 ```sh
-pnpm migrate:up                                              # apply what is pending
-pnpm --filter @montara-pass/api run migrate:create add_x  # new up/down pair
-pnpm --filter @montara-pass/api run migrate:version       # current version
-pnpm --filter @montara-pass/api run migrate:force 2       # after a failed migration
-pnpm migrate:down                                            # roll back everything
-pnpm --filter @montara-pass/api run migrate:refresh       # down, then up
+bun run migrate:up                                           # apply what is pending
+bun run --filter @montara-pass/api migrate:create add_x  # new up/down pair
+bun run --filter @montara-pass/api migrate:version       # current version
+bun run --filter @montara-pass/api migrate:force 2       # after a failed migration
+bun run migrate:down                                         # roll back everything
+bun run --filter @montara-pass/api migrate:refresh       # down, then up
 ```
 
 The CLI reads `DB_DSN` from the environment or `apps/api/.env`, or takes

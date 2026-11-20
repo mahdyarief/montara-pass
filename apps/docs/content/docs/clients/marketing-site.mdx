@@ -23,9 +23,9 @@ The site follows the system theme and has a light, dark and system switch in
 the header.
 
 ```sh
-pnpm dev:main-web                            # http://localhost:5174
-pnpm --filter @montara-pass/main-web run build
-pnpm --filter @montara-pass/main-web run start    # serve the build locally
+bun run dev:main-web                         # http://localhost:5174
+bun run --filter @montara-pass/main-web build
+bun run --filter @montara-pass/main-web start    # serve the build locally
 ```
 
 ## Deploy
@@ -36,11 +36,11 @@ the custom domains it is published to. Those domains must belong to zones on
 the Cloudflare account that deploys. There is no `wrangler.jsonc`.
 
 ```sh
-pnpm --filter @montara-pass/main-web exec cf auth login
-pnpm deploy:main-web
+cd apps/main-web && bunx cf auth login
+bun run deploy:main-web
 ```
 
-`pnpm deploy:main-web` builds and then deploys with Cloudflare's `cf` CLI. In CI
+`bun run deploy:main-web` builds and then deploys with Cloudflare's `cf` CLI. In CI
 the same command runs with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
 see [Releases](/operations/releases).
 

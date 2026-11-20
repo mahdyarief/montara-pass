@@ -1,0 +1,29 @@
+[install]
+# One node_modules per package, as pnpm laid it out (and as tera-router-provider
+# does). Shared React code still gets the app's copy of react, react-form and
+# react-query: the Vite/WXT configs dedupe them.
+linker = "isolated"
+
+# A version must be a day old before it is installed (what pnpm 11 did by
+# default here): a hijacked release is usually caught within hours.
+minimumReleaseAge = 86400
+# Pinned betas the age gate would hold back.
+minimumReleaseAgeExcludes = ["cf"]
+
+# Why the "overrides" in package.json exist; each lifts a vulnerable version
+# that a dependency asks for (see ISSUES.md, S-6 and DEP-*):
+#   fflate@<0.7.5          GHSA-px8p-9vwx-vf98: satori (via vinext's @vercel/og) asks for 0.7.3
+#   katex@<0.18.2          GHSA-238p-pmpm-9mq7: micromark-extension-math (via @milkdown/crepe)
+#                          asks for 0.16; crepe itself already runs on 0.18
+#   next@>=16.0.0 <16.4.1  Next.js RCE/DoS advisories (fixed in 16.4.1); vinext pulls next
+#   dompurify@<3.4.17      SAFE_FOR_TEMPLATES / IN_PLACE bypasses, via @milkdown
+#   zod@<4.6.6             GHSA-mrhx-c7xc-m3w5, fixed only in 4.6.6: @cloudflare/config (via
+#                          apps/main-web's vite plugin) pins 4.6.5
+#   undici@>=7.0.0 <7.30.1 DoS / SRI bypass, via vinext
+#   seroval@>=1.5.5 <1.6.11 GHSA-9wx9-5pv9-3349, GHSA-f86p-h4j2-7qgj: script injection, via
+#                          TanStack Router's router-core (web-ui and docs)
+#   node-forge@<1.4.1      GHSA-86w9-cpqp-85rv: RSA signature check, via web-ext
+#   minimatch@>=10.0.0 <11.0.1 globparts DoS, via eslint 10's config-array, which asks for
+#                          ^10.2.4 and runs on 11 unchanged
+# "trustedDependencies" (esbuild, workerd) may run their install scripts;
+# every other dependency's are skipped.

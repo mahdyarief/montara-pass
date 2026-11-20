@@ -2,24 +2,30 @@
   "name": "montara-pass",
   "version": "2.12.2",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "pnpm -r --parallel run dev",
-    "dev:web-ui": "pnpm --filter @montara-pass/web-ui run dev",
-    "dev:main-web": "pnpm --filter @montara-pass/main-web run dev",
-    "dev:admin-ui": "pnpm --filter @montara-pass/admin-ui run dev",
-    "dev:api": "pnpm --filter @montara-pass/api run dev",
-    "dev:docs": "pnpm --filter @montara-pass/docs run dev",
-    "build": "pnpm -r run build",
-    "build:extension": "pnpm --filter @montara-pass/extension run build",
+    "dev": "bun run --parallel --filter '*' dev",
+    "dev:web-ui": "bun run --filter @montara-pass/web-ui dev",
+    "dev:main-web": "bun run --filter @montara-pass/main-web dev",
+    "dev:admin-ui": "bun run --filter @montara-pass/admin-ui dev",
+    "dev:api": "bun run --filter @montara-pass/api dev",
+    "dev:docs": "bun run --filter @montara-pass/docs dev",
+    "build": "bun run --filter '*' build",
+    "build:extension": "bun run --filter @montara-pass/extension build",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "deploy:main-web": "pnpm --filter @montara-pass/main-web run deploy",
-    "deploy:docs": "pnpm --filter @montara-pass/docs run deploy",
+    "check:file-size": "bun scripts/check-file-size-all.mts",
+    "sync-versions": "bun scripts/sync-versions.mjs",
+    "deploy:main-web": "bun run --filter @montara-pass/main-web deploy",
+    "deploy:docs": "bun run --filter @montara-pass/docs deploy",
     "db:up": "docker compose up -d postgres",
-    "migrate:up": "pnpm --filter @montara-pass/api run migrate:up",
-    "migrate:down": "pnpm --filter @montara-pass/api run migrate:down",
+    "migrate:up": "bun run --filter @montara-pass/api migrate:up",
+    "migrate:down": "bun run --filter @montara-pass/api migrate:down",
     "release": "release-it",
     "release:prepare": "release-it --ci --no-git.tag --no-git.push --no-github.release",
     "release:publish": "release-it --ci --no-increment --no-git.commit --no-git.push --github.release",
@@ -36,8 +42,24 @@
     "oxlint": "1.87.0",
     "release-it": "21.1.1"
   },
+  "overrides": {
+    "dompurify@<3.4.17": "3.4.17",
+    "fflate@<0.7.5": "0.7.5",
+    "katex@<0.18.2": "0.18.10",
+    "minimatch@>=10.0.0 <11.0.1": "11.0.4",
+    "next@>=16.0.0 <16.4.1": "16.4.3",
+    "node-forge@<1.4.1": "1.4.2",
+    "seroval@>=1.5.5 <1.6.11": "1.6.12",
+    "undici@>=7.0.0 <7.30.1": "7.30.1",
+    "zod@<4.6.6": "4.6.7"
+  },
   "engines": {
+    "bun": ">=1.4",
     "node": ">=22"
   },
-  "packageManager": "pnpm@11.10.0"
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": [
+    "esbuild",
+    "workerd"
+  ]
 }

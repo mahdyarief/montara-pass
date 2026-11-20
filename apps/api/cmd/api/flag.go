@@ -19,7 +19,7 @@ import (
 	"montara-pass/api/internal/seeders"
 )
 
-// Every flag defaults to its environment variable, so `pnpm dev` (which loads
+// Every flag defaults to its environment variable, so `bun run dev` (which loads
 // .env) and the container (which sets ENV) need no argument list; an explicit
 // flag still wins over the environment.
 

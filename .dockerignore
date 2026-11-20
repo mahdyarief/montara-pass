@@ -1,7 +1,9 @@
 # The build context of the UI images (apps/web-ui/deploy, apps/admin-ui/deploy),
 # which build from the root. The API image builds from apps/api with its own
-# .dockerignore, so its source stays out of this one.
-apps/api
+# .dockerignore, so its source stays out of this one; its package.json stays
+# in, as a frozen bun install reads every workspace manifest.
+apps/api/*
+!apps/api/package.json
 **/node_modules
 **/dist
 **/.vinext
