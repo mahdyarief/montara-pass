@@ -6,7 +6,8 @@ description: What every route of the API has in common.
 ## Base URL and versions
 
 Every endpoint starts with `/api`, which keeps the API apart from the web
-app's pages and static files on the same origin. Application routes are
+app's pages on the same origin: the web app's nginx proxies `/api` to the API
+and serves everything else. Application routes are
 versioned under `/api/v1`; `GET /api/health` pings the database, reports
 the release the binary was built from, and answers `503` when the database
 cannot be reached. An unknown path under `/api` answers a JSON

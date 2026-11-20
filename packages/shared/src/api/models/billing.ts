@@ -1,9 +1,9 @@
 import type { ISO8601DateString } from '../../types/time'
 
-// Billing, Cloud Edition only (apps/server internal/models/billing.go).
+// Billing, Cloud Edition only (apps/api internal/models/billing.go).
 // Amounts are in the currency's minor unit; see formatPrice.
 
-/** The provider a plan's checkout is opened at (apps/server models/billing.go). */
+/** The provider a plan's checkout is opened at (apps/api models/billing.go). */
 export type PlanProvider = 'lemonsqueezy' | 'borderpay'
 
 export interface Plan {

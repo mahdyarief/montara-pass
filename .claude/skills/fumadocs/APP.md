@@ -48,7 +48,7 @@ Validation runs at build time; output MUST be serializable. See [collections](ht
 - Node.js ≥ 22. `postinstall` runs `fumadocs-mdx` (typegen); `typecheck` is `tsc --noEmit` (run `build` or `dev` once first so `src/routeTree.gen.ts` exists).
 - Code reachable from the client loader or components ships to the browser; keep `source` (all MDX, search index) behind `createServerFn` or server routes.
 - The Worker runs on workerd, not Node: only `nodejs_compat` APIs. Check with `pnpm --filter @montara-pass/docs run preview`, not just `dev`.
-- Deploy: `pnpm deploy:docs` (`cf deploy`, which builds first; `cf deploy --dry-run` checks without uploading). CI does the same in the `release-docs` job of `.github/workflows/release.yml`. `cf` and `@cloudflare/vite-plugin` 2 are betas, pinned like `apps/web`.
+- Deploy: `pnpm deploy:docs` (`cf deploy`, which builds first; `cf deploy --dry-run` checks without uploading). CI does the same in the `release-docs` job of `.github/workflows/release.yml`. `cf` and `@cloudflare/vite-plugin` 2 are betas, pinned like `apps/main-web`.
 
 ## Checklist
 

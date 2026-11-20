@@ -214,6 +214,21 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
               <ExternalLinkIcon />
             </a>
 
+            {/* With folders, in the web app: an import may make folders, and a
+                file picker opened from the popup closes it. */}
+            <a
+              className="set-row"
+              href={`${saved.appUrl}/settings#settings-transfer`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span className="set-text">
+                Import & export
+                <span className="muted">Move the vault to or from a file, in the web app</span>
+              </span>
+              <ExternalLinkIcon />
+            </a>
+
             {billing !== null && !COMMUNITY && (
               <a
                 className="set-row"

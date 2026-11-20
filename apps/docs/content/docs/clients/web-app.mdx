@@ -3,12 +3,12 @@ title: Web app
 description: The vault in the browser, where everything can be managed.
 ---
 
-`apps/app` is the full client: a single-page app built with Vite, with
+`apps/web-ui` is the full client: a single-page app built with Vite, with
 TanStack Router, Query, Form and Table, React 19, zod and Tailwind 4. There is
 no Node server in production; the API serves the built files.
 
 ```sh
-pnpm dev:app        # http://localhost:5173, proxies /api to the API
+pnpm dev:web-ui     # http://localhost:5173, proxies /api to the API
 ```
 
 ## Pages
@@ -17,7 +17,7 @@ pnpm dev:app        # http://localhost:5173, proxies /api to the API
 | --- | --- |
 | `/sign-up`, `/sign-in` | Account, with the sign-in password |
 | `/vault` | Items: add, edit, favorite, move to a folder, share, trash |
-| `/settings` | Settings: create, rename and delete folders and see shared items (General), the profile, and how the account signs in (Security) |
+| `/settings` | Settings: create, rename and delete folders, see shared items, and import or export the vault (General), the profile, and how the account signs in (Security) |
 | `/trash` | Restore or permanently delete trashed items |
 | `/profile` | Account details and changing the master password |
 | `/generator` | Password generator: length and kinds of characters, with a strength estimate |
@@ -27,6 +27,36 @@ The generator and the health check run in the browser, on the decrypted
 vault; no password is sent anywhere. A password counts as weak by its length
 and variety only: there is no dictionary, so a word with a year and a symbol
 can pass as fair. Both are also in the extension's full-screen view.
+
+## Import and export
+
+**Settings → General → Import & export** saves the vault to a Montara Pass
+file and reads such a file back, into the same account or another one. Both
+ask for the **master password** again, then a **passphrase** and its
+**confirmation**, and both run in the browser:
+
+- **Export** decrypts every live item the account can read (its own and those
+  shared with it; not the trash), seals them with a key stretched from the
+  passphrase (Argon2id, then AES-256-GCM, as the vault key is sealed), and
+  saves `montara-pass-export-<date>.json`. The passphrase is at least 12
+  characters, is not the master password, and is never stored: without it the
+  file cannot be opened.
+- **Import** opens the file with its passphrase, checks it field by field,
+  makes any folder the vault has no folder of that name for, encrypts each
+  item under a new item key, and sends them to
+  [`POST /api/v1/items/import`](/api-reference/items#import) up to 100 at a
+  time. Every item is checked against the API's size limits before anything
+  is sent, and a batch refused for the rate limit is sent again under the same
+  `Idempotency-Key`. The items are added as new ones owned by the importer;
+  nothing already in the vault changes, so importing the same file twice gives
+  two copies. Sharing is not carried over.
+
+The file holds `format: "montara-pass"`, `version: 1`, the Argon2id salt and
+parameters under `kdf`, and the sealed export under `data`. Opened, the export
+holds the folder names and each item's `type`, `folder`, `favorite` and
+decrypted `secret`. The format lives in `packages/shared/src/vault-export.ts`
+and the sealing in `packages/shared/src/crypto/export.ts`; the format's check
+runs with `node packages/shared/src/vault-export.check.ts`.
 
 An address that matches no route shows a "Page not found" screen. The server
 answers every unknown path outside `/api` with the app's `index.html`, so that

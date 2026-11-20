@@ -2,7 +2,7 @@
 // and the session tokens. Nothing here can decrypt the vault.
 
 interface Settings {
-  /** Origin of the Go API (apps/server). */
+  /** Origin of the Go API (apps/api). */
   apiUrl: string
   /** Origin of the web app, for the links the popup cannot handle itself. */
   appUrl: string

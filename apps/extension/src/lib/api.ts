@@ -14,7 +14,7 @@ import { clearAllPending } from './session'
 import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
 
 // A small fetch client for the routes the popup needs. The web app uses axios
-// (apps/app/lib/api); the popup is kept dependency-free, but speaks to the
+// (apps/web-ui/lib/api); the popup is kept dependency-free, but speaks to the
 // same API with the same bearer token and the same refresh-on-401 rule.
 
 const AUTH_PATH = '/api/v1/auth'

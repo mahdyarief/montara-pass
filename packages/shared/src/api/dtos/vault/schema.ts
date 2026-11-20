@@ -52,6 +52,23 @@ export const ChangeMasterPasswordFormSchema = z
 
 export type ChangeMasterPasswordFormDto = z.infer<typeof ChangeMasterPasswordFormSchema>
 
+/**
+ * Exporting or importing the vault: the master password again, then the
+ * passphrase the file is sealed with, typed twice.
+ */
+export const TransferFormSchema = z
+  .object({
+    master_password: requiredString('master password'),
+    passphrase: masterPassword('passphrase'),
+    confirm_passphrase: requiredString('confirmation'),
+  })
+  .refine((value) => value.passphrase === value.confirm_passphrase, {
+    message: 'The confirmation does not match the passphrase.',
+    path: ['confirm_passphrase'],
+  })
+
+export type TransferFormDto = z.infer<typeof TransferFormSchema>
+
 export const FolderFormSchema = z.object({
   name: requiredString('name').max(100, 'The name must be at most 100 characters.'),
 })

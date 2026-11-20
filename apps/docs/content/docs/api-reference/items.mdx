@@ -64,6 +64,23 @@ POST /api/v1/items
 
 The caller becomes the owner. Answers `201` with the item.
 
+## Import
+
+```http
+POST /api/v1/items/import
+```
+
+| Field | Rule |
+| --- | --- |
+| `items` | Required, 1 to 100 entries, each with the fields and rules of [Create](#create) |
+
+Creates every item for the caller, the owner of each, in one transaction: a
+refused entry, or a `folder_id` that is not the caller's, creates none.
+Answers `201` with `{ "count": n }`; an entry that breaks a rule answers `400`
+naming its index (`items[3]`). The body is capped at 4 MB, so a batch of
+large items is smaller than 100. A missing `cipher_version` defaults to `1`. The web app sends an export file in
+batches of this size (see [Import and export](/clients/web-app#import-and-export)).
+
 ## Update the content
 
 ```http

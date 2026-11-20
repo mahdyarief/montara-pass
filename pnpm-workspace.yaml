@@ -20,7 +20,7 @@ overrides:
   # DOMPurify SAFE_FOR_TEMPLATES / IN_PLACE bypasses, via @milkdown.
   'dompurify@<3.4.17': 3.4.17
   # Zod oversized-collection DoS (GHSA-mrhx-c7xc-m3w5), fixed only in v4.6.6:
-  # @cloudflare/config (via apps/web's vite plugin) pins 4.6.5.
+  # @cloudflare/config (via apps/main-web's vite plugin) pins 4.6.5.
   'zod@<4.6.6': 4.6.7
   # undici DoS / SRI bypass, via vinext.
   'undici@>=7.0.0 <7.30.1': 7.30.1

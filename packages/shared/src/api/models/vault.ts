@@ -3,7 +3,7 @@ import type { ISO8601DateString } from '../../types/time'
 /** Base64 of bytes the client encrypted or wrapped; the server cannot read it. */
 export type Base64 = string
 
-/** A user's key set (apps/server internal/models/vault.go). */
+/** A user's key set (apps/api internal/models/vault.go). */
 export interface UserKeys {
   user_id: string
   created_at: ISO8601DateString

@@ -21,20 +21,20 @@
 }
 
 @source './vault-sidebar.tsx';
-@source '../../../app/src/components/layout/sidebar/app-sidebar.tsx';
-@source '../../../app/src/components/layout/sidebar/nav-item.tsx';
-@source '../../../app/src/components/layout/sidebar/nav-secondary.tsx';
-@source '../../../app/src/components/layout/sidebar/topbar.tsx';
-@source '../../../app/src/components/layout/sidebar/header-clock.tsx';
-@source '../../../app/src/components/layout/sidebar/user-menu.tsx';
-@source '../../../app/src/components/ui/sidebar.tsx';
-@source '../../../app/src/components/ui/sheet.tsx';
-@source '../../../app/src/components/ui/tooltip.tsx';
-@source '../../../app/src/components/ui/button.tsx';
-@source '../../../app/src/components/ui/separator.tsx';
-@source '../../../app/src/components/ui/breadcrumb.tsx';
-@source '../../../app/src/components/ui/dropdown-menu.tsx';
-@source '../../../app/src/components/ui/skeleton.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/app-sidebar.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/nav-item.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/nav-secondary.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/topbar.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/header-clock.tsx';
+@source '../../../web-ui/src/components/layout/sidebar/user-menu.tsx';
+@source '../../../web-ui/src/components/ui/sidebar.tsx';
+@source '../../../web-ui/src/components/ui/sheet.tsx';
+@source '../../../web-ui/src/components/ui/tooltip.tsx';
+@source '../../../web-ui/src/components/ui/button.tsx';
+@source '../../../web-ui/src/components/ui/separator.tsx';
+@source '../../../web-ui/src/components/ui/breadcrumb.tsx';
+@source '../../../web-ui/src/components/ui/dropdown-menu.tsx';
+@source '../../../web-ui/src/components/ui/skeleton.tsx';
 
 /* The roles of styles.css under the names the shared components use. */
 @theme inline {

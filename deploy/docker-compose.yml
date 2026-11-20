@@ -1,11 +1,16 @@
-# Montara Pass on Dokploy: PostgreSQL 18, Redis and the server image, which holds the
-# API (/api) and the web app (everything else) on port 8080.
+# Montara Pass on Dokploy: PostgreSQL 18, Redis, and one image per app.
+#   api       the Go API, under /api only (apps/api/deploy)
+#   web-ui    the web app on nginx, which proxies /api to `api` (apps/web-ui/deploy)
+#   admin-ui  the admin panel on nginx, which proxies /api to `api` (apps/admin-ui/deploy)
 #
 # In Dokploy: create a Compose service from this repository, set the compose
 # path to ./deploy/docker-compose.yml, paste deploy/.env.example into the
-# Environment tab and fill it in, then add a domain for the `server` service on
-# port 8080. Dokploy attaches the service to its Traefik network when a domain
-# is added, so no ports are published and no labels are written here.
+# Environment tab and fill it in, then add a domain for the `web-ui` service on
+# port 8080 (the public URL, AUTH_BASE_URL) and, for the admin panel, another
+# for `admin-ui` on port 8080. The API needs no domain of its own: both UIs
+# reach it over the compose network, and visitors reach it through them.
+# Dokploy attaches a service to its Traefik network when a domain is added, so
+# no ports are published and no labels are written here.
 
 services:
   postgres:
@@ -37,10 +42,11 @@ services:
       timeout: 5s
       retries: 10
 
-  server:
+  api:
     build:
-      context: ..
-      dockerfile: apps/server/Dockerfile
+      # Its own Go module: built from apps/api, with apps/api/.dockerignore.
+      context: ../apps/api
+      dockerfile: deploy/Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-dev}
         # community builds the Community Edition, which needs SEED_ON_BOOT=true and
@@ -72,10 +78,13 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
-      # The web app is served from this same origin, so CORS stays off.
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
+      # The web app and the admin panel proxy /api from their own origin, so
+      # CORS stays off.
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-      # Requests arrive through Dokploy's Traefik. Without this every client
-      # shares the proxy's address and therefore one rate limit.
+      # Requests arrive through Dokploy's Traefik and a UI's nginx. Without
+      # this every client shares a proxy's address and therefore one rate limit.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       SENTRY_DSN: ${SENTRY_DSN:-}
       # Cloud Edition billing through Lemon Squeezy; empty leaves checkout off.
@@ -96,6 +105,39 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    expose:
+      - '8080'
+
+  web-ui:
+    build:
+      context: ..
+      dockerfile: apps/web-ui/deploy/Dockerfile
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-Montara Pass}
+        # Cloudflare Turnstile's public site key, matching TURNSTILE_SECRET;
+        # empty shows no widget.
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+        # Must match the api service's EDITION.
+        EDITION: ${EDITION:-cloud}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8080
+    expose:
+      - '8080'
+
+  admin-ui:
+    build:
+      context: ..
+      dockerfile: apps/admin-ui/deploy/Dockerfile
+      args:
+        VITE_APP_NAME: ${ADMIN_APP_NAME:-Montara Pass Admin}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8080
     expose:
       - '8080'
 

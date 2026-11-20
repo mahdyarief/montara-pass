@@ -2,12 +2,13 @@
 
 pnpm monorepo.
 
-| Path          | Stack                                  | Deploy                      |
-| ------------- | -------------------------------------- | --------------------------- |
-| `apps/app`    | Vite SPA, TanStack Router, React 19    | Served by the API (built into its image) |
-| `apps/server` | Go, Fiber v3, PostgreSQL, golang-migrate | Docker (`apps/server/Dockerfile`), with the web app inside |
+| Path             | Stack                                  | Deploy                      |
+| ---------------- | -------------------------------------- | --------------------------- |
+| `apps/api`       | Go, Fiber v3, PostgreSQL, golang-migrate | Docker (`apps/api/deploy/Dockerfile`), the API only |
+| `apps/web-ui`    | Vite SPA, TanStack Router, React 19    | nginx image (`apps/web-ui/deploy/Dockerfile`), proxies `/api` to the API |
+| `apps/admin-ui`  | Vite SPA, TanStack Router, React 19    | nginx image (`apps/admin-ui/deploy/Dockerfile`), proxies `/api` to the API |
 | `apps/extension` | Browser extension (Manifest V3), WXT + React | Load `dist/chrome` or `dist/firefox` |
-| `apps/web`    | vinext on Cloudflare Workers           | `cf` / `vinext-cloudflare deploy` |
+| `apps/main-web`    | vinext on Cloudflare Workers           | `cf` / `vinext-cloudflare deploy` |
 | `apps/docs`   | TanStack Start, Fumadocs on Cloudflare Workers | `cf deploy` |
 
 ## Requirements
@@ -18,8 +19,8 @@ Node >= 22, pnpm 11, Go 1.27, Docker.
 
 ```sh
 pnpm install
-cp apps/server/.env.example apps/server/.env   # fill in APP_SECRET, RESEND_API_KEY, SUPER_USER
-cp apps/app/.env.example apps/app/.env         # optional; the defaults work
+cp apps/api/.env.example apps/api/.env   # fill in APP_SECRET, RESEND_API_KEY, SUPER_USER
+cp apps/web-ui/.env.example apps/web-ui/.env         # optional; the defaults work
 pnpm db:up          # postgres on localhost:5432 (override: POSTGRES_PORT=55432)
 pnpm migrate:up
 ```
@@ -27,9 +28,10 @@ pnpm migrate:up
 ## Development
 
 ```sh
-pnpm dev:app        # http://localhost:5173, proxies /api to the API on :8080
-pnpm dev:web        # http://localhost:5174 (Workers runtime via @cloudflare/vite-plugin)
-pnpm dev:server     # http://localhost:8080/api/health
+pnpm dev:web-ui     # http://localhost:5173, proxies /api to the API on :8080
+pnpm dev:admin-ui   # http://localhost:3000, proxies /api to the API on :8080
+pnpm dev:main-web   # http://localhost:5174 (Workers runtime via @cloudflare/vite-plugin)
+pnpm dev:api     # http://localhost:8080/api/health
 pnpm dev            # everything in parallel
 ```
 
@@ -38,7 +40,7 @@ pnpm dev            # everything in parallel
 ```sh
 pnpm lint            # oxlint (.oxlintrc.json)
 pnpm lint:fix
-pnpm format          # oxfmt (.oxfmtrc.json; apps/web keeps its own style)
+pnpm format          # oxfmt (.oxfmtrc.json; apps/main-web keeps its own style)
 pnpm format:check
 ```
 
@@ -49,15 +51,15 @@ release workflow reads those messages to pick the next version.
 
 ## Migrations
 
-SQL files live in `apps/server/migrations` and are embedded in the binary.
+SQL files live in `apps/api/migrations` and are embedded in the binary.
 
 ```sh
-pnpm --filter @montara-pass/server run migrate:create add_something
+pnpm --filter @montara-pass/api run migrate:create add_something
 pnpm migrate:up
 pnpm migrate:down                                          # rolls back everything (localhost only)
-pnpm --filter @montara-pass/server run migrate:refresh     # down + up
-pnpm --filter @montara-pass/server run migrate:force 2     # after a failed migration
-pnpm --filter @montara-pass/server run migrate:version
+pnpm --filter @montara-pass/api run migrate:refresh     # down + up
+pnpm --filter @montara-pass/api run migrate:force 2     # after a failed migration
+pnpm --filter @montara-pass/api run migrate:version
 ```
 
 `down` and `refresh` delete all data, users included, so they refuse a
@@ -71,7 +73,7 @@ Structure follows [gofi](https://github.com/masb0ymas/gofi): Fiber v3 with
 `Authorization: Bearer <access_token>`). Requires PostgreSQL 18 (`uuidv7()`).
 
 Every setting is an environment variable, or the flag of the same name
-(`go run ./cmd/api -h`); see `apps/server/.env.example`.
+(`go run ./cmd/api -h`); see `apps/api/.env.example`.
 
 - Authula keeps its tables in the `authula` schema and creates them on boot.
   `public.users` mirrors `authula.users` and adds the application `role`.
@@ -96,18 +98,18 @@ search or sort by content. All routes need a signed-in user.
 The master password is separate from the sign-in password and never reaches
 the server. An item update names the `revision` it read; a stale one answers 409.
 
-- `apps/server/cmd/api` has an integration test, skipped unless `TEST_DB_DSN`
+- `apps/api/cmd/api` has an integration test, skipped unless `TEST_DB_DSN`
   points at a PostgreSQL 18 database it may wipe. `TEST_REDIS_URL` adds the
   tests of the rate limiter and idempotency keys shared through Redis.
 
 ## App
 
-`apps/app` is the vault UI: a Vite single-page app with TanStack Router,
+`apps/web-ui` is the vault UI: a Vite single-page app with TanStack Router,
 structured as `src/routes` plus `src/components/{ui,block,layout}`, `config`,
 `data`, `hooks`, `lib` and `types`. It talks to the Go API with a bearer token.
 
 The UI and the API share one origin: in development Vite proxies `/api` to the
-API, and in production the API serves the built app itself from `./public`,
+API, and in production the app's own nginx image (`apps/web-ui/deploy`) does,
 with a fallback to `index.html` for client routes. `CORS_ALLOWED_ORIGINS` is
 only needed when the app is hosted somewhere else (`VITE_API_URL`).
 
@@ -183,42 +185,51 @@ pnpm dev:docs       # http://localhost:3001
 
 ## Docker
 
+Every app has its own image, with its Dockerfile under `apps/<app>/deploy`:
+
 ```sh
-docker build -f apps/server/Dockerfile -t montara-pass/cloud .
-docker run --rm -p 8080:8080 --env-file apps/server/.env montara-pass/cloud
+docker build -f apps/api/deploy/Dockerfile -t montara-pass/api apps/api
+docker build -f apps/web-ui/deploy/Dockerfile -t montara-pass/web-ui .
+docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
 ```
 
-One image holds the Go API and the built web app; `http://localhost:8080`
-serves both. The build context is the repository root. `--build-arg EDITION=community`
-builds the Community Edition (`montara-pass/community`): one self-hosted user, no
-sign-up and no sharing, so it needs `SEED_ON_BOOT=true` and `SUPER_USER`.
+The API is its own Go module, so it builds from `apps/api`; the UIs install
+from the workspace lockfile and build from the root. The API answers only
+under `/api`. Each UI is nginx serving its bundle and proxying `/api` to the
+API named by `API_UPSTREAM`, so the browser sees one origin for both.
+`--build-arg EDITION=community` on the API and the web UI builds the Community
+Edition (`montara-pass/api-community`, `montara-pass/web-ui-community`): one
+self-hosted user, no sign-up and no sharing, so it needs `SEED_ON_BOOT=true`
+and `SUPER_USER`.
 
 ### Dokploy
 
-`deploy/docker-compose.yml` runs PostgreSQL 18 and the server image, built
-from this repository. In Dokploy, create a Compose service, set the compose
-path to `./deploy/docker-compose.yml`, paste `deploy/.env.example` into the
-Environment tab and fill it in, then add a domain for the `server` service on
-port 8080.
+`deploy/docker-compose.yml` runs PostgreSQL 18, Redis, and the `api`,
+`web-ui` and `admin-ui` images, built from this repository. In Dokploy, create
+a Compose service, set the compose path to `./deploy/docker-compose.yml`,
+paste `deploy/.env.example` into the Environment tab and fill it in, then add
+a domain for the `web-ui` service on port 8080 (the public URL) and one for
+`admin-ui` on port 8080. The API needs no domain: both UIs reach it inside the
+stack.
 
 ## Deploy web (Cloudflare Workers)
 
-The Worker is described in `apps/web/cloudflare.config.ts` (name, entrypoint,
+The Worker is described in `apps/main-web/cloudflare.config.ts` (name, entrypoint,
 compatibility date, the `ASSETS` binding) and deployed with Cloudflare's `cf`
 CLI; there is no `wrangler.jsonc`. `cf` and `@cloudflare/vite-plugin` 2 are
 still beta releases.
 
 ```sh
-pnpm --filter @montara-pass/web exec cf auth login
-pnpm deploy:web                                      # builds, then deploys
-pnpm --filter @montara-pass/web run start            # serve the build locally
+pnpm --filter @montara-pass/main-web exec cf auth login
+pnpm deploy:main-web                                      # builds, then deploys
+pnpm --filter @montara-pass/main-web run start            # serve the build locally
 ```
 
 ## Deploy docs (Cloudflare Workers)
 
 The Worker is described in `apps/docs/cloudflare.config.ts` (name, entrypoint,
 compatibility date, the `docs.montarapass.com` domain) and deployed with the `cf`
-CLI, like `apps/web`; every page is at the root.
+CLI, like `apps/main-web`; every page is at the root.
 
 ```sh
 pnpm --filter @montara-pass/docs exec cf auth login
@@ -235,9 +246,9 @@ workflows in `.github/workflows`:
    `package.json`, writes `CHANGELOG.md` and opens a `chore: release vX.Y.Z` PR.
 2. **Release Publish** runs when that PR merges: it tags the commit, creates
    the GitHub release and starts the Release workflow.
-3. **Release** pushes `ghcr.io/montara-project/montara-pass/cloud` and
-   `montara-pass/community` (the API with the web app inside, per edition),
-   and deploys `apps/web` and `apps/docs` to Cloudflare Workers.
+3. **Release** pushes one image per app to `ghcr.io/montara-project/`:
+   `montara-pass/api` and `montara-pass/web-ui` (with `-community` builds of
+   both) and `montara-pass/admin-ui`, and deploys `apps/main-web` and `apps/docs` to Cloudflare Workers.
 
 It needs the repository secrets `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`. The repository variable `VITE_API_URL` is optional:

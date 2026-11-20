@@ -58,9 +58,9 @@ The server cannot read, search or sort what it stores. The item type (`login`,
   inline menu framed under a login field on other people's pages.
 - **The vault locks itself** after 15 minutes without use and when the browser
   closes. A reload of the web app locks it too.
-- **Clients:** the web app (`apps/app`), the browser extension
+- **Clients:** the web app (`apps/web-ui`), the browser extension
   (`apps/extension`: Chrome and other Chromium browsers, Firefox 140+, Firefox
-  for Android 142+). The marketing site (`apps/web`) and the documentation
+  for Android 142+). The marketing site (`apps/main-web`) and the documentation
   (`apps/docs`) are separate surfaces.
 
 ## Capabilities and Constraints
@@ -123,7 +123,7 @@ Undecided or not established:
   (`architecture/`, `clients/browser-extension`), and the Vault section of
   `README.md`.
 - A security audit with its findings and their status: `ISSUES.md`.
-- Legal copy: terms and privacy pages in `apps/web`.
+- Legal copy: terms and privacy pages in `apps/main-web`.
 - Release history: `CHANGELOG.md`, `RELEASE_NOTES.md`, and the extension's
   own `apps/extension/RELEASE_NOTES.md` for what goes on addons.mozilla.org.
 

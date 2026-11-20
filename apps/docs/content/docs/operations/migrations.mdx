@@ -3,7 +3,7 @@ title: Migrations
 description: Changing the database schema with the embedded migration CLI.
 ---
 
-SQL migrations live in `apps/server/migrations` as numbered `up` and `down`
+SQL migrations live in `apps/api/migrations` as numbered `up` and `down`
 files. They are embedded in the binaries, so a deployed image carries its own
 schema.
 
@@ -11,14 +11,14 @@ schema.
 
 ```sh
 pnpm migrate:up                                              # apply what is pending
-pnpm --filter @montara-pass/server run migrate:create add_x  # new up/down pair
-pnpm --filter @montara-pass/server run migrate:version       # current version
-pnpm --filter @montara-pass/server run migrate:force 2       # after a failed migration
+pnpm --filter @montara-pass/api run migrate:create add_x  # new up/down pair
+pnpm --filter @montara-pass/api run migrate:version       # current version
+pnpm --filter @montara-pass/api run migrate:force 2       # after a failed migration
 pnpm migrate:down                                            # roll back everything
-pnpm --filter @montara-pass/server run migrate:refresh       # down, then up
+pnpm --filter @montara-pass/api run migrate:refresh       # down, then up
 ```
 
-The CLI reads `DB_DSN` from the environment or `apps/server/.env`, or takes
+The CLI reads `DB_DSN` from the environment or `apps/api/.env`, or takes
 `--db-dsn`.
 
 <Callout title="down and refresh delete all data" type="error">
@@ -45,7 +45,7 @@ account, or brings it back to that password; running it again is harmless.
 
 ## Cloud Edition migrations
 
-`apps/server/migrations/cloud` holds the tables only the Cloud Edition has.
+`apps/api/migrations/cloud` holds the tables only the Cloud Edition has.
 They keep their own version in `schema_migrations_ee`, run after the main ones
 and roll back before them. A Community Edition build never applies them, so
 its database has none of these tables; a database that moves to the
@@ -73,12 +73,12 @@ or `one_time`), and a user has at most one live subscription.
 
 ## Tests against a real database
 
-`apps/server/cmd/api` has an integration test that drives the API end to end.
+`apps/api/cmd/api` has an integration test that drives the API end to end.
 It is skipped unless `TEST_DB_DSN` points at a PostgreSQL 18 database it is
 allowed to wipe.
 
 With `TEST_REDIS_URL` as well, that test keeps its rate limit counts and
-idempotency keys in Redis, and `apps/server/internal/middlewares` runs its
+idempotency keys in Redis, and `apps/api/internal/middlewares` runs its
 Redis tests: two replicas sharing one budget, one answer and one lock. They
 are skipped without it. Point it at a database number nothing else uses, such
 as `redis://localhost:6379/15`.

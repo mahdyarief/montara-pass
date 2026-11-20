@@ -171,7 +171,7 @@ export default defineConfig({
       // The sidebar and notes editor UI are the web app's own. The crypto and
       // the API models come from @montara-pass/shared. WXT points `@` at src,
       // so it is pointed back here.
-      wxt.config.alias['@'] = path.resolve(import.meta.dirname, '../app/src')
+      wxt.config.alias['@'] = path.resolve(import.meta.dirname, '../web-ui/src')
     },
     'build:manifestGenerated'(_, manifest) {
       // WXT adds every icon in public/icons to what is set here, 256 too.

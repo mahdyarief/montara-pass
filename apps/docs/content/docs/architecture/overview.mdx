@@ -6,21 +6,21 @@ description: The parts of Montara Pass and how they talk to each other.
 ## Components
 
 ```
- browser ── /            ──►┐
-            /vault, …       │  static files of the web app (apps/app)
-                            ├─ server (apps/server) ──► PostgreSQL 18
- browser ── /api/v1/…   ──►│  the API
- extension ─ /api/v1/…  ──►┘
+ browser ── /            ──► web-ui (nginx, apps/web-ui)  static files of the web app
+            /vault, …           │
+ browser ── /api/v1/…   ──►     ├─ /api ──► api (apps/api) ──► PostgreSQL 18
+ extension ─ /api/v1/…  ──►     ┘
+ super user ─ admin domain ──► admin-ui (nginx) ─ /api ──► api
 ```
 
-One process answers on one origin. Every endpoint starts with `/api`; any
-other path is a file of the web app, or `index.html` for a route that exists
-only in the browser. In development the Vite dev server plays the first role
-and proxies `/api` to the Go server.
+One origin answers the browser and the extension: the web app's nginx serves
+its files, `index.html` for a route that exists only in the browser, and
+proxies every path under `/api` to the API, which answers nothing else. In
+development the Vite dev server plays nginx's part. Each app is its own image;
+see [Docker](/getting-started/docker).
 
 - The **API** authenticates users and stores what clients send. It validates
-  sizes and shapes, enforces who may touch which item, and never decrypts. In
-  production the same process also serves the web app's static files.
+  sizes and shapes, enforces who may touch which item, and never decrypts.
 - The **web app** is the full client: it creates the vault, manages folders,
   items, sharing and the trash.
 - The **extension** reads the same vault and fills logins into pages. It
@@ -43,7 +43,7 @@ into something readable.
 
 ## Server layout
 
-`apps/server` follows the [gofi](https://github.com/masb0ymas/gofi) structure:
+`apps/api` follows the [gofi](https://github.com/masb0ymas/gofi) structure:
 
 | Path | Role |
 | --- | --- |
@@ -56,12 +56,9 @@ into something readable.
 | `internal/models` | Row types |
 | `migrations` | SQL files, embedded in the binary |
 
-The web app is served from `./public`, relative to the working directory. When
-that folder is missing, as under `go run`, the server serves the API only.
-
 ## Web app layout
 
-Everything lives under `apps/app/src`.
+Everything lives under `apps/web-ui/src`.
 
 | Path | Role |
 | --- | --- |
@@ -80,4 +77,4 @@ The code both clients need lives in `packages/shared` (`@montara-pass/shared`):
 | `auth/totp`, `password`, `validation`, `constants` | TOTP, password generation and health, shared validation and constants |
 
 The extension still borrows a few UI components from the web app through its
-`@/` alias, which points at `apps/app/src`.
+`@/` alias, which points at `apps/web-ui/src`.

@@ -14,10 +14,10 @@ description: Run the API, the database and the web app on your machine.
 
 ```sh
 pnpm install
-cp apps/server/.env.example apps/server/.env
+cp apps/api/.env.example apps/api/.env
 ```
 
-Fill in `apps/server/.env` before the first start:
+Fill in `apps/api/.env` before the first start:
 
 - `APP_SECRET`: at least 32 characters, for example `openssl rand -base64 32`
 - `DB_DSN`: the connection string of your PostgreSQL 18 database
@@ -39,9 +39,9 @@ so this step is optional in development. Authula keeps its own tables in the
 ## Start
 
 ```sh
-pnpm dev:server     # the API on http://localhost:8080
-pnpm dev:app        # the vault web app on http://localhost:5173
-pnpm dev:web        # the marketing site on http://localhost:5174
+pnpm dev:api     # the API on http://localhost:8080
+pnpm dev:web-ui     # the vault web app on http://localhost:5173
+pnpm dev:main-web   # the marketing site on http://localhost:5174
 pnpm dev            # everything in parallel
 ```
 

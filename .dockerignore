@@ -1,3 +1,7 @@
+# The build context of the UI images (apps/web-ui/deploy, apps/admin-ui/deploy),
+# which build from the root. The API image builds from apps/api with its own
+# .dockerignore, so its source stays out of this one.
+apps/api
 **/node_modules
 **/dist
 **/.vinext
@@ -7,7 +11,5 @@
 **/.wrangler
 **/.env
 **/.env.*
-apps/server/bin
 .git
-apps/server/public
 **/*.tsbuildinfo

@@ -5,7 +5,7 @@ description: Every setting of the API, the web app and the extension.
 
 ## API
 
-Each setting of `apps/server` is an environment variable, or the command-line
+Each setting of `apps/api` is an environment variable, or the command-line
 flag of the same name in kebab-case (`go run ./cmd/api -h`).
 
 | Variable | Default | Purpose |
@@ -22,7 +22,7 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `MIGRATE_ON_BOOT` | `false` | Apply the embedded migrations before serving. |
 | `SEED_ON_BOOT` | `false` | Run the idempotent seeders before serving. Needs `SUPER_USER`. |
 | `SUPER_USER` | none | `email:password` of the super user to seed. |
-| `CORS_ALLOWED_ORIGINS` | none | Comma-separated browser origins. Empty means same-origin only, which is enough when the API serves the web app. |
+| `CORS_ALLOWED_ORIGINS` | none | Comma-separated browser origins. Empty means same-origin only, which is enough when the web app's nginx proxies `/api`. |
 | `RATE_LIMIT_EXEMPT_IPS` | none | Comma-separated client IPs the rate limiter and the IP block skip. An IP that fails 20 times in a row (a wrong password or code, or a rate limit hit), each within 15 minutes of the last, is shut out of the API for an hour. |
 | `TRUSTED_PROXIES` | none | IPs or CIDRs trusted to supply `X-Forwarded-For`. Set it behind a reverse proxy, or the rate limit and the IP block count the proxy instead of the visitor, and one visitor's failures block everyone. |
 | `AUTH_BASE_URL` | `http://localhost:$PORT` | Public URL of the API, used in email links and the Google callback. |
@@ -31,6 +31,8 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `GOOGLE_CLIENT_ID` | none | Google OAuth client. Empty disables Google sign-in. |
 | `GOOGLE_CLIENT_SECRET` | none | Google OAuth secret. |
 | `PASSKEY_RP_ID` | host of `AUTH_BASE_URL` | The domain account passkeys are made for. A passkey works on that domain and its subdomains, so `montarapass.com` serves `app.montarapass.com` too. Changing it orphans every passkey made before. |
+| `TURNSTILE_SECRET` | none | Cloud Edition: the [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) secret key. Set, sign-up and signed-out password reset answer 403 without a valid token. Build the image with the widget's site key as `--build-arg VITE_TURNSTILE_SITE_KEY=...` so the web app shows it. Empty turns the check off. |
+| `TURNSTILE_HOSTNAMES` | host of `AUTH_BASE_URL` | Comma-separated hosts a Turnstile token is accepted from. Never list `localhost` in production. |
 | `LEMONSQUEEZY_API_KEY` | none | Cloud Edition: the Lemon Squeezy API key that takes payments for plans (a test-mode key for the store's test mode). Empty leaves checkout off. The API reads the store when it starts and refuses to start if it cannot. |
 | `LEMONSQUEEZY_STORE_ID` | none | The numeric id of the store that sells the plans. Its catalog is the plans: one per variant, at the variant's price, synced when the API starts, every 15 minutes, and when a super user calls `POST /api/v1/plans/sync`. Each new account is saved as one of its customers. Required with `LEMONSQUEEZY_API_KEY`. |
 | `LEMONSQUEEZY_WEBHOOK_SECRET` | none | The signing secret of the store's webhook, pointed at `$AUTH_BASE_URL/api/v1/billing/lemonsqueezy/webhook` with `order_created`, `order_refunded`, `subscription_created` and `subscription_updated`. Required with `LEMONSQUEEZY_API_KEY`. |
@@ -52,7 +54,7 @@ The Google redirect URI to register is
 
 ## Web app
 
-`apps/app` reads its variables **at build time**: Vite inlines them into the
+`apps/web-ui` reads its variables **at build time**: Vite inlines them into the
 bundle.
 
 | Variable | Default | Purpose |

@@ -20,9 +20,18 @@
   },
   "overrides": [
     {
-      "files": ["apps/app/src/components/ui/**"],
+      "files": ["apps/web-ui/src/components/ui/**"],
       "rules": {
         "jsx-a11y/heading-has-content": "off"
+      }
+    },
+    {
+      "files": ["apps/admin-ui/**"],
+      "rules": {
+        "jsx-a11y/heading-has-content": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-static-element-interactions": "off",
+        "jsx-a11y/role-has-required-aria-props": "off"
       }
     }
   ],
