@@ -1,6 +1,18 @@
 {
   "version": 1,
   "sessions": {
+    "8b1bf3ed-aa8f-4ed3-851b-c1727beccad4": {
+      "updatedAt": 1795190334799,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/web-ui/src/components/block/auth/register-form.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
     "4624b614-de88-4ebe-b6e9-87674dc4c45f": {
       "updatedAt": 1795103893251,
       "files": {
@@ -146,24 +158,6 @@
           "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} }
         }
       }
-    },
-    "d48a3fee-2721-4782-999d-dbf7bcf60532": {
-      "updatedAt": 1792308523804,
-      "files": {
-        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/auth/totp-form.tsx": {
-          "editCount": 1,
-          "findings": [],
-          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
-          "cleanAcked": true
-        },
-        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/components/block/profile/two-factor.tsx": {
-          "editCount": 2,
-          "findings": [],
-          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
-          "cleanAcked": true
-        }
-      },
-      "designNoteShown": true
     }
   }
 }
