@@ -19,13 +19,10 @@ const IGNORED_PATHS = [
   /(^|\/)(generated|__generated__|node_modules|dist|patches)\//,
   /\.(generated|gen|min)\.[a-z]+$/,
   /\.(snap|svg|map|pdf|png|jpe?g|gif|webp|ico|icns|mp4|mov|woff2?|ttf|otf|zip|gz|pen)$/i,
-  // Written by tools: trail's repo map and learnings, the impeccable design
-  // sidecars, the vendored agent skills.
+  /(^|\/)audits\//,
   /^(graft|\.trail|\.agents|\.claude)\//,
   /(^|\/)\.impeccable\//,
   /(^|\/)(CHANGELOG|LICENSE)\.md$/,
-  // Audit reports, kept as one document each by design.
-  /^(SECURITY_AUDIT_REPORT\.md|AUDIT_FINDINGS_DETAIL\.md|audit_findings\.json)$/,
 ]
 
 export const isIgnored = (file: string) => IGNORED_PATHS.some((pattern) => pattern.test(file))
