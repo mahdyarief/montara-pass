@@ -85,10 +85,9 @@ func (m *Middlewares) signedIn(c fiber.Ctx) (userID, sessionID string) {
 	return m.cookieSession(c)
 }
 
-// bearerSession returns the user and session of a valid access token, or "". The
-// jwt plugin verifies the signature, the expiry and the token's blacklist,
-// not its session, so signing out or a password reset revokes it only
-// through the session check here.
+// bearerSession returns the user and session of a valid access token, or "".
+// Authula's jwt.ValidateToken already checks the signature, expiry, blacklist,
+// and that the session still exists and has not expired.
 func (m *Middlewares) bearerSession(c fiber.Ctx) (userID, sessionID string) {
 	token := bearerToken(c.Get(fiber.HeaderAuthorization))
 	if token == "" {
@@ -105,11 +104,10 @@ func (m *Middlewares) bearerSession(c fiber.Ctx) (userID, sessionID string) {
 	}
 
 	sessionID, _ = actor.Claims["session_id"].(string)
-	session, err := m.app.Auth.CoreServices().SessionService.GetByID(c.Context(), sessionID)
-	if err != nil || session == nil || session.ExpiresAt.Before(time.Now().UTC()) {
+	if sessionID == "" {
 		return "", ""
 	}
-	return actor.ID, session.ID
+	return actor.ID, sessionID
 }
 
 // cookieSession returns the user and session of a live session cookie, or "".

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -99,6 +100,56 @@ func (r *ItemRepository) Count(ctx context.Context, p ItemListParams) (int64, er
 	return r.countRows(ctx, itemSource, itemFilters(p))
 }
 
+// Counts returns all sidebar and folder counts for userID in one query.
+func (r *ItemRepository) Counts(ctx context.Context, userID uuid.UUID) (models.ItemCounts, error) {
+	out := models.ItemCounts{
+		ByType:   map[string]int64{},
+		ByFolder: map[string]int64{},
+	}
+	rows, err := r.queryContext(ctx, `
+		WITH mine AS (
+			SELECT i.type, i.deleted_at, m.folder_id, m.favorite
+			FROM item_members m
+			JOIN items i ON i.id = m.item_id
+			WHERE m.user_id = $1 AND (i.deleted_at IS NULL OR i.owner_id = m.user_id)
+		)
+		SELECT 'all', '', count(*) FROM mine WHERE deleted_at IS NULL
+		UNION ALL
+		SELECT 'favorites', '', count(*) FROM mine WHERE deleted_at IS NULL AND favorite
+		UNION ALL
+		SELECT 'trashed', '', count(*) FROM mine WHERE deleted_at IS NOT NULL
+		UNION ALL
+		SELECT 'type', type, count(*) FROM mine WHERE deleted_at IS NULL GROUP BY type
+		UNION ALL
+		SELECT 'folder', folder_id::text, count(*) FROM mine WHERE deleted_at IS NULL AND folder_id IS NOT NULL GROUP BY folder_id`,
+		userID,
+	)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, key string
+		var cnt int64
+		if err := rows.Scan(&kind, &key, &cnt); err != nil {
+			return out, err
+		}
+		switch kind {
+		case "all":
+			out.All = cnt
+		case "favorites":
+			out.Favorites = cnt
+		case "trashed":
+			out.Trashed = cnt
+		case "type":
+			out.ByType[key] = cnt
+		case "folder":
+			out.ByFolder[key] = cnt
+		}
+	}
+	return out, rows.Err()
+}
+
 // Get returns an item as userID sees it, or not found when they are not a
 // member of it.
 func (r *ItemRepository) Get(ctx context.Context, id, userID uuid.UUID) (models.Item, error) {
@@ -113,31 +164,47 @@ func (r *ItemRepository) Get(ctx context.Context, id, userID uuid.UUID) (models.
 // Insert creates items, each together with its owner's membership, which
 // carries the item key wrapped for the owner. Each ID is set by the caller.
 func (r *ItemRepository) Insert(ctx context.Context, items ...models.Item) error {
+	if len(items) == 0 {
+		return nil
+	}
 	// One transaction for them all: an import lands whole or not at all.
 	return lib.WithTransaction(ctx, r.DB, func(tx *sql.Tx) error {
-		for _, it := range items {
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO items (id, owner_id, type, cipher_version, encrypted_data)
-				VALUES ($1, $2, $3, $4, $5)`,
-				it.ID, it.OwnerID, it.Type, it.CipherVersion, it.EncryptedData,
-			); err != nil {
-				return err
+		var itemPlaceholders strings.Builder
+		itemArgs := make([]any, 0, len(items)*5)
+		for i, it := range items {
+			if i > 0 {
+				itemPlaceholders.WriteString(", ")
 			}
-
-			_, err := tx.ExecContext(ctx, `
-				INSERT INTO item_members (item_id, user_id, role, encrypted_item_key, folder_id, favorite)
-				VALUES ($1, $2, $3, $4, $5, $6)`,
-				it.ID, it.OwnerID, constant.ItemRoleOwner, it.EncryptedItemKey, it.FolderID, it.Favorite,
-			)
-			// The composite foreign key refuses a folder that is not the owner's.
-			if hasPgCode(err, pgForeignKeyViolation) {
-				return errFolderNotFound
-			}
-			if err != nil {
-				return err
-			}
+			base := i*5 + 1
+			fmt.Fprintf(&itemPlaceholders, "($%d, $%d, $%d, $%d, $%d)", base, base+1, base+2, base+3, base+4)
+			itemArgs = append(itemArgs, it.ID, it.OwnerID, it.Type, it.CipherVersion, it.EncryptedData)
 		}
-		return nil
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO items (id, owner_id, type, cipher_version, encrypted_data) VALUES `+itemPlaceholders.String(),
+			itemArgs...,
+		); err != nil {
+			return err
+		}
+
+		var memberPlaceholders strings.Builder
+		memberArgs := make([]any, 0, len(items)*6)
+		for i, it := range items {
+			if i > 0 {
+				memberPlaceholders.WriteString(", ")
+			}
+			base := i*6 + 1
+			fmt.Fprintf(&memberPlaceholders, "($%d, $%d, $%d, $%d, $%d, $%d)", base, base+1, base+2, base+3, base+4, base+5)
+			memberArgs = append(memberArgs, it.ID, it.OwnerID, constant.ItemRoleOwner, it.EncryptedItemKey, it.FolderID, it.Favorite)
+		}
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO item_members (item_id, user_id, role, encrypted_item_key, folder_id, favorite) VALUES `+memberPlaceholders.String(),
+			memberArgs...,
+		)
+		// The composite foreign key refuses a folder that is not the owner's.
+		if hasPgCode(err, pgForeignKeyViolation) {
+			return errFolderNotFound
+		}
+		return err
 	})
 }
 
@@ -300,25 +367,36 @@ func (r *ItemRepository) ListMembers(ctx context.Context, id uuid.UUID) ([]model
 }
 
 // AddMember shares an item with userID: encryptedItemKey is the item key
-// wrapped with their public key, so they must have set up a vault.
+// wrapped with their public key, so they must have set up a vault. Locks the
+// parent item row so a concurrent RotateKey cannot re-encrypt the item under
+// a new key while this insert commits with the old one.
 func (r *ItemRepository) AddMember(ctx context.Context, id, userID, sharedBy uuid.UUID, role string, encryptedItemKey []byte) error {
-	res, err := r.execContext(ctx, `
-		INSERT INTO item_members (item_id, user_id, role, encrypted_item_key, shared_by)
-		SELECT $1::uuid, $2::uuid, $3::text, $4::bytea, $5::uuid
-		WHERE EXISTS (SELECT 1 FROM user_keys WHERE user_id = $2)`,
-		id, userID, role, encryptedItemKey, sharedBy,
-	)
-	if hasPgCode(err, pgUniqueViolation) {
-		return apperr.New(apperr.KindConflict, "item is already shared with this user")
-	}
-	ok, err := affected(res, err)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return apperr.New(apperr.KindNotFound, "user not found or has not set up a vault")
-	}
-	return nil
+	return lib.WithTransaction(ctx, r.DB, func(tx *sql.Tx) error {
+		var locked int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT 1 FROM items WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id,
+		).Scan(&locked); err != nil {
+			return translateNotFound("items", err)
+		}
+
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO item_members (item_id, user_id, role, encrypted_item_key, shared_by)
+			SELECT $1::uuid, $2::uuid, $3::text, $4::bytea, $5::uuid
+			WHERE EXISTS (SELECT 1 FROM user_keys WHERE user_id = $2)`,
+			id, userID, role, encryptedItemKey, sharedBy,
+		)
+		if hasPgCode(err, pgUniqueViolation) {
+			return apperr.New(apperr.KindConflict, "item is already shared with this user")
+		}
+		ok, err := affected(res, err)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperr.New(apperr.KindNotFound, "user not found or has not set up a vault")
+		}
+		return nil
+	})
 }
 
 // SetMemberRole changes what a member the item was shared with may do. The

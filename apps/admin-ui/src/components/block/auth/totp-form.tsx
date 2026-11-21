@@ -1,3 +1,4 @@
+import { TotpCodeSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { cn } from '@montara-pass/shared/cn'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
@@ -7,7 +8,6 @@ import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { useAppForm } from '@/hooks/form'
-import { TotpCodeSchema } from '@/lib/api/dtos/auth/schema'
 import { verifyTotp } from '@/lib/auth/email-auth'
 import { passkeyCancelled, passkeysSupported, verifyWithPasskey } from '@/lib/auth/passkey'
 import { HOME_PATH } from '@/lib/constants/auth'

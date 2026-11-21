@@ -1,4 +1,7 @@
 import { cn } from '@montara-pass/shared/cn'
+import { formatDate } from '@montara-pass/shared/date'
+import { formatPrice } from '@montara-pass/shared/money'
+import { isIDR, isSandbox } from '@montara-pass/shared/plan'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -20,8 +23,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { formatDate } from '@/lib/date'
-import { formatPrice } from '@/lib/money'
 
 import { columnMeta } from '../common/react-table'
 import StatusBadge from '../common/status-badge'
@@ -206,17 +207,20 @@ function Discount({ plan }: { plan: Models.Plan }) {
  */
 function RowActions({ plan }: { plan: Models.Plan }) {
   const recurring = plan.billing === 'recurring'
+  const drillSearch = { search: plan.code, ...(isSandbox(plan) ? { mode: 'test' as const } : {}) }
   return (
     <div className="flex items-center justify-end gap-1.5">
-      <a
-        href={STORE_PRODUCTS_URL}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Edit ${plan.name} in Lemon Squeezy (opens in a new tab)`}
-        className="bg-card hover:bg-hover flex h-(--control-h-sm) items-center rounded-sm border px-2 text-label font-medium transition-colors duration-[120ms] motion-reduce:transition-none"
-      >
-        Edit
-      </a>
+      {!isIDR(plan) && (
+        <a
+          href={STORE_PRODUCTS_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Edit ${plan.name} in Lemon Squeezy (opens in a new tab)`}
+          className="bg-card hover:bg-hover flex h-(--control-h-sm) items-center rounded-sm border px-2 text-label font-medium transition-colors duration-[120ms] motion-reduce:transition-none"
+        >
+          Edit
+        </a>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`More for ${plan.name}`}
@@ -226,7 +230,7 @@ function RowActions({ plan }: { plan: Models.Plan }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link to={recurring ? '/subscriptions' : '/purchases'} search={{ search: plan.code }}>
+            <Link to={recurring ? '/subscriptions' : '/purchases'} search={drillSearch}>
               {recurring ? 'View subscriptions' : 'View purchases'}
             </Link>
           </DropdownMenuItem>

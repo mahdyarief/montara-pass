@@ -22,15 +22,6 @@ const ITEM_MEMBERS_QUERY_KEY = (id: string) => {
   return [ITEM_QUERY_KEY, 'members', id]
 }
 
-/** Items as the API stores them: still encrypted (see hooks/use-vault.ts). */
-const list = (params?: ItemListParams) =>
-  queryOptions({
-    queryKey: LIST_ITEM_QUERY_KEY(params),
-    queryFn: async () => {
-      return services.items.list(params)
-    },
-  })
-
 const members = (id: string) =>
   queryOptions({
     queryKey: ITEM_MEMBERS_QUERY_KEY(id),
@@ -46,7 +37,7 @@ function itemMutation<TVariables, TData>(mutationFn: (variables: TVariables) => 
   return mutationOptions({
     mutationFn,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [ITEM_QUERY_KEY] })
+      return qc.invalidateQueries({ queryKey: [ITEM_QUERY_KEY] })
     },
   })
 }
@@ -103,7 +94,6 @@ const removeMember = (id: string) =>
   })
 
 export const itemQueries = {
-  list,
   members,
   create,
   update,

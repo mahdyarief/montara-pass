@@ -1,3 +1,5 @@
+import { formatPrice } from '@montara-pass/shared/money'
+import { initials } from '@montara-pass/shared/string'
 import { IconChevronRight, IconRepeat } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -10,8 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
 import { queries } from '@/lib/api/queries'
 import { formatPeriod } from '@/lib/date'
-import { formatPrice } from '@/lib/money'
-import { initials, shortPlanName } from '@/lib/string'
+import { shortPlanName } from '@/lib/string'
 
 /** The newest live subscriptions the dashboard shows; the rest are a click away. */
 export const DASHBOARD_SUBSCRIPTIONS = { offset: 0, limit: 6, mode: 'live' } as const

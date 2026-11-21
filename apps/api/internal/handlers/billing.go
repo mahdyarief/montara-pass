@@ -750,7 +750,14 @@ func (h *billingHandler) LemonSqueezyWebhook(c fiber.Ctx) error {
 		if !sameVariant(s.Plan, a) {
 			return apperr.New(apperr.KindBadRequest, "variant does not match the order")
 		}
-		if changed, err = h.repo().ApplySubscription(c.Context(), id, e.Data.ID, subscriptionStatus(a), a.PeriodEnd(), a.Cancelled, a.UpdatedAt); err != nil {
+		changed, err = h.repo().ApplySubscription(c.Context(), id, e.Data.ID, subscriptionStatus(a), a.PeriodEnd(), a.Cancelled, a.UpdatedAt)
+		if errors.Is(err, apperr.New(apperr.KindConflict, "")) {
+			// The user already holds another live subscription; log and ack so
+			// Lemon Squeezy does not retry a permanent conflict forever.
+			h.app.Logger.Warn("lemon squeezy subscription not applied", "order_id", orderID, "subscription", e.Data.ID, "error", err)
+			break
+		}
+		if err != nil {
 			return err
 		}
 
@@ -851,7 +858,14 @@ func (h *billingHandler) BorderPayWebhook(c fiber.Ctx) error {
 			if err != nil {
 				return err
 			}
-			if changed, err = h.repo().ApplyBorderPaySubscription(c.Context(), id, borderpayPeriodEnd(s.Plan, time.Now()), s.Status); err != nil {
+			changed, err = h.repo().ApplyBorderPaySubscription(c.Context(), id, borderpayPeriodEnd(s.Plan, time.Now()), s.Status)
+			if errors.Is(err, apperr.New(apperr.KindConflict, "")) {
+				// The user already holds another live subscription; log and ack
+				// so BorderPay does not retry a permanent conflict forever.
+				h.app.Logger.Warn("borderpay subscription not applied", "reference_id", orderID, "error", err)
+				err = nil
+			}
+			if err != nil {
 				return err
 			}
 		case orderPurchase:

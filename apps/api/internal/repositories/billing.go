@@ -293,13 +293,13 @@ func (r *BillingRepository) ApplySubscription(ctx context.Context, id uuid.UUID,
 	res, err := r.execContext(ctx, `
 		UPDATE subscriptions SET
 		    status = $3,
-		    current_period_start = CASE WHEN status = 'pending' THEN now() ELSE current_period_start END,
+		    current_period_start = CASE WHEN status = 'pending' OR provider_subscription_id IS NULL THEN now() ELSE current_period_start END,
 		    current_period_end = GREATEST($4,
-		        (CASE WHEN status = 'pending' THEN now() ELSE current_period_start END) + interval '1 second'),
+		        (CASE WHEN status = 'pending' OR provider_subscription_id IS NULL THEN now() ELSE current_period_start END) + interval '1 second'),
 		    canceled_at = CASE WHEN $5 THEN coalesce(canceled_at, now()) END,
 		    provider_subscription_id = $2, provider_updated_at = $6, checkout_url = NULL, updated_at = now()
 		WHERE id = $1
-		  AND (status IN ('pending', 'active') OR (status = 'expired' AND provider_subscription_id = $2))
+		  AND (status IN ('pending', 'active') OR (status = 'expired' AND (provider_subscription_id = $2 OR provider_subscription_id IS NULL)))
 		  AND (provider_updated_at IS NULL OR provider_updated_at <= $6)
 		  AND (status, current_period_end, canceled_at IS NOT NULL, provider_subscription_id, provider_updated_at)
 		      IS DISTINCT FROM ($3, $4, $5, $2, $6)`,
@@ -601,7 +601,7 @@ func (r *BillingRepository) Stats(ctx context.Context) (models.Stats, error) {
 		SELECT u.total, u.recent, s.subscribed, p.total, p.on_offer
 		FROM
 			(SELECT count(*) AS total,
-			        count(*) FILTER (WHERE a.created_at >= now() - interval '30 days') AS recent
+			        count(*) FILTER (WHERE a.created_at AT TIME ZONE 'UTC' >= now() - interval '30 days') AS recent
 			 FROM authula.users a LEFT JOIN users m ON m.id = a.id
 			 WHERE m.role IS DISTINCT FROM $1) u,
 			(SELECT count(DISTINCT user_id) AS subscribed FROM subscriptions

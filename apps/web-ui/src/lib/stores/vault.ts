@@ -1,7 +1,11 @@
 import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 
 import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { useSyncExternalStore } from 'react'
+
+import { FOLDER_QUERY_KEY } from '../api/queries/folder'
+import { ITEM_QUERY_KEY } from '../api/queries/item'
 
 interface VaultStore {
   /** The unlocked keys, or null while the vault is locked. */
@@ -23,7 +27,12 @@ const state: VaultStore = {
 let locks = 0
 
 function setKeys(keys: VaultKeys | null) {
-  if (!keys) locks++
+  if (!keys) {
+    locks++
+    const qc = getQueryClient()
+    qc.removeQueries({ queryKey: [ITEM_QUERY_KEY] })
+    qc.removeQueries({ queryKey: [FOLDER_QUERY_KEY] })
+  }
   state.keys = keys
   for (const listener of listeners) listener()
 }

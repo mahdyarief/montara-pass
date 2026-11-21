@@ -38,10 +38,11 @@ export default function ConfirmAction({
   cancel,
   onConfirm,
 }: ConfirmActionProps) {
+  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   return (
-    <AlertDialog>
+    <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
       <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -52,11 +53,15 @@ export default function ConfirmAction({
           <AlertDialogCancel disabled={busy}>{cancel}</AlertDialogCancel>
           <AlertDialogAction
             disabled={busy}
-            onClick={() => {
-              // The dialog stays open while the request runs, so a slow one
+            onClick={(event) => {
+              // Keep the dialog open while the request runs, so a slow one
               // cannot be asked for twice.
+              event.preventDefault()
               setBusy(true)
-              void Promise.resolve(onConfirm()).finally(() => setBusy(false))
+              void Promise.resolve(onConfirm()).finally(() => {
+                setBusy(false)
+                setOpen(false)
+              })
             }}
           >
             {busy ? `${confirm}…` : confirm}

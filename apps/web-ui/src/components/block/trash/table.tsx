@@ -14,9 +14,9 @@ import type { AppColumnDef } from '@/types/column'
 
 import EmptyState from '@/components/block/common/empty-state'
 import ReactTable, { WIDE_ONLY } from '@/components/block/common/react-table'
-import SectionCard from '@/components/block/common/section-card'
 import SimpleAlertDialog from '@/components/block/common/simple-alert-dialog'
 import ItemTile from '@/components/block/vault/item-tile'
+import Page from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { usePaginationQuery } from '@/hooks/use-pagination-query'
 import { useItems } from '@/hooks/use-vault'
@@ -153,7 +153,7 @@ export default function TrashTable() {
   }
 
   return (
-    <SectionCard
+    <Page
       title="Trash"
       description="Items you own and moved to the trash. They stay here until you restore or delete them."
     >
@@ -193,6 +193,6 @@ export default function TrashTable() {
         confirmText="Delete permanently"
         variant="destructive"
       />
-    </SectionCard>
+    </Page>
   )
 }

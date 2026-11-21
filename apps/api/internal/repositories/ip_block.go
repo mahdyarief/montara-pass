@@ -2,6 +2,8 @@ package repositories
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -81,17 +83,24 @@ func (r *IPBlockRepository) Get(ctx context.Context, id uuid.UUID) (models.IPBlo
 
 // Create records a block of ip and answers it. An IP already actively
 // blocked keeps its one live row: whichever end is later wins, and a block
-// that never ends never gains one.
+// that never ends never gains one. If the existing active row has already
+// expired in time (before ExpireStale swept it), it is replaced cleanly.
 func (r *IPBlockRepository) Create(ctx context.Context, ip, source, reason string, blockedUntil *time.Time) (models.IPBlock, error) {
 	var b models.IPBlock
 	err := r.queryRowContext(ctx, `
 		INSERT INTO ip_blocks (ip, source, reason, status, blocked_until)
 		VALUES ($1, $2, NULLIF($3, ''), 'active', $4)
 		ON CONFLICT (ip) WHERE status = 'active' DO UPDATE
-		-- An automatic block does not turn a manual one into its own.
-		SET source = CASE WHEN ip_blocks.source = 'manual' THEN 'manual' ELSE EXCLUDED.source END,
-		    reason = coalesce(EXCLUDED.reason, ip_blocks.reason),
+		-- An expired active row is replaced cleanly; a live manual block stays manual.
+		SET source = CASE
+		        WHEN ip_blocks.blocked_until IS NOT NULL AND ip_blocks.blocked_until <= now() THEN EXCLUDED.source
+		        WHEN ip_blocks.source = 'manual' THEN 'manual'
+		        ELSE EXCLUDED.source END,
+		    reason = CASE
+		        WHEN ip_blocks.blocked_until IS NOT NULL AND ip_blocks.blocked_until <= now() THEN EXCLUDED.reason
+		        ELSE coalesce(EXCLUDED.reason, ip_blocks.reason) END,
 		    blocked_until = CASE
+		        WHEN ip_blocks.blocked_until IS NOT NULL AND ip_blocks.blocked_until <= now() THEN EXCLUDED.blocked_until
 		        WHEN ip_blocks.blocked_until IS NULL OR EXCLUDED.blocked_until IS NULL THEN NULL
 		        ELSE GREATEST(ip_blocks.blocked_until, EXCLUDED.blocked_until) END,
 		    updated_at = now()
@@ -105,28 +114,20 @@ func (r *IPBlockRepository) Create(ctx context.Context, ip, source, reason strin
 // and answered with whether it was still active — a repeated lift is a
 // no-op.
 func (r *IPBlockRepository) Lift(ctx context.Context, id uuid.UUID) (models.IPBlock, bool, error) {
-	b, err := r.Get(ctx, id)
-	if err != nil {
-		return b, false, err
-	}
-	if b.Status != models.IPBlockActive {
-		return b, false, nil
-	}
-	res, err := r.execContext(ctx, `
+	var b models.IPBlock
+	err := r.queryRowContext(ctx, `
 		UPDATE ip_blocks SET status = 'lifted', lifted_at = now(), updated_at = now()
-		WHERE id = $1 AND status = 'active'`, id)
-	if err != nil {
+		WHERE id = $1 AND status = 'active'
+		RETURNING `+ipBlockColumns, id,
+	).Scan(ipBlockDest(&b)...)
+	if err == nil {
+		return b, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
 		return b, false, err
 	}
-	changed, err := affected(res, err)
-	if err != nil {
-		return b, false, err
-	}
-	if changed {
-		now := time.Now()
-		b.Status, b.LiftedAt = models.IPBlockLifted, &now
-	}
-	return b, changed, nil
+	b, err = r.Get(ctx, id)
+	return b, false, err
 }
 
 // Active returns the blocks still shutting their IP out, manual and

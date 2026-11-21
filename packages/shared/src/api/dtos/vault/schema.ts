@@ -124,7 +124,7 @@ export const ItemEditFormSchema = ItemFormSchema.extend({
 export type ItemEditFormDto = z.infer<typeof ItemEditFormSchema>
 
 export const ShareFormSchema = z.object({
-  email: requiredString('email').email('email must be a valid email address'),
+  email: requiredString('email').email('email must be a valid email address').toLowerCase(),
   role: requiredEnum(SHARE_ROLES, 'role'),
 })
 

@@ -1,16 +1,17 @@
 export namespace Models {
-  export type User = import('./user').User
-  export type Session = import('./user').Session
-  export type Profile = import('./user').Profile
-  export type SignInData = import('./user').SignInData
-  export type TokenPair = import('./user').TokenPair
-  export type TotpSetup = import('./user').TotpSetup
-  export type Device = import('./user').Device
-  export type AccountPasskey = import('./user').AccountPasskey
-  export type PasskeyCeremony = import('./user').PasskeyCeremony
-  export type Activity = import('./activity').Activity
-  export type IPBlock = import('./user').IPBlock
-  export type IPBlockDuration = import('./user').IPBlockDuration
+  export type User = import('@montara-pass/shared/api/models/user').User
+  export type Session = import('@montara-pass/shared/api/models/user').Session
+  export type Profile = import('@montara-pass/shared/api/models/user').Profile
+  export type SignInData = import('@montara-pass/shared/api/models/user').SignInData
+  export type TokenPair = import('@montara-pass/shared/api/models/user').TokenPair
+  export type TotpSetup = import('@montara-pass/shared/api/models/user').TotpSetup
+  export type Device = import('@montara-pass/shared/api/models/user').Device
+  export type AccountPasskey = import('@montara-pass/shared/api/models/user').AccountPasskey
+  export type PasskeyCeremony = import('@montara-pass/shared/api/models/user').PasskeyCeremony
+  export type Activity = import('@montara-pass/shared/api/models/activity').Activity
+  export type IPBlock = import('@montara-pass/shared/api/models/security').IPBlock
+  /** How long a block by hand lasts. */
+  export type IPBlockDuration = '1h' | '24h' | '7d' | 'never'
   export type Plan = import('./billing').Plan
   export type StoreMode = import('./billing').StoreMode
   export type Customer = import('./billing').Customer

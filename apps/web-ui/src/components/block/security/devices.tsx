@@ -100,6 +100,10 @@ export default function Devices() {
       <ListCard>
         {isLoading ? (
           <ListSkeleton />
+        ) : isError ? (
+          <p role="alert" className="text-danger px-4 py-6 text-[13px]">
+            The active sessions could not be read. Reload the page to try again.
+          </p>
         ) : (
           <>
             <ListRows>

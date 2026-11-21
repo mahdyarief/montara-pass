@@ -1,43 +1,15 @@
-import type { ISO8601DateString } from '@/types/time'
+import type {
+  Plan as SharedPlan,
+  Purchase as SharedPurchase,
+  Subscription as SharedSubscription,
+} from '@montara-pass/shared/api/models/billing'
+import type { ISO8601DateString } from '@montara-pass/shared/types/time'
 
-// Billing, Enterprise Edition only (montara-pass apps/server internal/models/billing.go).
-// Amounts are in the currency's minor unit; see formatPrice.
+export type Plan = SharedPlan
 
-export interface Plan {
-  id: string
-  code: string
-  name: string
-  description: string | null
-  billing: 'recurring' | 'one_time'
-  billing_interval: 'month' | 'year' | null
-  amount: number
-  /** What it is marked down from, above amount; set by hand, as Lemon Squeezy has no such price. */
-  compare_at_amount: number | null
-  currency: string
-  active: boolean
-  /** The Lemon Squeezy variant it is synced from; null for a plan from before the sync. */
-  variant_id: string | null
-  /**
-   * A public Lemon Squeezy discount code, filled in at its checkout: the
-   * amount it takes off, how many payments it takes it off (null: all of
-   * them), and when it ends (null: never). Null when there is none.
-   */
-  discount_amount: number | null
-  discount_payments: number | null
-  discount_ends_at: ISO8601DateString | null
-  created_at: ISO8601DateString
-  updated_at: ISO8601DateString
-}
-
-/** The Lemon Squeezy store's modes: live takes real money, test does not. */
+/** The payment store's modes: live takes real money, test does not. */
 export const STORE_MODES = ['live', 'test'] as const
 export type StoreMode = (typeof STORE_MODES)[number]
-
-/**
- * A plan synced from the store's test mode, whose names end in " - Sandbox"
- * (montara-pass packages/shared isSandbox; the API's mode filter reads them alike).
- */
-export const isSandbox = (plan: Plan) => /\s+-\s+sandbox$/i.test(plan.name)
 
 /** Who a subscription or purchase belongs to; only the super user's lists carry it. */
 export interface Customer {
@@ -48,35 +20,15 @@ export interface Customer {
 export const SUBSCRIPTION_STATUSES = ['pending', 'active', 'canceled', 'expired'] as const
 export const PURCHASE_STATUSES = ['pending', 'paid', 'failed', 'refunded'] as const
 
-/** A recurring plan's subscription, renewed by Lemon Squeezy until it is cancelled. */
-export interface Subscription {
-  id: string
+/** A recurring plan's subscription, with the customer who holds it. */
+export interface Subscription extends SharedSubscription {
   user_id: string
-  plan_id: string
-  status: (typeof SUBSCRIPTION_STATUSES)[number]
-  current_period_start: ISO8601DateString
-  current_period_end: ISO8601DateString
-  canceled_at: ISO8601DateString | null
-  amount: number
-  currency: string
-  checkout_url: string | null
-  plan: Plan
   user: Customer
-  created_at: ISO8601DateString
 }
 
-export interface Purchase {
-  id: string
+export interface Purchase extends SharedPurchase {
   user_id: string
-  plan_id: string
-  status: (typeof PURCHASE_STATUSES)[number]
-  amount: number
-  currency: string
-  paid_at: ISO8601DateString | null
-  checkout_url: string | null
-  plan: Plan
   user: Customer
-  created_at: ISO8601DateString
 }
 
 /**

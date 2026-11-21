@@ -1,21 +1,12 @@
 import type { FolderRequest } from '@montara-pass/shared/api/dtos/vault/schema'
 
 import { getQueryClient } from '@montara-pass/shared/react/query-client'
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import { mutationOptions } from '@tanstack/react-query'
 
 import { services } from '../services'
 import { ITEM_QUERY_KEY } from './item'
 
 export const FOLDER_QUERY_KEY = 'folders'
-
-/** Folders as the API stores them: names still encrypted (see hooks/use-vault.ts). */
-const list = () =>
-  queryOptions({
-    queryKey: [FOLDER_QUERY_KEY, 'list'],
-    queryFn: async () => {
-      return services.folders.list()
-    },
-  })
 
 const create = () => {
   const qc = getQueryClient()
@@ -58,4 +49,4 @@ const del = () => {
   })
 }
 
-export const folderQueries = { list, create, update, delete: del } as const
+export const folderQueries = { create, update, delete: del } as const

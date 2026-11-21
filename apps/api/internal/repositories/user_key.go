@@ -65,7 +65,7 @@ func (r *UserKeyRepository) PublicKeyByEmail(ctx context.Context, email string) 
 	err := r.queryRowContext(ctx, `
 		SELECT u.id, u.email, k.public_key
 		FROM users u JOIN user_keys k ON k.user_id = u.id
-		WHERE u.email = $1
+		WHERE lower(u.email) = lower(btrim($1))
 		LIMIT 1`, email,
 	).Scan(&k.UserID, &k.Email, &k.PublicKey)
 	return k, translateNotFound("users", err)

@@ -7,7 +7,6 @@ import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { env } from '@/config/env'
 
 import { throwApiError } from '../api/api-error'
-import { ROLE_QUERY_KEY } from '../api/queries/security'
 import { services } from '../api/services'
 import { RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../constants/auth'
 import { useVaultStore } from '../stores/vault'
@@ -18,8 +17,8 @@ export function storeSignIn(data: Pick<SignInData, 'access_token' | 'refresh_tok
     throw new Error('Sign-in response did not include an access token')
   }
   setAuthTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
-  // A role read before, for another account or before a promotion, is not this one's.
-  getQueryClient().removeQueries({ queryKey: [ROLE_QUERY_KEY] })
+  // Drop anything cached for a previous account (role, keys, decrypted vault).
+  getQueryClient().clear()
 }
 
 /**
@@ -111,7 +110,7 @@ export async function signUpWithEmail(
       return { signedIn: false }
     }
 
-    setAuthTokens({ accessToken: res.access_token, refreshToken: res.refresh_token })
+    storeSignIn(res)
     return { signedIn: true }
   } catch (error) {
     throwApiError(error)
@@ -146,6 +145,7 @@ export async function resetPassword(token: string, password: string) {
   }
   clearAuthTokens()
   useVaultStore.getState().lock()
+  getQueryClient().clear()
 }
 
 /**
@@ -161,5 +161,6 @@ export async function signOut() {
   } finally {
     clearAuthTokens()
     useVaultStore.getState().lock()
+    getQueryClient().clear()
   }
 }

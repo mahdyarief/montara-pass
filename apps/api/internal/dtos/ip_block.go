@@ -24,14 +24,6 @@ func (dto *IPBlockListQuery) Clamp() {
 	dto.Offset, dto.Limit = clampPage(dto.Offset, dto.Limit)
 }
 
-// The durations a manual block may be asked for, as its body names them.
-const (
-	blockForHour  = "1h"
-	blockForDay   = "24h"
-	blockForWeek  = "7d"
-	blockForNever = "never"
-)
-
 // IPBlockCreateBody asks for an IP to be blocked: for an hour, a day, a week,
 // or for good. The handler reads the address itself, so the IP's shape is
 // checked with net.ParseIP there, not with a regex here.

@@ -83,12 +83,13 @@ async function refreshTokens() {
   setAuthTokens({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })
 }
 
-/** A 401 on these is a wrong password or code, not a dead session. */
-function sessionExpired(path: string) {
+/** A 401 on these is a wrong password, passkey or code, not a dead session. */
+export function sessionExpired(path: string) {
   return ![
     `${AUTH_PATH}/email-password/`,
     `${AUTH_PATH}/totp/verify`,
-    `${AUTH_PATH}/token/refresh`,
+    `${AUTH_PATH}/passkey/`,
+    `${AUTH_PATH}/token`,
   ].some((prefix) => path.startsWith(prefix))
 }
 
@@ -112,21 +113,25 @@ export async function request<T>(
     // The access token expired: trade the refresh token for a new one, then
     // replay the request once.
     if (getStoredRefreshToken()) {
+      let refreshed = false
       try {
         refreshing ??= refreshTokens().finally(() => {
           refreshing = null
         })
         await refreshing
-        res = await send(method, path, options, idempotencyKey)
+        refreshed = true
       } catch (error) {
-        if (!(error instanceof ApiError && error.status === 401)) throw error
+        if (!(error instanceof ApiError && error.status >= 400 && error.status < 500)) throw error
+      }
+      if (refreshed) {
+        res = await send(method, path, options, idempotencyKey)
       }
     }
 
     // The session is gone for good; the error still carries the API envelope.
     if (res.status === 401) {
       clearAuthTokens()
-      if (window.location.pathname !== SIGN_IN_PATH) {
+      if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
         window.location.assign(SIGN_IN_PATH)
       }
     }

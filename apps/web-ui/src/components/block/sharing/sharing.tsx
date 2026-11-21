@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAllItems, useSharedItems } from '@/hooks/use-vault'
+import { useAllItems, useItem, useSharedItems } from '@/hooks/use-vault'
 import { queries } from '@/lib/api/queries'
 
 type SharedItem = VaultItem & { members: Models.ItemMember[] }
@@ -90,8 +90,9 @@ export default function Sharing() {
   const navigate = useNavigate()
   const { data, isLoading, isError } = useSharedItems()
   const items = useMemo(() => (data ?? []) as SharedItem[], [data])
-  // The item whose people are being managed, and the picker for a new share.
-  const [managing, setManaging] = useState<VaultItem | null>(null)
+  // The item whose people are being managed (by id, so key rotation refreshes
+  // its revision and wrapped key), and the picker for a new share.
+  const [managingId, setManagingId] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState('')
   const [choosing, setChoosing] = useState(false)
@@ -99,6 +100,12 @@ export default function Sharing() {
   // Only an owner shares; the picker reads the vault once it is opened.
   const vault = useAllItems({ enabled: picking })
   const owned = (vault.data ?? []).filter((item) => item.role === ITEM_ROLE_OWNER && item.secret)
+  const managedItem = useItem(managingId, { enabled: Boolean(managingId) })
+  const managing =
+    managedItem.data ??
+    items.find((item) => item.id === managingId) ??
+    owned.find((item) => item.id === managingId) ??
+    null
 
   const { data: profile } = useQuery(queries.auth.profile())
   const meId = profile?.user.id
@@ -187,7 +194,7 @@ export default function Sharing() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-44">
                     {owner && item.secret && (
-                      <DropdownMenuItem onClick={() => setManaging(item)}>
+                      <DropdownMenuItem onClick={() => setManagingId(item.id)}>
                         <IconUsers />
                         Manage access
                       </DropdownMenuItem>
@@ -338,7 +345,7 @@ export default function Sharing() {
           if (!item) return
           setPicking(false)
           setPicked('')
-          setManaging(item)
+          setManagingId(item.id)
         }}
       >
         {renderPicker()}
@@ -348,7 +355,7 @@ export default function Sharing() {
         <ShareItemForm
           key={managing.id}
           open
-          onOpenChange={(open) => !open && setManaging(null)}
+          onOpenChange={(open) => !open && setManagingId(null)}
           record={managing}
         />
       )}

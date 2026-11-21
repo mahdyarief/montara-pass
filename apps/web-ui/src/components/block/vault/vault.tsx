@@ -25,7 +25,7 @@ import SelectInput from '@/components/block/common/select-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAllItems, useFolders, useInfiniteItems } from '@/hooks/use-vault'
+import { useAllItems, useFolders, useInfiniteItems, useItem } from '@/hooks/use-vault'
 import { apiErrorMessage } from '@/lib/api/api-error'
 
 import { AddItemForm } from './form'
@@ -101,7 +101,12 @@ export default function Vault() {
   const filtered = Boolean(folderId || type || favorite || term)
   const folderList = useMemo(() => folders ?? [], [folders])
 
-  const selected = items.find((item) => item.id === selectedId) ?? null
+  const listSelected = items.find((item) => item.id === selectedId) ?? null
+  // A deep link (?item=<id>) may point past the first loaded page: fetch that
+  // one item directly instead of waiting for scroll pagination.
+  const single = useItem(selectedId, { enabled: Boolean(selectedId) && !listSelected })
+  const selected = listSelected ?? single.data ?? null
+  const loadingSelected = Boolean(selectedId) && !listSelected && single.isLoading
 
   // A filter starts the list over, and what was open may not be in it.
   const filter = (next: VaultSearch) => setUrl({ ...next, item: undefined })
@@ -296,7 +301,10 @@ export default function Vault() {
 
         <section
           aria-label="Item"
-          className={cn('min-h-0 overflow-y-auto', !selected && '@max-[760px]/vault:hidden')}
+          className={cn(
+            'min-h-0 overflow-y-auto',
+            !selected && !loadingSelected && '@max-[760px]/vault:hidden'
+          )}
         >
           {selected ? (
             // Remounted per item: what was revealed in one is hidden in the next.
@@ -306,6 +314,12 @@ export default function Vault() {
               folders={folderList}
               onClose={() => setUrl({ item: undefined })}
             />
+          ) : loadingSelected ? (
+            <div className="flex flex-col gap-4 p-6" aria-hidden="true">
+              <Skeleton className="h-8 w-56" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3.5 p-8 text-center">
               <span className="bg-panel inline-flex size-11 items-center justify-center rounded-xl border">

@@ -66,3 +66,13 @@ type ItemMember struct {
 	Role      string    `db:"role" json:"role"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
+
+// ItemCounts summarizes a user's vault counts for sidebar filters and folders
+// in a single response.
+type ItemCounts struct {
+	All       int64            `json:"all"`
+	Favorites int64            `json:"favorites"`
+	Trashed   int64            `json:"trashed"`
+	ByType    map[string]int64 `json:"by_type"`
+	ByFolder  map[string]int64 `json:"by_folder"`
+}

@@ -1,5 +1,10 @@
+import { deviceName } from '@montara-pass/shared/activity'
+import { SignInSchema } from '@montara-pass/shared/api/dtos/auth/schema'
+import { hasAccountPassword, REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
+import { formatDate } from '@montara-pass/shared/date'
 import { checked } from '@montara-pass/shared/react/form'
 import { IconKey } from '@tabler/icons-react'
+import { useStore } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -9,12 +14,9 @@ import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-al
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppForm } from '@/hooks/form'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
-import { SignInSchema } from '@/lib/api/dtos/auth/schema'
 import { queries } from '@/lib/api/queries'
 import { PASSKEY_QUERY_KEY } from '@/lib/api/queries/security'
 import { addPasskey, passkeyCancelled, passkeysSupported } from '@/lib/auth/passkey'
-import { formatDate } from '@/lib/date'
-import { deviceName } from '@/lib/string'
 
 import ConfirmAction from './confirm-action'
 import SecuritySection, { IconTile, QuietAction, StateRow } from './section'
@@ -22,11 +24,15 @@ import SecuritySection, { IconTile, QuietAction, StateRow } from './section'
 const AddPasskeySchema = SignInSchema.pick({ password: true }).extend({
   name: z.string().trim().min(1, 'name is required').max(100),
 })
+// An account without a password gives none: a recent sign-in stands for it.
+const AddPasskeyNoPasswordSchema = AddPasskeySchema.extend({ password: z.string() })
 
 /** Passkeys on the account: signing in with a touch or a face instead of the password and code. */
 export default function Passkeys() {
   const queryClient = useQueryClient()
   const { data: passkeys, isPending, error } = useQuery(queries.passkeys.list())
+  const { data: profile } = useQuery(queries.auth.profile())
+  const hasPassword = hasAccountPassword(profile)
   const remove = useMutation(queries.passkeys.remove())
   const [adding, setAdding] = useState(false)
   // What the server refused, as opposed to what the fields say about themselves.
@@ -36,7 +42,7 @@ export default function Passkeys() {
   const form = useAppForm({
     defaultValues: { name: deviceName(navigator.userAgent) || 'Passkey', password: '' },
     validationLogic: checked,
-    validators: { onDynamic: AddPasskeySchema },
+    validators: { onDynamic: hasPassword ? AddPasskeySchema : AddPasskeyNoPasswordSchema },
     onSubmit: async ({ value }) => {
       setRefused('')
       try {
@@ -51,6 +57,8 @@ export default function Passkeys() {
       }
     },
   })
+
+  const isSubmitting = useStore(form.store, (s) => s.isSubmitting)
 
   const onRemove = async (id: string, passkeyName: string) => {
     try {
@@ -143,7 +151,7 @@ export default function Passkeys() {
         cancelText="Cancel"
         confirmText="Add passkey"
         busyText="Waiting for your passkey…"
-        loading={form.state.isSubmitting}
+        loading={isSubmitting}
         size="sm"
       >
         <form.AppField
@@ -157,17 +165,28 @@ export default function Passkeys() {
             />
           )}
         />
-        <form.AppField
-          name="password"
-          children={(field) => (
-            <field.AuthField
-              label="Account password"
-              type="password"
-              autoComplete="current-password"
-              errorMessage={refused}
-            />
-          )}
-        />
+        {hasPassword ? (
+          <form.AppField
+            name="password"
+            children={(field) => (
+              <field.AuthField
+                label="Account password"
+                type="password"
+                autoComplete="current-password"
+                errorMessage={refused}
+              />
+            )}
+          />
+        ) : (
+          <>
+            <p className="text-muted-foreground text-meta">{REAUTH_NOTE}</p>
+            {refused && (
+              <p role="alert" className="text-danger text-meta whitespace-pre-line">
+                {refused}
+              </p>
+            )}
+          </>
+        )}
       </SimpleAlertScrollableDialogForm>
     </SecuritySection>
   )

@@ -40,8 +40,6 @@ const VaLifetime = 24 * time.Hour
 const (
 	StatusPending = "pending"
 	StatusPaid    = "paid"
-	StatusExpired = "expired"
-	StatusFailed  = "failed"
 )
 
 // The webhook's events, in X-Borderpay-Event and the body's event.

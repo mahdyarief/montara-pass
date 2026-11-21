@@ -67,3 +67,12 @@ export interface ItemMember {
   role: ItemRole
   created_at: ISO8601DateString
 }
+
+/** Vault item counts for sidebar filters and folders (GET /api/v1/items/counts). */
+export interface ItemCounts {
+  all: number
+  favorites: number
+  trashed: number
+  by_type: Record<string, number>
+  by_folder: Record<string, number>
+}

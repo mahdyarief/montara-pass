@@ -1,14 +1,15 @@
+import type { SignInDto } from '@montara-pass/shared/api/dtos/auth/schema'
 import type {
   AuthorizeData,
   PasskeyCeremony,
   PasskeySignInData,
+  Profile,
+  SignInData,
   SignInOptions,
   TokenPair,
+  TotpSetup,
 } from '@montara-pass/shared/api/models/user'
 import type { AxiosResponse } from 'axios'
-
-import type { SignInDto } from '../../dtos/auth/schema'
-import type { Profile, SignInData, TotpSetup } from '../../models/user'
 
 // Authula's routes answer with their own bodies, not the {data} envelope.
 export type AuthResources = {

@@ -1,9 +1,17 @@
+import {
+  SignInSchema,
+  TotpCodeSchema,
+  TotpDisableSchema,
+} from '@montara-pass/shared/api/dtos/auth/schema'
+import { hasAccountPassword, REAUTH_NOTE } from '@montara-pass/shared/auth/reauth'
+import { totpSecret } from '@montara-pass/shared/auth/totp'
+import { totpQrCode } from '@montara-pass/shared/auth/totp-qr'
 import { checked } from '@montara-pass/shared/react/form'
 import { IconShieldCheck, IconShieldOff } from '@tabler/icons-react'
+import { useStore } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { renderSVG } from 'uqr'
 import z from 'zod'
 
 import type { Models } from '@/lib/api/models'
@@ -11,7 +19,6 @@ import type { Models } from '@/lib/api/models'
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
 import { useAppForm } from '@/hooks/form'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
-import { SignInSchema, TotpCodeSchema } from '@/lib/api/dtos/auth/schema'
 import { queries } from '@/lib/api/queries'
 import { PROFILE_QUERY_KEY } from '@/lib/api/queries/auth'
 import { services } from '@/lib/api/services'
@@ -21,21 +28,19 @@ import SecuritySection, { PrimaryAction, QuietAction, StateRow } from './section
 
 // Turning it on takes the password alone; the code field is not shown.
 const EnableSchema = SignInSchema.pick({ password: true }).extend({ code: z.string() })
-// Turning it off takes a code from the app or a backup code too.
-const DisableSchema = SignInSchema.pick({ password: true }).extend(TotpCodeSchema.shape)
-
-const secretOf = (uri: string) => new URL(uri).searchParams.get('secret') ?? ''
-const qrCode = (uri: string) => `data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(uri))}`
+// An account without a password gives none: a recent sign-in stands for it.
+const NO_PASSWORD = { password: z.string() }
 
 /**
  * TOTP: signing in also asks for a code from an authenticator app. Turning it
  * on asks for the account password, shows the secret and the backup codes
- * once, and takes effect when a code from the app has been verified.
+ * once, and takes effect when a code from it has been verified.
  */
 export default function TwoFactor() {
   const queryClient = useQueryClient()
   const { data } = useQuery(queries.auth.profile())
   const enabled = data?.totp_enabled
+  const hasPassword = hasAccountPassword(data)
   // The password step: the way in to turning it on, or off.
   const [asking, setAsking] = useState(false)
   // The secret being set up, until a code from it is verified.
@@ -49,12 +54,19 @@ export default function TwoFactor() {
   const passwordForm = useAppForm({
     defaultValues: { password: '', code: '' },
     validationLogic: checked,
-    validators: { onDynamic: enabled ? DisableSchema : EnableSchema },
+    validators: {
+      onDynamic: (enabled ? TotpDisableSchema : EnableSchema).extend(
+        hasPassword ? {} : NO_PASSWORD
+      ),
+    },
     onSubmit: async ({ value }) => {
       setRefused('')
       try {
         if (enabled) {
-          await services.auth.totpDisable(value.password, value.code.replace(/\s/g, ''))
+          await services.auth.totpDisable(
+            value.password,
+            value.code.replace(/\s/g, '').toLowerCase()
+          )
           toast.success('Two-step verification is off')
           await refresh()
           setAsking(false)
@@ -88,6 +100,9 @@ export default function TwoFactor() {
       }
     },
   })
+
+  const passwordSubmitting = useStore(passwordForm.store, (s) => s.isSubmitting)
+  const codeSubmitting = useStore(codeForm.store, (s) => s.isSubmitting)
 
   return (
     <SecuritySection
@@ -140,21 +155,25 @@ export default function TwoFactor() {
         cancelText="Cancel"
         confirmText={enabled ? 'Turn off' : 'Continue'}
         busyText={enabled ? 'Turning off…' : 'Checking…'}
-        loading={passwordForm.state.isSubmitting}
+        loading={passwordSubmitting}
         size="sm"
       >
-        <passwordForm.AppField
-          name="password"
-          children={(field) => (
-            <field.AuthField
-              label="Account password"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              errorMessage={refused}
-            />
-          )}
-        />
+        {hasPassword ? (
+          <passwordForm.AppField
+            name="password"
+            children={(field) => (
+              <field.AuthField
+                label="Account password"
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                errorMessage={refused}
+              />
+            )}
+          />
+        ) : (
+          <p className="text-muted-foreground text-meta">{REAUTH_NOTE}</p>
+        )}
         {enabled && (
           <passwordForm.AppField
             name="code"
@@ -163,10 +182,16 @@ export default function TwoFactor() {
                 label="Code from your authenticator app, or a backup code"
                 autoComplete="one-time-code"
                 spellCheck={false}
+                autoFocus={!hasPassword}
                 errorMessage={refused}
               />
             )}
           />
+        )}
+        {!hasPassword && !enabled && refused && (
+          <p role="alert" className="text-danger text-meta whitespace-pre-line">
+            {refused}
+          </p>
         )}
       </SimpleAlertScrollableDialogForm>
 
@@ -187,7 +212,7 @@ export default function TwoFactor() {
         cancelText="Cancel"
         confirmText="Verify and turn on"
         busyText="Verifying…"
-        loading={codeForm.state.isSubmitting}
+        loading={codeSubmitting}
         size="md"
       >
         {setup && (
@@ -195,7 +220,7 @@ export default function TwoFactor() {
             <div className="flex flex-col items-start gap-4 sm:flex-row">
               {/* Dark on white whatever the theme: what scanners read best. */}
               <img
-                src={qrCode(setup.totp_uri)}
+                src={totpQrCode(setup.totp_uri)}
                 alt="QR code for your authenticator app"
                 width={160}
                 height={160}
@@ -204,7 +229,7 @@ export default function TwoFactor() {
               <div className="flex min-w-0 flex-col gap-1.5 text-meta">
                 <p>Scan the code with your authenticator app, or enter this key:</p>
                 <code className="bg-card rounded-control px-2 py-1 font-mono break-all select-all">
-                  {secretOf(setup.totp_uri)}
+                  {totpSecret(setup.totp_uri)}
                 </code>
               </div>
             </div>

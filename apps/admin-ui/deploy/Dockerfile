@@ -55,6 +55,7 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine
 # entrypoint script fails the boot early when it is missing.
 COPY --chmod=755 apps/admin-ui/deploy/nginx/15-check-api-upstream.sh /docker-entrypoint.d/
 COPY apps/admin-ui/deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY apps/admin-ui/deploy/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /build/apps/admin-ui/dist /usr/share/nginx/html
 
 EXPOSE 3001

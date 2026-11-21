@@ -170,6 +170,7 @@ func routes(r *fiber.App, app *app.Application) {
 
 	items := v1.Group("/items", m.Authorization, once)
 	items.Get("/", h.Item.List)
+	items.Get("/counts", h.Item.Counts)
 	items.Post("/", h.Item.Create)
 	items.Post("/import", h.Item.Import)
 	items.Get("/:id", h.Item.Get)

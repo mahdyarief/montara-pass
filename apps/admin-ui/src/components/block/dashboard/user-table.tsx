@@ -58,7 +58,7 @@ export default function UserTable() {
           title="Could not load users"
           description={`${axiosErrorMessage(error)}\nReload the page to try again.`}
         />
-      ) : total === 0 && !search ? (
+      ) : total === 0 && !search && !term ? (
         <EmptyState
           className="min-h-48"
           icon={IconUsers}

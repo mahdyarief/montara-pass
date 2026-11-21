@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -185,6 +186,75 @@ func TestOIDCGate(t *testing.T) {
 				if reqCtx.RedirectURL != "/auth/callback?error=no-access" || reqCtx.Values[authulamodels.ContextAuthSuccess.String()] != nil {
 					t.Fatalf("refusal left %q %v", reqCtx.RedirectURL, reqCtx.Values)
 				}
+			}
+		})
+	}
+}
+
+// Any failure inside the OIDC gate must fail closed: refuse the sign-in so
+// Authula does not log the error and issue tokens anyway.
+func TestOIDCGateFailsClosedOnError(t *testing.T) {
+	boom := errors.New("db hiccup")
+	id := uuid.New()
+
+	cases := []struct {
+		name   string
+		reqCtx *authulamodels.RequestContext
+		gate   oidcGate
+	}{
+		{
+			name: "invalid actor id",
+			reqCtx: func() *authulamodels.RequestContext {
+				rc := gateCtx(id)
+				rc.Actor.ID = "not-a-uuid"
+				return rc
+			}(),
+			gate: oidcGate{},
+		},
+		{
+			name:   "user lookup error",
+			reqCtx: gateCtx(id),
+			gate: oidcGate{
+				user: func(context.Context, string) (*authulamodels.User, error) { return nil, boom },
+			},
+		},
+		{
+			name:   "remove error on rejected new user",
+			reqCtx: gateCtx(id),
+			gate: oidcGate{
+				isNew: func(string) bool { return true },
+				user: func(context.Context, string) (*authulamodels.User, error) {
+					return &authulamodels.User{ID: id.String(), EmailVerified: true}, nil
+				},
+				remove: func(context.Context, uuid.UUID) error { return boom },
+			},
+		},
+		{
+			name:   "promote error on admin sign-in",
+			reqCtx: gateCtx(id),
+			gate: oidcGate{
+				isNew: func(string) bool { return false },
+				user: func(context.Context, string) (*authulamodels.User, error) {
+					return &authulamodels.User{ID: id.String(), EmailVerified: true}, nil
+				},
+				promote: func(context.Context, *authulamodels.User) error { return boom },
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.gate.hook(tc.reqCtx); err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !tc.reqCtx.Handled {
+				t.Fatal("gate did not mark request handled on error")
+			}
+			if tc.reqCtx.RedirectURL != "/auth/callback?error=no-access" {
+				t.Fatalf("RedirectURL = %q, want no-access redirect", tc.reqCtx.RedirectURL)
+			}
+			if tc.reqCtx.Values[authulamodels.ContextAuthSuccess.String()] != nil {
+				t.Fatal("auth success flag was not cleared")
 			}
 		})
 	}

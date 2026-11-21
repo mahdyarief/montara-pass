@@ -15,8 +15,7 @@ type activityHandler struct {
 }
 
 // List answers one page of the log, newest first. Rows past the 90 days the
-// log keeps are pruned first, as they are every hour (cmd/api/main.go); a
-// prune that fails only leaves them a while.
+// log keeps are filtered out on read and pruned hourly (cmd/api/main.go).
 func (h *activityHandler) List(c fiber.Ctx) error {
 	uid, err := currentUser(c)
 	if err != nil {
@@ -30,9 +29,6 @@ func (h *activityHandler) List(c fiber.Ctx) error {
 	q.Clamp()
 
 	repo := &h.app.Repositories.Activity
-	if err := repo.Prune(c.Context()); err != nil {
-		h.app.Logger.Warn("prune activity log", "error", err)
-	}
 	rows, err := repo.List(c.Context(), uid, q.Offset, q.Limit)
 	if err != nil {
 		return err

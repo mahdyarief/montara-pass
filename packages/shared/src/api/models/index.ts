@@ -17,6 +17,7 @@ export namespace Models {
   export type PublicKey = import('./vault').PublicKey
   export type Folder = import('./vault').Folder
   export type Item = import('./vault').Item
+  export type ItemCounts = import('./vault').ItemCounts
   export type ItemRole = import('./vault').ItemRole
   export type ItemMember = import('./vault').ItemMember
   export type SharedItem = import('./vault').SharedItem

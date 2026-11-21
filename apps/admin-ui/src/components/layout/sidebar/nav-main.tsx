@@ -13,6 +13,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from '@/components/ui/sidebar'
 
 /** The sidebar's groups, in order; the first has no heading. */
@@ -30,6 +31,7 @@ export const NAV = [
 /** Folded to the rail, each link keeps its name as a tooltip. */
 export default function NavMain() {
   const pathname = useLocation({ select: (location) => location.pathname })
+  const { setOpenMobile } = useSidebar()
 
   return GROUPS.map((group, index) => (
     <SidebarGroup key={group} className="p-0">
@@ -47,7 +49,7 @@ export default function NavMain() {
               isActive={pathname.startsWith(url)}
               className="text-sidebar-foreground hover:text-foreground data-[active=true]:bg-primary/12 dark:data-[active=true]:bg-primary/12 data-[active=true]:text-foreground h-(--control-h) [&>svg]:size-4 gap-2.5 rounded-sm px-2.5 text-meta font-medium"
             >
-              <Link to={url}>
+              <Link to={url} onClick={() => setOpenMobile(false)}>
                 <Icon stroke={1.75} />
                 <span>{title}</span>
               </Link>

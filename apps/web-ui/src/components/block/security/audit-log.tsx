@@ -19,7 +19,7 @@ import {
   SettingsSection,
 } from '@/components/block/settings/list'
 import { usePaginationQuery } from '@/hooks/use-pagination-query'
-import { useAllItems } from '@/hooks/use-vault'
+import { useItemsByIds } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 
@@ -59,19 +59,24 @@ export default function AuditLog() {
 
   const { data, isLoading, isError, error } = useQuery(queries.activity.list(params))
   const { data: profile } = useQuery(queries.auth.profile())
-  const { data: items } = useAllItems()
   const total = data?.metadata?.total ?? 0
-  const rows = data?.data ?? []
+  const rows = useMemo(() => data?.data ?? [], [data])
+
+  const itemIds = useMemo(
+    () => [...new Set(rows.map((row) => row.item_id).filter((id): id is string => Boolean(id)))],
+    [rows]
+  )
+  const itemQueries = useItemsByIds(itemIds)
 
   useEffect(() => {
     if (isError) toastApiError(error)
   }, [isError, error])
 
   const meId = profile?.user.id ?? ''
-  const names = useMemo(
-    () => new Map((items ?? []).map((item) => [item.id, item.secret?.name])),
-    [items]
-  )
+  const names = new Map<string, string | undefined>()
+  for (const result of itemQueries) {
+    if (result.data) names.set(result.data.id, result.data.secret?.name)
+  }
 
   const search = (next: Record<string, unknown>) =>
     void navigate({

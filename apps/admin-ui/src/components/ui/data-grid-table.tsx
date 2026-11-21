@@ -12,7 +12,6 @@ import { cva } from 'class-variance-authority'
 import * as React from 'react'
 import { type CSSProperties, Fragment, type ReactNode } from 'react'
 
-import { Checkbox } from '@/components/ui/checkbox'
 import { useDataGrid } from '@/components/ui/data-grid'
 
 const headerCellSpacingVariants = cva('', {
@@ -385,81 +384,6 @@ function DataGridTableEmpty() {
   )
 }
 
-function DataGridTableLoader() {
-  const { props } = useDataGrid()
-
-  return (
-    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-      <div className="text-muted-foreground bg-card flex items-center gap-2 rounded-md border px-4 py-2 text-sm leading-none font-medium shadow-xs">
-        <svg
-          className="text-muted-foreground -ml-1 h-5 w-5 animate-spin"
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-        >
-          <circle
-            className="opacity-25"
-            cx="12"
-            cy="12"
-            r="10"
-            stroke="currentColor"
-            strokeWidth="3"
-          ></circle>
-          <path
-            className="opacity-75"
-            fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-          ></path>
-        </svg>
-        {props.loadingMessage || 'Loading...'}
-      </div>
-    </div>
-  )
-}
-
-function DataGridTableRowSelect<TData extends RowData>({
-  row,
-  size,
-}: {
-  row: Row<any, TData>
-  size?: 'sm' | 'md' | 'lg'
-}) {
-  return (
-    <>
-      <div
-        className={cn(
-          'bg-primary absolute start-0 top-0 bottom-0 hidden w-[2px]',
-          row.getIsSelected() && 'block'
-        )}
-      ></div>
-      <Checkbox
-        checked={row.getIsSelected()}
-        onCheckedChange={(value) => row.toggleSelected(!!value)}
-        aria-label="Select row"
-        size={size ?? 'sm'}
-        className="align-[inherit]"
-      />
-    </>
-  )
-}
-
-function DataGridTableRowSelectAll({ size }: { size?: 'sm' | 'md' | 'lg' }) {
-  const { table, recordCount, isLoading } = useDataGrid()
-
-  return (
-    <Checkbox
-      checked={
-        table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')
-      }
-      disabled={isLoading || recordCount === 0}
-      onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-      aria-label="Select all"
-      size={size}
-      className="align-[inherit]"
-    />
-  )
-}
-
 function DataGridTable() {
   const { table, isLoading, props } = useDataGrid()
   const pagination = table.state.pagination
@@ -574,8 +498,5 @@ export {
   DataGridTableHeadRow,
   DataGridTableHeadRowCell,
   DataGridTableHeadRowCellResize,
-  DataGridTableLoader,
-  DataGridTableRowSelect,
-  DataGridTableRowSelectAll,
   DataGridTableRowSpacer,
 }

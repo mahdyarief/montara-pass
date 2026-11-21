@@ -26,16 +26,19 @@ func RateLimit(name string, max int, exemptLoopback bool, exemptIPs []string, st
 	}, store)
 }
 
+// rateLimitLocalKey is a unique per-limiter c.Locals key so stacked limiters
+// do not overwrite each other's computed key.
+type rateLimitLocalKey struct{}
+
 // RateLimitKey allows max requests per window for each key that key returns,
 // whatever address they come from. A request it returns "" for passes.
 func RateLimitKey(name string, max int, window time.Duration, key func(fiber.Ctx) string, store Store) fiber.Handler {
-	return limiter.New(limiter.Config{
+	localKey := new(rateLimitLocalKey)
+	limit := limiter.New(limiter.Config{
 		Storage: store.storage,
 		KeyGenerator: func(c fiber.Ctx) string {
-			return "ratelimit:" + name + ":" + key(c)
-		},
-		Next: func(c fiber.Ctx) bool {
-			return key(c) == ""
+			k, _ := c.Locals(localKey).(string)
+			return "ratelimit:" + name + ":" + k
 		},
 		Max:        max,
 		Expiration: window,
@@ -43,6 +46,14 @@ func RateLimitKey(name string, max int, window time.Duration, key func(fiber.Ctx
 			return apperr.ErrTooManyRequests
 		},
 	})
+	return func(c fiber.Ctx) error {
+		k := key(c)
+		if k == "" {
+			return c.Next()
+		}
+		c.Locals(localKey, k)
+		return limit(c)
+	}
 }
 
 // RateLimitEmail allows max requests a minute for each email address named in

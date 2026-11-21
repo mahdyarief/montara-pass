@@ -1,11 +1,11 @@
 import { cn } from '@montara-pass/shared/cn'
+import { formatPrice } from '@montara-pass/shared/money'
 import { useMemo } from 'react'
 
 import type { Models } from '@/lib/api/models'
 import type { AppColumnDef } from '@/types/column'
 
 import { formatPeriod } from '@/lib/date'
-import { formatPrice } from '@/lib/money'
 
 import PersonCell from '../common/person-cell'
 import { columnMeta } from '../common/react-table'

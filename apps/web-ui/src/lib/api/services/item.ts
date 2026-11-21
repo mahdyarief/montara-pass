@@ -20,6 +20,8 @@ const path = '/api/v1/items'
 /** The CRUD routes, plus the ones that hang off one item. `delete` moves to the trash. */
 export const itemServices = {
   list: (params?: ItemListParams) => request<ApiListResponse<Models.Item>>('GET', path, { params }),
+  counts: () => request<ApiItemResponse<Models.ItemCounts>>('GET', `${path}/counts`),
+  get: (id: string) => request<ApiItemResponse<Models.Item>>('GET', `${path}/${id}`),
   store: (body: ItemCreateRequest) => request<ApiItemResponse<Models.Item>>('POST', path, { body }),
   /** Up to 100 new items at once, from an export (see shared vault-import.ts). */
   import: (items: ItemCreateRequest[], idempotencyKey: string) =>

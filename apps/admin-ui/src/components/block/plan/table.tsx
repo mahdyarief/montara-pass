@@ -1,3 +1,4 @@
+import { isSandbox } from '@montara-pass/shared/plan'
 import { IconReceipt, IconRefresh } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
@@ -13,7 +14,6 @@ import SectionCard from '@/components/block/common/section-card'
 import { RowsSkeleton } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
-import { isSandbox } from '@/lib/api/models/billing'
 import { queries } from '@/lib/api/queries'
 
 import { StoreSourceField, useStoreMode } from '../billing/table'
@@ -34,15 +34,28 @@ export default function PlanTable() {
         inMode(plan) &&
         (plan.name.toLowerCase().includes(term) || plan.code.toLowerCase().includes(term))
     ) ?? []
+  const maxPage = Math.max(0, Math.ceil(plans.length / pageSize) - 1)
+  const clampedPageIndex = Math.min(pageIndex, maxPage)
   const sync = useMutation(queries.plans.sync())
   const columns = PlanColumn()
 
   const onSync = async () => {
     try {
-      const plans = await sync.mutateAsync()
+      const synced = await sync.mutateAsync()
       // The answer is every plan, retired ones included; what the catalog
       // just put on offer is the ones it marked active.
-      const offered = plans.filter((plan) => plan.active && inMode(plan)).length
+      const offered = synced.filter((plan) => plan.active && inMode(plan)).length
+      const nextMax = Math.max(
+        0,
+        Math.ceil(
+          synced.filter(
+            (plan) =>
+              inMode(plan) &&
+              (plan.name.toLowerCase().includes(term) || plan.code.toLowerCase().includes(term))
+          ).length / pageSize
+        ) - 1
+      )
+      setPageIndex((current) => Math.min(current, nextMax))
       toast.success(
         offered === 1
           ? 'Catalog synced: 1 plan on offer.'
@@ -103,7 +116,7 @@ export default function PlanTable() {
           columns={columns}
           data={plans}
           total={plans.length}
-          pageIndex={pageIndex}
+          pageIndex={clampedPageIndex}
           pageSize={pageSize}
           onPageSizeChange={(size) => {
             setPageSize(size)

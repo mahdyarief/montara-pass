@@ -173,10 +173,12 @@ func (g oidcGate) hook(reqCtx *authulamodels.RequestContext) error {
 	ctx := reqCtx.Request.Context()
 	id, err := uuid.Parse(reqCtx.Actor.ID)
 	if err != nil {
+		refuseOIDCSignIn(reqCtx)
 		return err
 	}
 	u, err := g.user(ctx, reqCtx.Actor.ID)
 	if err != nil {
+		refuseOIDCSignIn(reqCtx)
 		return err
 	}
 	verified := u != nil && u.EmailVerified
@@ -184,6 +186,7 @@ func (g oidcGate) hook(reqCtx *authulamodels.RequestContext) error {
 	if g.isNew(reqCtx.Actor.ID) {
 		if !g.autoProvision || (g.requireVerified && !verified) {
 			if err := g.remove(ctx, id); err != nil {
+				refuseOIDCSignIn(reqCtx)
 				return err
 			}
 			refuseOIDCSignIn(reqCtx)
@@ -193,7 +196,11 @@ func (g oidcGate) hook(reqCtx *authulamodels.RequestContext) error {
 	if g.promote == nil || (g.requireVerified && !verified) {
 		return nil
 	}
-	return g.promote(ctx, u)
+	if err := g.promote(ctx, u); err != nil {
+		refuseOIDCSignIn(reqCtx)
+		return err
+	}
+	return nil
 }
 
 // refuseOIDCSignIn ends the callback without a session: back to the app's

@@ -1,8 +1,5 @@
 type DateLike = Date | string | number | null | undefined
 
-// en-GB writes a date as dd/MM/yyyy.
-const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'short' })
-const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'short', timeStyle: 'medium' })
 // en-US names September "Sep"; newer en-GB data says "Sept". The day leads, as in en-GB.
 const month = new Intl.DateTimeFormat('en-US', { month: 'short' })
 const dayMonthOf = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${month.format(d)}`
@@ -18,18 +15,6 @@ const clock = new Intl.DateTimeFormat('en-GB', {
 const parse = (value: DateLike) => {
   const parsed = value ? new Date(value) : null
   return parsed && Number.isFinite(parsed.getTime()) ? parsed : null
-}
-
-/** dd/MM/yyyy, or '-' for no date. */
-export function formatDate(value: DateLike): string {
-  const parsed = parse(value)
-  return parsed ? date.format(parsed) : '-'
-}
-
-/** dd/MM/yyyy, HH:mm:ss, or '-' for no date. */
-export function formatDateTime(value: DateLike): string {
-  const parsed = parse(value)
-  return parsed ? dateTime.format(parsed) : '-'
 }
 
 /** 12 Feb 2026, or '-' for no date. */

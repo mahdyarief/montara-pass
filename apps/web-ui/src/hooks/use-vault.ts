@@ -1,10 +1,12 @@
 import type { ItemListParams } from '@montara-pass/shared/api/dtos/vault/schema'
+import type { Models } from '@montara-pass/shared/api/models'
 import type { ApiListResponse } from '@montara-pass/shared/types/api'
 import type { VaultFolder, VaultItem } from '@montara-pass/shared/types/vault'
 
 import { decryptFolderName, decryptItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
 
+import { isNotFound } from '@/lib/api/api-error'
 import { FOLDER_QUERY_KEY } from '@/lib/api/queries/folder'
 import { ITEM_QUERY_KEY, LIST_ITEM_QUERY_KEY } from '@/lib/api/queries/item'
 import { services } from '@/lib/api/services'
@@ -124,17 +126,67 @@ export function useSharedItems() {
 }
 
 /**
- * How many live items match each filter, from the server's totals alone: one
- * item is asked for and none is decrypted. Under the items key, so saving or
- * trashing an item recounts.
+ * One vault item by id, decrypted. Used for deep links past the loaded pages
+ * and to keep an open sharing dialog on the latest revision and item key.
  */
-export function useItemTotals(filters: readonly ItemListParams[]) {
+export function useItem(
+  id: string | null | undefined,
+  { enabled = true }: { enabled?: boolean } = {}
+) {
+  const keys = useVaultKeys()
+
+  return useQuery({
+    enabled: enabled && Boolean(id),
+    queryKey: [ITEM_QUERY_KEY, 'detail', id, 'decrypted'],
+    queryFn: async (): Promise<VaultItem | null> => {
+      try {
+        const res = await services.items.get(id!)
+        return {
+          ...res.data,
+          secret: await decryptItem(keys, res.data).catch(() => null),
+        }
+      } catch (error) {
+        if (isNotFound(error)) return null
+        throw error
+      }
+    },
+  })
+}
+
+/**
+ * Decrypt a specific set of item ids, for a page (like the audit log) that
+ * only needs names for the items it displays rather than the whole vault.
+ */
+export function useItemsByIds(ids: readonly string[]) {
+  const keys = useVaultKeys()
+
   return useQueries({
-    queries: filters.map((filter) => ({
-      queryKey: [...LIST_ITEM_QUERY_KEY({ ...filter, limit: 1 }), 'total'],
-      queryFn: async () => (await services.items.list({ ...filter, limit: 1 })).metadata?.total,
+    queries: ids.map((id) => ({
+      queryKey: [ITEM_QUERY_KEY, 'detail', id, 'decrypted'],
+      queryFn: async (): Promise<VaultItem | null> => {
+        try {
+          const res = await services.items.get(id)
+          return {
+            ...res.data,
+            secret: await decryptItem(keys, res.data).catch(() => null),
+          }
+        } catch {
+          return null
+        }
+      },
     })),
-  }).map((result) => result.data)
+  })
+}
+
+/**
+ * All sidebar filter and folder counts in a single API call. Under the items
+ * key, so saving or trashing an item recounts.
+ */
+export function useItemCounts() {
+  return useQuery({
+    queryKey: [ITEM_QUERY_KEY, 'counts'],
+    queryFn: async (): Promise<Models.ItemCounts> => (await services.items.counts()).data,
+  })
 }
 
 /** The API's largest page. */

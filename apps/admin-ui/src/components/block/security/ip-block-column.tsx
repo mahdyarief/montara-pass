@@ -1,3 +1,4 @@
+import { ipKind } from '@montara-pass/shared/activity'
 import { IconBan } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo } from 'react'
@@ -9,7 +10,6 @@ import type { AppColumnDef } from '@/types/column'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
 import { queries } from '@/lib/api/queries'
 import { formatStamp } from '@/lib/date'
-import { ipKind } from '@/lib/string'
 
 import { columnMeta, OrderHeader } from '../common/react-table'
 import ConfirmAction from './confirm-action'

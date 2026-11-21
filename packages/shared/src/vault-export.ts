@@ -60,7 +60,9 @@ export type ExportItem = Omit<z.output<typeof ExportItemSchema>, 'secret'> & {
 
 export type VaultExport = Omit<z.output<typeof ExportSchema>, 'items'> & { items: ExportItem[] }
 
-const base64 = text.regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Must be base64.')
+const base64 = text
+  .min(4, 'Must be base64.')
+  .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/, 'Must be base64.')
 
 /**
  * The file as saved: the Argon2id parameters and salt the passphrase is

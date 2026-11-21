@@ -1,3 +1,4 @@
+import { initials } from '@montara-pass/shared/string'
 import { IconLogout } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -13,7 +14,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { queries } from '@/lib/api/queries'
-import { initials } from '@/lib/string'
 
 /** The top bar's avatar: who is signed in, and the way out. */
 export default function UserMenu() {

@@ -14,6 +14,6 @@
     "noEmit": true
   },
   "include": ["src"],
-  // Self-checks run in Node (node src/<name>.check.ts), outside the bundle.
-  "exclude": ["src/**/*.check.ts"]
+  // Self-checks and Bun tests run outside the browser bundle.
+  "exclude": ["src/**/*.check.ts", "src/**/*.test.ts"]
 }

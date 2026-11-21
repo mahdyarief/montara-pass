@@ -67,10 +67,6 @@ type KDFBody struct {
 	EncryptedVaultKey []byte `json:"encrypted_vault_key"`
 }
 
-func (dto KDFBody) Validate(v *validator.MapValidator) {
-	kdfRules(v)
-}
-
 // KDFUpdateBody changes the master password: the new KDF parameters and the
 // vault key wrapped under them, with the account password. The server keeps
 // one copy of the wrapped vault key, so an access token alone must not be

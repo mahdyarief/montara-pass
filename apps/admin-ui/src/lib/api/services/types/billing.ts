@@ -1,4 +1,4 @@
-import type { AxiosItemResponse, AxiosListResponse, HTTP_METHOD, Resources } from '@/types/api'
+import type { AxiosItemResponse, AxiosListResponse } from '@/types/api'
 
 import type { PaginateDto } from '../../dtos/paginate'
 import type { Models } from '../../models'
@@ -25,10 +25,8 @@ export type PlanResources = {
   sync: () => Promise<AxiosItemResponse<Models.Plan[]>>
 }
 
-export type SubscriptionResources = Pick<
-  Resources<[HTTP_METHOD.GET], Models.Subscription>,
-  'list'
-> & {
+export type SubscriptionResources = {
+  list: (params?: BillingListParams) => Promise<AxiosListResponse<Models.Subscription>>
   /**
    * Bring every subscription Lemon Squeezy already reported on to what it
    * says now; answers how many changed. One whose first webhook never came
@@ -37,7 +35,9 @@ export type SubscriptionResources = Pick<
   sync: () => Promise<AxiosItemResponse<{ updated: number }>>
 }
 
-export type PurchaseResources = Pick<Resources<[HTTP_METHOD.GET], Models.Purchase>, 'list'>
+export type PurchaseResources = {
+  list: (params?: BillingListParams) => Promise<AxiosListResponse<Models.Purchase>>
+}
 
 export type StatsResources = {
   /** The counts on the dashboard (super user only). */

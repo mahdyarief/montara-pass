@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useFolders, useItemTotals } from '@/hooks/use-vault'
+import { useFolders, useItemCounts } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 
@@ -48,7 +48,7 @@ export default function Folders() {
   const { data, isLoading, isError } = useFolders()
   const folders = useMemo(() => data ?? [], [data])
   const { rows, footer } = usePage(folders)
-  const totals = useItemTotals(useMemo(() => rows.map((f) => ({ folder_id: f.id })), [rows]))
+  const { data: counts } = useItemCounts()
 
   // Loading, the error, no folders yet, or the rows.
   const renderList = () => {
@@ -73,12 +73,12 @@ export default function Folders() {
     return (
       <>
         <ListRows>
-          {rows.map((folder, index) => (
+          {rows.map((folder) => (
             <ListRow
               key={folder.id}
               tile={tile}
               name={folder.name}
-              meta={`${countLabel(totals[index])} · Updated ${formatDate(folder.updated_at)}`}
+              meta={`${countLabel(counts ? (counts.by_folder[folder.id] ?? 0) : undefined)} · Updated ${formatDate(folder.updated_at)}`}
             >
               <Manage folder={folder} />
             </ListRow>

@@ -238,8 +238,8 @@ func validateFlag(cfg *config.Config) {
 	if b.RequirePaidSharing && config.Community() {
 		log.Fatal("flag require-paid-sharing: the community edition has no sharing")
 	}
-	if b.RequirePaidSharing && b.LemonSqueezyAPIKey == "" {
-		log.Fatal("flag require-paid-sharing needs lemonsqueezy-api-key, so the plan can be bought")
+	if b.RequirePaidSharing && b.LemonSqueezyAPIKey == "" && b.BorderPayAPIKey == "" {
+		log.Fatal("flag require-paid-sharing needs lemonsqueezy-api-key or borderpay-api-key, so a plan can be bought")
 	}
 
 	// BorderPay sells the IDR plans: the key pays, and the token is how a

@@ -31,7 +31,7 @@ import UserMenu from '@/components/layout/sidebar/user-menu'
 import { SIDEBAR_COOKIE_NAME, SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { env } from '@/config/env'
 import { useSignOut } from '@/hooks/use-sign-out'
-import { useItemTotals } from '@/hooks/use-vault'
+import { useItemCounts } from '@/hooks/use-vault'
 import { queries } from '@/lib/api/queries'
 import { HOME_PATH } from '@/lib/constants/auth'
 import { useVaultStore } from '@/lib/stores/vault'
@@ -183,16 +183,23 @@ function useSidebarItems(): SidebarLink[] {
     type?: string
     favorite?: boolean
   }
-  const totals = useItemTotals([...VAULT_VIEWS.map((view) => view.search), { trashed: true }])
+  const { data: counts } = useItemCounts()
   const onVault = pathname.startsWith('/vault')
 
-  const views: SidebarLink[] = VAULT_VIEWS.map((view, index) => ({
+  const countFor = (view: VaultView) => {
+    if (!counts) return undefined
+    if (view.search.favorite) return counts.favorites
+    if (view.search.type) return counts.by_type[view.search.type] ?? 0
+    return counts.all
+  }
+
+  const views: SidebarLink[] = VAULT_VIEWS.map((view) => ({
     title: view.title,
     url: '/vault',
     search: view.search,
     icon: view.icon,
     group: 'Vault',
-    badge: totals[index],
+    badge: countFor(view),
     active:
       onVault &&
       search.type === view.search.type &&
@@ -204,7 +211,7 @@ function useSidebarItems(): SidebarLink[] {
     {
       ...TRASH,
       group: 'Vault',
-      badge: totals[VAULT_VIEWS.length],
+      badge: counts?.trashed,
       active: pathname.startsWith(TRASH.url),
     },
     ...TOOLS.map((tool) => ({

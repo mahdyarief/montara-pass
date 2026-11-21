@@ -2,6 +2,8 @@ package repositories
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -31,14 +33,33 @@ const maxUserAgent = 500
 
 // Record adds e to the log.
 func (r *ActivityRepository) Record(ctx context.Context, e ActivityEntry) error {
-	ua := []rune(e.UserAgent)
-	if len(ua) > maxUserAgent {
-		ua = ua[:maxUserAgent]
+	return r.RecordBatch(ctx, []ActivityEntry{e})
+}
+
+// RecordBatch adds entries to the log in a single statement.
+func (r *ActivityRepository) RecordBatch(ctx context.Context, entries []ActivityEntry) error {
+	if len(entries) == 0 {
+		return nil
 	}
-	_, err := r.execContext(ctx, `
-		INSERT INTO activity_logs (actor_id, action, item_id, item_type, subject_id, role, ip, user_agent)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''))`,
-		e.ActorID, e.Action, e.ItemID, e.ItemType, e.SubjectID, e.Role, e.IP, string(ua))
+	var values strings.Builder
+	args := make([]any, 0, len(entries)*8)
+	for i, e := range entries {
+		ua := []rune(e.UserAgent)
+		if len(ua) > maxUserAgent {
+			ua = ua[:maxUserAgent]
+		}
+		if i > 0 {
+			values.WriteString(", ")
+		}
+		base := i*8 + 1
+		fmt.Fprintf(&values, "($%d, $%d, $%d, NULLIF($%d, ''), $%d, NULLIF($%d, ''), NULLIF($%d, ''), NULLIF($%d, ''))",
+			base, base+1, base+2, base+3, base+4, base+5, base+6, base+7)
+		args = append(args, e.ActorID, e.Action, e.ItemID, e.ItemType, e.SubjectID, e.Role, e.IP, string(ua))
+	}
+	_, err := r.execContext(ctx,
+		`INSERT INTO activity_logs (actor_id, action, item_id, item_type, subject_id, role, ip, user_agent) VALUES `+values.String(),
+		args...,
+	)
 	return err
 }
 
@@ -50,13 +71,13 @@ func (r *ActivityRepository) Prune(ctx context.Context) error {
 
 // activityVisible is what a user ($1) may see of the log: what they did,
 // what was done to them, and what was done to an item while they were one
-// of its members. A sign-in has no item and no subject, so only its own user
-// sees it, with its IP.
+// of its members, within the 90-day retention window. A sign-in has no item
+// and no subject, so only its own user sees it, with its IP.
 //
 // ponytail: the OR keeps Postgres from a single index; fine while 90 days of
 // a team's rows are small. Split it into a UNION of three indexed reads if
 // listing slows down.
-const activityVisible = `(
+const activityVisible = `a.created_at >= now() - interval '90 days' AND (
 	a.actor_id = $1 OR a.subject_id = $1 OR EXISTS (
 		SELECT 1 FROM item_members m
 		WHERE m.item_id = a.item_id AND m.user_id = $1 AND m.created_at <= a.created_at))`

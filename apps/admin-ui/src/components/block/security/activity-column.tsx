@@ -1,11 +1,12 @@
+import { describeActivity, deviceName, ipKind } from '@montara-pass/shared/activity'
 import { cn } from '@montara-pass/shared/cn'
+import { formatDateTime } from '@montara-pass/shared/date'
 import { useMemo } from 'react'
 
 import type { Models } from '@/lib/api/models'
 import type { AppColumnDef } from '@/types/column'
 
-import { formatDateTime, formatUtc } from '@/lib/date'
-import { deviceName, ipKind } from '@/lib/string'
+import { formatUtc } from '@/lib/date'
 
 import { columnMeta, OrderHeader } from '../common/react-table'
 import { IconTile, QuietAction } from './section'
@@ -14,48 +15,6 @@ import { DeviceIcon } from './sessions'
 type ColumnType = AppColumnDef<Models.Activity>
 
 const sub = 'text-muted-foreground font-mono text-label tracking-[0.2px]'
-
-/** An item comes by type only: the admin holds no vault to read its name from. */
-const SOME_ITEM: Record<string, string> = {
-  login: 'a login',
-  secure_note: 'a secure note',
-  card: 'a card',
-  contact: 'a contact',
-}
-
-/** The row as a sentence, such as "You shared a login with Ana as viewer". */
-function describe(row: Models.Activity, meId: string): string {
-  const who = (user: Models.Activity['actor'], start: boolean) =>
-    user.id === meId ? (start ? 'You' : 'you') : user.name || user.email
-  const actor = who(row.actor, true)
-  const subject = row.subject ? who(row.subject, false) : 'someone'
-  const item = SOME_ITEM[row.item_type ?? ''] || 'an item'
-
-  switch (row.action) {
-    case 'sign_in':
-      return `${actor} signed in`
-    case 'item_created':
-      return `${actor} created ${item}`
-    case 'item_updated':
-      return `${actor} changed ${item}`
-    case 'item_trashed':
-      return `${actor} moved ${item} to the trash`
-    case 'item_restored':
-      return `${actor} restored ${item} from the trash`
-    case 'item_deleted':
-      return `${actor} deleted ${item} for good`
-    case 'item_shared':
-      return `${actor} shared ${item} with ${subject}${row.role ? ` as ${row.role}` : ''}`
-    case 'item_role_changed':
-      return `${actor} made ${subject} ${row.role === 'editor' ? 'an editor' : 'a viewer'} of ${item}`
-    case 'item_member_removed':
-      return row.subject?.id === row.actor.id
-        ? `${actor} left ${item}`
-        : `${actor} removed ${subject} from ${item}`
-    default:
-      return `${actor} did something to ${item}`
-  }
-}
 
 type ActivityColumnProps = {
   /** The reader: "You" in the sentences. */
@@ -127,7 +86,7 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
         header: 'Activity',
         cell: ({ row }) => (
           <Pair
-            title={describe(row.original, meId)}
+            title={describeActivity(row.original, meId)}
             note={row.original.action === 'sign_in' ? 'Sign-in' : 'Vault item'}
           />
         ),
@@ -154,14 +113,14 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
             <QuietAction small aria-expanded={expanded} onClick={() => row.toggleExpanded()}>
               {expanded ? 'Hide details' : 'Details'}
               <span className="sr-only">
-                {`: ${describe(row.original, meId)}, ${when.date} ${when.time}`}
+                {`: ${describeActivity(row.original, meId)}, ${when.date} ${when.time}`}
               </span>
             </QuietAction>
           )
         },
         meta: {
           ...columnMeta({ width: 'w-px @min-[880px]:w-auto' }),
-          expandedContent: (row) => <Details row={row} sentence={describe(row, meId)} />,
+          expandedContent: (row) => <Details row={row} sentence={describeActivity(row, meId)} />,
         },
       },
     ]

@@ -60,7 +60,10 @@ export default function TwoFactor() {
     onSubmit: async ({ value }) => {
       try {
         if (enabled) {
-          await services.auth.totpDisable(value.password, value.code.replace(/\s/g, ''))
+          await services.auth.totpDisable(
+            value.password,
+            value.code.replace(/\s/g, '').toLowerCase()
+          )
           toast.success('Two-step verification is off')
           await refresh()
         } else {

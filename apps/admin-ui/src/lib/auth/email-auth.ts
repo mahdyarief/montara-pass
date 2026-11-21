@@ -1,7 +1,6 @@
+import type { SignInDto } from '@montara-pass/shared/api/dtos/auth/schema'
+import type { SignInData } from '@montara-pass/shared/api/models/user'
 import type { AxiosError } from 'axios'
-
-import type { SignInDto } from '../api/dtos/auth/schema'
-import type { SignInData } from '../api/models/user'
 
 import { axiosErrorMessage } from '../api/axios-error'
 import { services } from '../api/services'

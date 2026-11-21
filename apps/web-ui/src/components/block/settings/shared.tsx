@@ -14,7 +14,7 @@ import { MONO_NOTE } from '@/components/block/security/section'
 import ItemTile from '@/components/block/vault/item-tile'
 import { ShareItemForm } from '@/components/block/vault/share-form'
 import { Button } from '@/components/ui/button'
-import { useSharedItems } from '@/hooks/use-vault'
+import { useItem, useSharedItems } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 
@@ -49,7 +49,9 @@ export default function Shared() {
   const items = useMemo(() => (data ?? []) as SharedItem[], [data])
   const { rows, footer } = usePage(items)
   const { data: profile } = useQuery(queries.auth.profile())
-  const [managing, setManaging] = useState<VaultItem | null>(null)
+  const [managingId, setManagingId] = useState<string | null>(null)
+  const managedItem = useItem(managingId, { enabled: Boolean(managingId) })
+  const managing = managedItem.data ?? items.find((item) => item.id === managingId) ?? null
   const [leaving, setLeaving] = useState<SharedItem | null>(null)
 
   // Loading, the error, nothing shared yet, or the rows.
@@ -109,7 +111,7 @@ export default function Shared() {
                     size="xs"
                     className={ROW_BUTTON}
                     disabled={!item.secret}
-                    onClick={() => setManaging(item)}
+                    onClick={() => setManagingId(item.id)}
                   >
                     Manage
                   </Button>
@@ -151,7 +153,7 @@ export default function Shared() {
         <ShareItemForm
           key={managing.id}
           open
-          onOpenChange={(open) => !open && setManaging(null)}
+          onOpenChange={(open) => !open && setManagingId(null)}
           record={managing}
         />
       )}

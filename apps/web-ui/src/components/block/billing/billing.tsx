@@ -256,7 +256,7 @@ export default function BillingBlock() {
       </header>
 
       <div className="flex flex-col gap-6 pt-6">
-        {returned && subscription?.status !== 'active' && (
+        {returned && (overview.isLoading || paymentPending(overview.data)) && (
           <p className="rounded-card bg-hover px-4 py-3 text-[13px]">
             Thanks. Your payment is being confirmed; this page updates once it has gone through.
           </p>

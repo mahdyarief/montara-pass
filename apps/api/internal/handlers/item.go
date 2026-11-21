@@ -82,6 +82,19 @@ func (h *itemHandler) List(c fiber.Ctx) error {
 	return dtos.List(c, items, dtos.ListMeta(int(total), q.Offset, q.Limit))
 }
 
+// Counts answers all sidebar filter and folder counts for the signed-in user.
+func (h *itemHandler) Counts(c fiber.Ctx) error {
+	uid, err := currentUser(c)
+	if err != nil {
+		return err
+	}
+	counts, err := h.repo().Counts(c.Context(), uid)
+	if err != nil {
+		return err
+	}
+	return dtos.OK(c, counts)
+}
+
 func (h *itemHandler) Get(c fiber.Ctx) error {
 	item, _, err := h.member(c)
 	if err != nil {
@@ -163,8 +176,18 @@ func (h *itemHandler) Import(c fiber.Ctx) error {
 	if err := h.repo().Insert(c.Context(), items...); err != nil {
 		return err
 	}
-	for _, item := range items {
-		h.record(c, models.ActivityItemCreated, item, nil, "")
+	entries := make([]repositories.ActivityEntry, len(items))
+	for i, item := range items {
+		itemID := item.ID
+		entries[i] = repositories.ActivityEntry{
+			ActorID:  uid,
+			Action:   models.ActivityItemCreated,
+			ItemID:   &itemID,
+			ItemType: item.Type,
+		}
+	}
+	if err := h.app.Repositories.Activity.RecordBatch(c.Context(), entries); err != nil {
+		h.app.Logger.Warn("record activity batch", "action", models.ActivityItemCreated, "count", len(entries), "error", err)
 	}
 
 	return dtos.Created(c, fiber.Map{"count": len(items)}, "items imported")
