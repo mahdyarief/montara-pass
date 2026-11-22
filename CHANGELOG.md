@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.13.0](https://github.com/montara-project/montara-pass/compare/v2.12.2...v2.13.0) (2026-11-22)
+
+### Features
+
+* **api,extension:** sign in with google and oidc in the extension, and turn off password login ([9bd523d](https://github.com/montara-project/montara-pass/commit/9bd523d4d81ab2ec8835a390144f4ebbd5220b0e))
+* **api,shared,web-ui,extension:** add a passkey item type ([71e249c](https://github.com/montara-project/montara-pass/commit/71e249c2756cf44daf9113f4a9abadf7b6cc6ce1))
+* **api,web-ui,admin-ui,extension:** make OIDC the admin panel's only ([8546f1f](https://github.com/montara-project/montara-pass/commit/8546f1f800dd5a09c07e62e71fa13fc789e55b94))
+* **server:** save the clock's timezone on the account ([dc06db7](https://github.com/montara-project/montara-pass/commit/dc06db70e54a354c11100e61c126b340af5b81d0))
+* sign in with Google and OIDC, with TOTP or a passkey as the second step ([7d17502](https://github.com/montara-project/montara-pass/commit/7d1750298e769c051a827cd310886eafbcc3a6e6))
+* vault import/export, per-app deploy images and renamed apps ([1cfe504](https://github.com/montara-project/montara-pass/commit/1cfe5042c4974fa97cef6f1b28b3ee084b67f671))
+* **web-ui,admin-ui,extension:** unify sign-in and add passkey parity ([66075ff](https://github.com/montara-project/montara-pass/commit/66075ff01d9c488344ee42b2b3cf70a7d10834d2))
+* **web-ui:** show the sign-in method on the profile card ([81b8196](https://github.com/montara-project/montara-pass/commit/81b81967729a850dee0e69d228e10a2599424336))
+
+### Bug Fixes
+
+* **api,main-web:** clear the govulncheck and bun audit findings ([c55f451](https://github.com/montara-project/montara-pass/commit/c55f45144e762d7afd718c9668387e1273712a43))
+* **api,web-ui,admin-ui:** send absolute redirect_to on OAuth sign-in ([55c46cd](https://github.com/montara-project/montara-pass/commit/55c46cd0b4da72cbe66106e6ec799c3f826d02e9))
+* resolve code audit issues across api, web-ui, admin-ui, and shared ([0557b85](https://github.com/montara-project/montara-pass/commit/0557b85a4ee530bddb5c99151ac7c6c2ae248828))
+* **security:** remediate all 21 security audit issues (SEC-01..SEC-21) ([89f6eb5](https://github.com/montara-project/montara-pass/commit/89f6eb52e485f7dd83c18a0a645909e863b17594))
+* update code issues audit ([d42a4a5](https://github.com/montara-project/montara-pass/commit/d42a4a59fa0bd25f52c1e907f51c7b1803783760))
+* update design ([b33722e](https://github.com/montara-project/montara-pass/commit/b33722ea79bb15dbd4d98e2eb55f92b53eef7d08))
+
 ## [2.12.2](https://github.com/montara-project/montara-pass/compare/v2.12.1...v2.12.2) (2026-11-10)
 
 ### Features
