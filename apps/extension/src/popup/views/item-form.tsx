@@ -3,6 +3,8 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
+  CONVERTIBLE_TYPES,
+  ConvertibleTypeOptions,
   ItemTypeOptions,
   type ItemType,
 } from '@montara-pass/shared/constants/vault'
@@ -104,9 +106,11 @@ export default function ItemForm({
 
         if (item) {
           await updateItem(item.id, {
+            // The cipher seals against the type the item becomes.
+            type: parsed.type,
             encrypted_data: await encryptItemUpdate(keys, item, secret, {
               cipherVersion: CURRENT_CIPHER_VERSION,
-              type: item.type,
+              type: parsed.type,
             }),
             cipher_version: CURRENT_CIPHER_VERSION,
             // The API refuses the write if someone else changed the item since.
@@ -160,9 +164,16 @@ export default function ItemForm({
         <form.AppField
           name="type"
           children={(field) => (
-            // The type of an existing item is fixed.
-            <field.SelectField label="Type" required disabled={Boolean(item)}>
-              {ItemTypeOptions.map((option) => (
+            // An existing item's type is fixed, unless it converts (login ↔ passkey).
+            <field.SelectField
+              label="Type"
+              required
+              disabled={Boolean(item) && !CONVERTIBLE_TYPES.includes(type)}
+            >
+              {(item && CONVERTIBLE_TYPES.includes(type)
+                ? ConvertibleTypeOptions
+                : ItemTypeOptions
+              ).map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>

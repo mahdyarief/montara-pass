@@ -1,8 +1,15 @@
 import { cn } from '@montara-pass/shared/cn'
-import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronsLeft,
+  IconChevronsRight,
+} from '@tabler/icons-react'
 import { useState } from 'react'
 
 import { MONO_NOTE } from '@/components/block/security/section'
+import { Button } from '@/components/ui/button'
+import { Pagination, PaginationContent, PaginationItem } from '@/components/ui/pagination'
 import {
   Select,
   SelectContent,
@@ -113,9 +120,6 @@ export function ListRows({ children }: { children: React.ReactNode }) {
   return <ul className="divide-border/60 m-0 list-none divide-y p-0">{children}</ul>
 }
 
-const PAGE_BUTTON =
-  'bg-card hover:bg-hover text-muted-foreground hover:text-foreground inline-flex size-[26px] items-center justify-center rounded-sm border font-mono text-[11px] font-semibold tabular-nums transition-colors duration-[120ms] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none'
-
 /**
  * A card's last line: how many rows a page holds, then which rows show out
  * of how many and the way to the other pages. `page` counts from 0.
@@ -159,48 +163,70 @@ export function ListFooter({
           </SelectContent>
         </Select>
       </div>
-      <nav aria-label={`${label} pages`} className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3.5">
         <span className={cn(MONO_NOTE, 'tabular-nums')}>
           {from + 1}–{Math.min(from + size, total)} of {total}
         </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className={PAGE_BUTTON}
-            aria-label="Previous page"
-            disabled={page <= 0}
-            onClick={() => onPage(page - 1)}
-          >
-            <IconChevronLeft className="size-3" />
-          </button>
-          {numbers.map((number) => (
-            <button
-              key={number}
-              type="button"
-              className={cn(
-                PAGE_BUTTON,
-                number === page &&
-                  'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground border-transparent'
-              )}
-              aria-label={`Page ${number + 1}`}
-              aria-current={number === page ? 'page' : undefined}
-              onClick={() => onPage(number)}
+        <Pagination aria-label={`${label} pages`} className="mx-0 w-auto">
+          <PaginationContent>
+            <PageButton label="First page" disabled={page <= 0} onClick={() => onPage(0)}>
+              <IconChevronsLeft className="size-3" aria-hidden />
+            </PageButton>
+            <PageButton label="Previous page" disabled={page <= 0} onClick={() => onPage(page - 1)}>
+              <IconChevronLeft className="size-3" aria-hidden />
+            </PageButton>
+            {numbers.map((number) => (
+              <PageButton
+                key={number}
+                label={`Page ${number + 1}`}
+                active={number === page}
+                onClick={() => onPage(number)}
+              >
+                {number + 1}
+              </PageButton>
+            ))}
+            <PageButton
+              label="Next page"
+              disabled={page >= pages - 1}
+              onClick={() => onPage(page + 1)}
             >
-              {number + 1}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={PAGE_BUTTON}
-            aria-label="Next page"
-            disabled={page >= pages - 1}
-            onClick={() => onPage(page + 1)}
-          >
-            <IconChevronRight className="size-3" />
-          </button>
-        </div>
-      </nav>
+              <IconChevronRight className="size-3" aria-hidden />
+            </PageButton>
+            <PageButton
+              label="Last page"
+              disabled={page >= pages - 1}
+              onClick={() => onPage(pages - 1)}
+            >
+              <IconChevronsRight className="size-3" aria-hidden />
+            </PageButton>
+          </PaginationContent>
+        </Pagination>
+      </div>
     </footer>
+  )
+}
+
+/** A pager button: ghost and square at the row scale, the current page outlined. */
+function PageButton({
+  label,
+  active,
+  children,
+  ...props
+}: { label: string; active?: boolean } & React.ComponentProps<typeof Button>) {
+  return (
+    <PaginationItem>
+      <Button
+        variant={active ? 'outline' : 'ghost'}
+        mode="icon"
+        size="xs"
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        className="h-(--control-h-sm) w-(--control-h-sm) p-0 font-mono text-[11px] font-semibold tabular-nums"
+        {...props}
+      >
+        {children}
+      </Button>
+    </PaginationItem>
   )
 }
 

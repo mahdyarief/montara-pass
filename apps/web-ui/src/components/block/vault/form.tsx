@@ -7,6 +7,8 @@ import {
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
+  CONVERTIBLE_TYPES,
+  ConvertibleTypeOptions,
   ItemTypeOptions,
   type ItemType,
 } from '@montara-pass/shared/constants/vault'
@@ -50,7 +52,7 @@ interface ItemFieldsFormProps {
   loading: boolean
   /** A viewer may read the item but not change its content. */
   readOnly?: boolean
-  /** The type of an existing item is fixed. */
+  /** An existing item's type is fixed, unless it converts (login ↔ passkey). */
   lockType?: boolean
 }
 
@@ -116,8 +118,12 @@ function ItemFieldsForm({
               asterisk
               label="Type"
               placeholder="Select type"
-              options={ItemTypeOptions}
-              disabled={readOnly || lockType}
+              options={
+                lockType && CONVERTIBLE_TYPES.includes(type)
+                  ? ConvertibleTypeOptions
+                  : ItemTypeOptions
+              }
+              disabled={readOnly || (lockType && !CONVERTIBLE_TYPES.includes(type))}
             />
           )}
         />
@@ -340,12 +346,14 @@ export function EditItemForm({ open, onOpenChange, record }: EditItemFormProps) 
         if (!readOnly) {
           const cipherVersion = CURRENT_CIPHER_VERSION
           await updateMutation.mutateAsync({
+            // The cipher seals against the type the item becomes.
+            type: value.type,
             encrypted_data: await encryptItemUpdate(
               activeKeys,
               record,
               // What this form sets is not carried over from the old secret.
               keepUnedited(toSecret(value), secret && { ...secret, visible: undefined }),
-              { cipherVersion, type: record.type }
+              { cipherVersion, type: value.type }
             ),
             cipher_version: cipherVersion,
             // The API refuses the write if someone else changed the item since.

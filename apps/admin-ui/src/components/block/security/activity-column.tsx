@@ -1,6 +1,7 @@
 import { describeActivity, deviceName, ipKind } from '@montara-pass/shared/activity'
 import { cn } from '@montara-pass/shared/cn'
 import { formatDateTime } from '@montara-pass/shared/date'
+import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { useMemo } from 'react'
 
 import type { Models } from '@/lib/api/models'
@@ -55,6 +56,33 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
 
     return [
       {
+        id: 'details',
+        header: () => <span className="sr-only">Details</span>,
+        cell: ({ row }) => {
+          const expanded = row.getIsExpanded()
+          // The row's own sentence follows the label, so ten buttons do not
+          // all answer to "Details".
+          const when = formatUtc(row.original.created_at)
+          return (
+            <QuietAction
+              small
+              aria-expanded={expanded}
+              className="aspect-square px-0"
+              onClick={() => row.toggleExpanded()}
+            >
+              {expanded ? <IconChevronDown aria-hidden /> : <IconChevronRight aria-hidden />}
+              <span className="sr-only">
+                {`${expanded ? 'Hide details' : 'Details'}: ${describeActivity(row.original, meId)}, ${when.date} ${when.time}`}
+              </span>
+            </QuietAction>
+          )
+        },
+        meta: {
+          ...columnMeta({ width: 'w-px' }),
+          expandedContent: (row) => <Details row={row} sentence={describeActivity(row, meId)} />,
+        },
+      },
+      {
         id: 'device',
         header: 'Device',
         cell: ({ row }) => {
@@ -67,7 +95,7 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
             />
           )
         },
-        meta: columnMeta({ width: '@min-[880px]:w-[296px]' }),
+        meta: columnMeta({ width: '@min-[880px]:w-[240px]' }),
       },
       {
         accessorKey: 'ip',
@@ -90,7 +118,7 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
             note={row.original.action === 'sign_in' ? 'Sign-in' : 'Vault item'}
           />
         ),
-        meta: columnMeta({ width: 'w-[276px]', hide: 'wide' }),
+        meta: columnMeta({ width: '@min-[880px]:w-auto', hide: 'wide' }),
       },
       {
         accessorKey: 'created_at',
@@ -99,29 +127,7 @@ export function ActivityColumn({ meId, sessions }: ActivityColumnProps) {
           const when = formatUtc(row.original.created_at)
           return <Pair mono title={when.date} note={when.time} />
         },
-        meta: columnMeta({ width: 'w-px @min-[880px]:w-[296px]', hide: 'narrow' }),
-      },
-      {
-        id: 'details',
-        header: 'Action',
-        cell: ({ row }) => {
-          const expanded = row.getIsExpanded()
-          // The row's own sentence follows the label, so ten buttons do not
-          // all answer to "Details".
-          const when = formatUtc(row.original.created_at)
-          return (
-            <QuietAction small aria-expanded={expanded} onClick={() => row.toggleExpanded()}>
-              {expanded ? 'Hide details' : 'Details'}
-              <span className="sr-only">
-                {`: ${describeActivity(row.original, meId)}, ${when.date} ${when.time}`}
-              </span>
-            </QuietAction>
-          )
-        },
-        meta: {
-          ...columnMeta({ width: 'w-px @min-[880px]:w-auto' }),
-          expandedContent: (row) => <Details row={row} sentence={describeActivity(row, meId)} />,
-        },
+        meta: columnMeta({ width: 'w-px @min-[880px]:w-[190px]', hide: 'narrow' }),
       },
     ]
   }, [meId, sessions])
