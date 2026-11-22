@@ -24,10 +24,16 @@ export function IPBlockColumn() {
   return useMemo<ColumnType[]>(
     () => [
       {
+        id: 'actions',
+        header: () => <span className="sr-only">Action</span>,
+        cell: ({ row }) => <ActionCell block={row.original} />,
+        meta: columnMeta({ width: 'w-px' }),
+      },
+      {
         accessorKey: 'ip',
         header: 'Address',
         cell: ({ row }) => <Address ip={row.original.ip} />,
-        meta: columnMeta({ width: '@min-[880px]:w-[260px]' }),
+        meta: columnMeta({ width: '@min-[880px]:w-[220px]' }),
       },
       {
         id: 'scope',
@@ -38,25 +44,19 @@ export function IPBlockColumn() {
             All accounts
           </span>
         ),
-        meta: columnMeta({ width: 'w-[236px]', hide: 'wide' }),
+        meta: columnMeta({ width: 'w-[150px]', hide: 'wide' }),
       },
       {
         accessorKey: 'reason',
         header: 'Reason',
         cell: ({ row }) => <Reason block={row.original} />,
-        meta: columnMeta({ width: 'w-[396px]', hide: 'wide' }),
+        meta: columnMeta({ width: '@min-[880px]:w-auto', hide: 'wide' }),
       },
       {
         accessorKey: 'created_at',
         header: () => <OrderHeader label="Blocked" order="newest first" />,
         cell: ({ row }) => <Blocked block={row.original} />,
-        meta: columnMeta({ width: 'w-px @min-[880px]:w-[256px]', hide: 'narrow' }),
-      },
-      {
-        id: 'actions',
-        header: 'Action',
-        cell: ({ row }) => <ActionCell block={row.original} />,
-        meta: columnMeta({ width: 'w-px @min-[880px]:w-auto' }),
+        meta: columnMeta({ width: 'w-px @min-[880px]:w-[190px]', hide: 'narrow' }),
       },
     ],
     []

@@ -1,5 +1,5 @@
 import { checked } from '@montara-pass/shared/react/form'
-import { IconBan } from '@tabler/icons-react'
+import { IconBan, IconShieldCheck } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -17,7 +17,7 @@ import { CreateIPBlockSchema } from '@/lib/api/dtos/security/schema'
 import { queries } from '@/lib/api/queries'
 
 import { IPBlockColumn } from './ip-block-column'
-import SecuritySection, { QuietAction, StateRow } from './section'
+import SecuritySection, { QuietAction } from './section'
 
 const DURATIONS: { label: string; value: Models.IPBlockDuration }[] = [
   { label: 'For an hour', value: '1h' },
@@ -94,9 +94,18 @@ export default function IPBlocks() {
             term ? (
               `No blocked address matches “${term}”.`
             ) : (
-              <StateRow tone="neutral" state="None">
-                No address is blocked. Repeated failed sign-ins block one on their own.
-              </StateRow>
+              <div className="flex flex-col items-center gap-3 px-5 py-7">
+                <span className="rounded-card bg-background text-muted-foreground inline-flex size-12 items-center justify-center border">
+                  <IconShieldCheck className="size-5" aria-hidden />
+                </span>
+                <div className="flex max-w-[46ch] flex-col gap-1">
+                  <p className="text-body-lg font-semibold text-balance">No address is blocked</p>
+                  <p className="text-meta text-muted-foreground text-balance">
+                    Repeated failed sign-ins block one on their own; the way to block one by hand is
+                    above.
+                  </p>
+                </div>
+              </div>
             )
           }
           columns={columns}
