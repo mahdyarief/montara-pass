@@ -28,11 +28,11 @@ format this depends on.
 
 | Image | Built from |
 | --- | --- |
-| `ghcr.io/montara-project/montara-pass/api` | `apps/api/deploy/Dockerfile`: the API, Cloud Edition |
-| `ghcr.io/montara-project/montara-pass/api-community` | the same with `EDITION=community`: Community Edition, no sign-up and no sharing |
-| `ghcr.io/montara-project/montara-pass/web-ui` | `apps/web-ui/deploy/Dockerfile`: the web app on nginx, its bundle calling the API on its own origin, Cloud Edition |
-| `ghcr.io/montara-project/montara-pass/web-ui-community` | the same with `EDITION=community` |
-| `ghcr.io/montara-project/montara-pass/admin-ui` | `apps/admin-ui/deploy/Dockerfile`: the admin panel on nginx, likewise |
+| `ghcr.io/montara-project/montara-pass/cloud/api` | `apps/api/deploy/Dockerfile`: the API, Cloud Edition |
+| `ghcr.io/montara-project/montara-pass/community/api` | the same with `EDITION=community`: Community Edition, no sign-up and no sharing |
+| `ghcr.io/montara-project/montara-pass/cloud/web` | `apps/web-ui/deploy/Dockerfile`: the web app on nginx, its bundle calling the API on its own origin, Cloud Edition |
+| `ghcr.io/montara-project/montara-pass/community/web` | the same with `EDITION=community` |
+| `ghcr.io/montara-project/montara-pass/cloud/admin` | `apps/admin-ui/deploy/Dockerfile`: the admin panel on nginx, likewise |
 
 A tag `v1.2.3` publishes the tags `v1.2.3`, `v1.2` and `latest`. Every run
 also publishes `sha-<short commit>`. Images are built for `linux/amd64`.

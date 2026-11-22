@@ -6,11 +6,16 @@
 #   - a manual run publishes the short commit SHA, plus any tag you pass in
 #
 # Images, one per app (deploy/docker-compose.yml runs them together):
-#   ghcr.io/<owner>/montara-pass/api                 the Go API (apps/api/deploy), Cloud Edition
-#   ghcr.io/<owner>/montara-pass/api-community       the same, Community Edition: no sign-up, no sharing
-#   ghcr.io/<owner>/montara-pass/web-ui              the web app on nginx, proxying /api (apps/web-ui/deploy)
-#   ghcr.io/<owner>/montara-pass/web-ui-community    the same, Community Edition
-#   ghcr.io/<owner>/montara-pass/admin-ui            the admin panel on nginx, proxying /api (apps/admin-ui/deploy)
+#   For Cloud Edition:
+#   ------------------
+#   ghcr.io/<owner>/montara-pass/cloud/api                 the Go API (apps/api/deploy)
+#   ghcr.io/<owner>/montara-pass/cloud/web                 the web app on nginx, static only (apps/web-ui/deploy)
+#   ghcr.io/<owner>/montara-pass/cloud/admin               the admin panel on nginx, static only (apps/admin-ui/deploy)
+
+#   For Community Edition:
+#   ------------------
+#   ghcr.io/<owner>/montara-pass/community/api             the same, Community Edition: no sign-up, no sharing
+#   ghcr.io/<owner>/montara-pass/community/web             the same, Community Edition
 
 name: Release
 
@@ -48,27 +53,31 @@ jobs:
         include:
           # The API is its own Go module and builds from apps/api; the UIs
           # install from the workspace lockfile, so they build from the root.
-          - image: montara-pass/api
+          - image: montara-pass/cloud/api
             context: apps/api
             file: apps/api/deploy/Dockerfile
             edition: cloud
-          - image: montara-pass/api-community
-            context: apps/api
-            file: apps/api/deploy/Dockerfile
-            edition: community
-          - image: montara-pass/web-ui
+
+          - image: montara-pass/cloud/web
             context: .
             file: apps/web-ui/deploy/Dockerfile
             edition: cloud
-          - image: montara-pass/web-ui-community
-            context: .
-            file: apps/web-ui/deploy/Dockerfile
-            edition: community
-          - image: montara-pass/admin-ui
+
+          - image: montara-pass/cloud/admin
             context: .
             file: apps/admin-ui/deploy/Dockerfile
             edition: cloud
             app-name: Montara Pass Admin
+
+          - image: montara-pass/community/api
+            context: apps/api
+            file: apps/api/deploy/Dockerfile
+            edition: community
+
+          - image: montara-pass/community/web
+            context: .
+            file: apps/web-ui/deploy/Dockerfile
+            edition: community
 
     steps:
       - name: Checkout

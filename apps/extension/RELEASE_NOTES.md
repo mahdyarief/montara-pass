@@ -11,6 +11,42 @@ headings and no HTML, so a `##` line would show literally. It holds 3000
 characters. AMO shows what is pasted there on the add-on's Version history
 page, and Firefox shows it in the Release Notes tab of `about:addons`.
 
+## 2.13.0 (2026-11-22)
+
+**New**
+
+- **Sign in with Google or OIDC.** The sign-in screen offers them next to
+  the password form; the provider's page opens in the browser's own identity
+  window and hands the session back to the add-on. A server can turn the
+  password form off — then these, or a passkey, are the ways in.
+- **A passkey answers the second step.** With two-step verification on, the
+  code screen can be answered with one of the account's passkeys instead.
+- **Passkeys are their own item type.** When a site asks to create a
+  passkey, the add-on keeps it as a *passkey* item — fingerprint icon,
+  its own **Passkeys** filter in the full tab — instead of a login that
+  held no password. Saving one by hand records the account and the site.
+
+**Improved**
+
+- **The passkey prompt is a trusted popup window.** "Save a passkey?" and
+  "Sign in with a passkey" open in a window of the add-on's own instead of a
+  frame inside the page, so the page can neither cover it nor imitate it.
+- **Generated passwords default to 25 characters** (was 20).
+
+**Fixed**
+
+- **Hardened filling and saving.** The add-on re-checks which site the tab
+  is on right before it fills or saves, ignores clicks the page could fake
+  or cover, and locks the vault when the account changes, you sign out or
+  the session ends.
+
+**Also**
+
+- **The add-on asks for one new permission, `identity`** — the browser's
+  sign-in window Google and OIDC open in needs it. Updating asks again.
+- For a new install the default server is the API's own domain,
+  `api.montarapass.com`. A server set in **Server settings** is unchanged.
+
 ## 2.12.2 (2026-11-10)
 
 **Improved**

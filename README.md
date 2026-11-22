@@ -197,9 +197,9 @@ bun run dev:docs    # http://localhost:5174
 Every app has its own image, with its Dockerfile under `apps/<app>/deploy`:
 
 ```sh
-docker build -f apps/api/deploy/Dockerfile -t montara-pass/api apps/api
-docker build -f apps/web-ui/deploy/Dockerfile -t montara-pass/web-ui .
-docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
+docker build -f apps/api/deploy/Dockerfile -t montara-pass/cloud/api apps/api
+docker build -f apps/web-ui/deploy/Dockerfile -t montara-pass/cloud/web .
+docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/cloud/admin .
 ```
 
 The API is its own Go module, so it builds from `apps/api`; the UIs install
@@ -209,7 +209,7 @@ bundle, with the API's origin baked in as `VITE_API_URL` at build time, so
 the browser calls the API cross-origin (`CORS_ALLOWED_ORIGINS` lists the UI
 origins).
 `--build-arg EDITION=community` on the API and the web UI builds the Community
-Edition (`montara-pass/api-community`, `montara-pass/web-ui-community`): one
+Edition (`montara-pass/community/api`, `montara-pass/community/web`): one
 self-hosted user, no sign-up and no sharing, so it needs `SEED_ON_BOOT=true`
 and `SUPER_USER`.
 
@@ -257,8 +257,10 @@ workflows in `.github/workflows`:
 2. **Release Publish** runs when that PR merges: it tags the commit, creates
    the GitHub release and starts the Release workflow.
 3. **Release** pushes one image per app to `ghcr.io/montara-project/`:
-   `montara-pass/api` and `montara-pass/web-ui` (with `-community` builds of
-   both) and `montara-pass/admin-ui`, and deploys `apps/main-web` and `apps/docs` to Cloudflare Workers.
+   `montara-pass/cloud/api`, `montara-pass/cloud/web` and
+   `montara-pass/cloud/admin` (with `montara-pass/community/api` and
+   `montara-pass/community/web` for the Community Edition), and deploys
+   `apps/main-web` and `apps/docs` to Cloudflare Workers.
 
 It needs the repository secrets `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`. The repository variable `VITE_API_URL` is optional:
