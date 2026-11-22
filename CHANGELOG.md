@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.14.0](https://github.com/montara-project/montara-pass/compare/v2.13.0...v2.14.0) (2026-11-22)
+
+### Bug Fixes
+
+* update docker image naming ([a8c7f24](https://github.com/montara-project/montara-pass/commit/a8c7f24d6f28f34eb2ab4ef54073954f577b801d))
+* update minor type item check ([573a99d](https://github.com/montara-project/montara-pass/commit/573a99d634d8daeb7422535d16326e6cb2636346))
+* update passkey iframe quick save ([3ab1df0](https://github.com/montara-project/montara-pass/commit/3ab1df0317ef88d70f3c18979304741af80d05d3))
+
 ## [2.13.0](https://github.com/montara-project/montara-pass/compare/v2.12.2...v2.13.0) (2026-11-22)
 
 ### Features
