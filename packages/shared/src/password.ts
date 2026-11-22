@@ -18,7 +18,7 @@ export const MIN_PASSWORD_LENGTH = 8
 export const MAX_PASSWORD_LENGTH = 64
 
 export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = {
-  length: 20,
+  length: 25,
   uppercase: true,
   lowercase: true,
   digits: true,
