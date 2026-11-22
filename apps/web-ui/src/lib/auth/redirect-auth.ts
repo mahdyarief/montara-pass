@@ -3,6 +3,7 @@ import { REDIRECT_CALLBACK_PATH } from '@montara-pass/shared/auth/redirect'
 import { throwApiError } from '../api/api-error'
 import { services } from '../api/services'
 import { storeSignIn } from './email-auth'
+import { setSignInMethod } from './sign-in-method'
 
 /** The provider the web app signs in with by redirect (apps/api authula.go). */
 export type RedirectProvider = 'google'
@@ -15,6 +16,7 @@ export type RedirectProvider = 'google'
  * API only redirects to an origin in its CORS_ALLOWED_ORIGINS.
  */
 export async function startRedirectSignIn(provider: RedirectProvider) {
+  setSignInMethod(provider)
   try {
     const { auth_url } = await services.auth.authorize(
       provider,

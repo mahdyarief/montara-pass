@@ -15,6 +15,7 @@ import { queries } from '../api/queries'
 import { services } from '../api/services'
 import { startUnlock } from '../stores/vault'
 import { storeSignIn } from './email-auth'
+import { setSignInMethod } from './sign-in-method'
 
 /**
  * Sign in with a passkey. The passkey names the account, so nothing is
@@ -23,6 +24,7 @@ import { storeSignIn } from './email-auth'
  * Throws a DOMException NotAllowedError when the user dismisses the prompt.
  */
 export async function signInWithPasskey(): Promise<{ unlocked: boolean }> {
+  setSignInMethod('passkey')
   let res: Models.PasskeySignInData
   let prf: Uint8Array<ArrayBuffer> | undefined
   try {

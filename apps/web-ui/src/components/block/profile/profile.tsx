@@ -20,12 +20,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 import { requestPasswordReset } from '@/lib/auth/email-auth'
+import { getSignInMethod, type SignInMethod } from '@/lib/auth/sign-in-method'
 
 import ChangeMasterPasswordForm from './change-master-password-form'
 import TimeZoneSelect from './time-zone-select'
 
 /** "Jan 2026": when the account was made, to the month. */
 const SINCE = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
+
+const METHOD_LABEL: Record<SignInMethod, string> = {
+  password: 'Account password',
+  google: 'Google',
+  passkey: 'Passkey',
+}
 
 /**
  * Settings' Profile tab: who is signed in, the account password that signs
@@ -39,6 +46,8 @@ export default function ProfileBlock() {
   const user = data?.user
   const admin = role?.role === 'super_user'
   const name = user?.name || user?.email || 'Account'
+  // Stamped on this browser when the session began; nothing server side knows it.
+  const method = getSignInMethod()
 
   const details: { label: string; icon: typeof IconUser; value: React.ReactNode }[] = [
     { label: 'Full name', icon: IconUser, value: user?.name || '—' },
@@ -112,6 +121,16 @@ export default function ProfileBlock() {
                 )}
               </span>
             </div>
+            {method && (
+              <div className="flex flex-col items-end gap-1.5 self-center">
+                <span className="text-subtle-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+                  Login method
+                </span>
+                <span className="bg-card inline-flex h-[22px] items-center rounded-sm px-2 font-mono text-[10px] font-medium tracking-[0.06em] uppercase">
+                  {METHOD_LABEL[method]}
+                </span>
+              </div>
+            )}
           </div>
 
           <p className={cn(MONO_NOTE, 'px-[18px] pt-3.5 pb-1.5')}>Personal details</p>

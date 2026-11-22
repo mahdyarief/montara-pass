@@ -10,6 +10,7 @@ import { throwApiError } from '../api/api-error'
 import { services } from '../api/services'
 import { RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../constants/auth'
 import { useVaultStore } from '../stores/vault'
+import { clearSignInMethod, setSignInMethod } from './sign-in-method'
 import { clearAuthTokens, setAuthTokens } from './token-storage'
 
 export function storeSignIn(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
@@ -28,6 +29,7 @@ export function storeSignIn(data: Pick<SignInData, 'access_token' | 'refresh_tok
  * tokens yet but a `totpToken`, for {@link verifyTotp}.
  */
 export async function signInWithEmail(body: SignInDto): Promise<{ totpToken?: string }> {
+  setSignInMethod('password')
   try {
     const res = await services.auth.signIn(body)
     if (res.totp_token) {
@@ -100,6 +102,7 @@ export async function signUpWithEmail(
   body: SignUpDto,
   turnstile?: string
 ): Promise<{ signedIn: boolean }> {
+  setSignInMethod('password')
   try {
     // The API redirects only once the link is accepted, so `verified=1` tells
     // the page the address is confirmed.
@@ -144,6 +147,7 @@ export async function resetPassword(token: string, password: string) {
     throwApiError(error)
   }
   clearAuthTokens()
+  clearSignInMethod()
   useVaultStore.getState().lock()
   getQueryClient().clear()
 }
@@ -160,6 +164,7 @@ export async function signOut() {
     // Ignore: there is no session left to end.
   } finally {
     clearAuthTokens()
+    clearSignInMethod()
     useVaultStore.getState().lock()
     getQueryClient().clear()
   }
