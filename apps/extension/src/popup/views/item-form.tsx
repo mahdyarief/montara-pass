@@ -92,7 +92,8 @@ export default function ItemForm({
           item?.secret && { ...item.secret, visible: undefined }
         )
         // A new login, a new site, or a site that had no icon last time.
-        if (parsed.type === 'login' && !secret.icon) secret.icon = await fetchIcon(secret.url)
+        if ((parsed.type === 'login' || parsed.type === 'passkey') && !secret.icon)
+          secret.icon = await fetchIcon(secret.url)
 
         if (item) {
           await updateItem(item.id, {
@@ -181,7 +182,7 @@ export default function ItemForm({
         )}
       />
 
-      {type === 'login' && (
+      {(type === 'login' || type === 'passkey') && (
         <>
           <form.AppField
             name="username"
@@ -194,17 +195,19 @@ export default function ItemForm({
             )}
           />
 
-          <form.AppField
-            name="password"
-            children={(field) => (
-              <field.PasswordField
-                label="Password"
-                placeholder="password"
-                autoComplete="off"
-                generate
-              />
-            )}
-          />
+          {type === 'login' && (
+            <form.AppField
+              name="password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Password"
+                  placeholder="password"
+                  autoComplete="off"
+                  generate
+                />
+              )}
+            />
+          )}
 
           <form.AppField
             name="url"

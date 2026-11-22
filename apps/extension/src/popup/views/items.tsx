@@ -85,6 +85,8 @@ function copyActions(item: VaultItem) {
         { label: 'Copy username', Icon: UserIcon, value: secret.username, what: 'username' },
         { label: 'Copy password', Icon: KeyIcon, value: secret.password, what: 'password' },
       ]
+    case 'passkey':
+      return [{ label: 'Copy username', Icon: UserIcon, value: secret.username, what: 'username' }]
     case 'card':
       return [
         {
@@ -426,9 +428,9 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
         <ul className="items">
           {visible.map((item) => {
-            const isLogin = item.type === 'login'
+            const hasSite = item.type === 'login' || item.type === 'passkey'
             const name = item.secret!.name
-            const website = isLogin ? linkOf(item.secret!.url) : null
+            const website = hasSite ? linkOf(item.secret!.url) : null
 
             return (
               <li key={item.id}>

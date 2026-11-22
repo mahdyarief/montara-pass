@@ -19,7 +19,7 @@ const folderName = text.trim().max(100, 'A folder name must be at most 100 chara
 
 const ExportItemSchema = z.object({
   // The API's own list (internal/dtos/vault.go itemTypePattern).
-  type: z.enum(['login', 'secure_note', 'card', 'identity', 'contact']),
+  type: z.enum(['login', 'passkey', 'secure_note', 'card', 'identity', 'contact']),
   folder: folderName
     .transform((name) => name || null)
     .nullable()

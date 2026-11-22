@@ -209,6 +209,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
 
   const secret = item.secret
   const isLogin = item.type === 'login'
+  const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
   const isOwner = item.role === ITEM_ROLE_OWNER
   const canEdit = item.role !== 'viewer'
@@ -402,8 +403,8 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          {isLogin && (
-            <Section title="Credentials" count={secret.passkey ? 3 : 2}>
+          {(isLogin || isPasskey) && (
+            <Section title="Credentials" count={1 + (isLogin ? 1 : 0) + (secret.passkey ? 1 : 0)}>
               <Field
                 label="Username"
                 actions={
@@ -433,42 +434,44 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
                   : none}
               </Field>
 
-              <Field
-                label="Password"
-                mono={!!secret.password}
-                actions={
-                  <>
-                    <IconAction
-                      label={revealed ? 'Hide password' : 'Show password'}
-                      pressed={revealed}
-                      onClick={() => setRevealed((value) => !value)}
-                    >
-                      {revealed ? <IconEyeOff /> : <IconEye />}
-                    </IconAction>
-                    <IconAction
-                      label="Copy password"
-                      onClick={() => void copy(secret.password, 'password')}
-                    >
-                      <IconCopy />
-                    </IconAction>
-                  </>
-                }
-              >
-                {secret.password ? (
-                  <>
-                    {revealed ? secret.password : MASK}
-                    <Strength password={secret.password} />
-                  </>
-                ) : (
-                  none
-                )}
-              </Field>
+              {isLogin && (
+                <Field
+                  label="Password"
+                  mono={!!secret.password}
+                  actions={
+                    <>
+                      <IconAction
+                        label={revealed ? 'Hide password' : 'Show password'}
+                        pressed={revealed}
+                        onClick={() => setRevealed((value) => !value)}
+                      >
+                        {revealed ? <IconEyeOff /> : <IconEye />}
+                      </IconAction>
+                      <IconAction
+                        label="Copy password"
+                        onClick={() => void copy(secret.password, 'password')}
+                      >
+                        <IconCopy />
+                      </IconAction>
+                    </>
+                  }
+                >
+                  {secret.password ? (
+                    <>
+                      {revealed ? secret.password : MASK}
+                      <Strength password={secret.password} />
+                    </>
+                  ) : (
+                    none
+                  )}
+                </Field>
+              )}
 
               {secret.passkey && <Field label="Passkey">Signs in to {secret.passkey.rpId}</Field>}
             </Section>
           )}
 
-          {isLogin && secret.url && (
+          {(isLogin || isPasskey) && secret.url && (
             <Section title="Website" count={1}>
               <Field
                 label="Website"

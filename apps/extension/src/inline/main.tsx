@@ -778,7 +778,7 @@ function PasskeyChoice({
         })
         // Kept before the site hears of it: a passkey registered and then
         // lost would lock its owner out.
-        await createItem({ type: 'login', ...encrypted })
+        await createItem({ type: 'passkey', ...encrypted })
         finish({ credential: made.credential })
       }
     } catch (err) {

@@ -2,18 +2,19 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import { cn } from '@montara-pass/shared/cn'
 import { itemIcon } from '@montara-pass/shared/crypto/vault'
-import { IconCreditCard, IconKey, IconNote, IconUser } from '@tabler/icons-react'
+import { IconCreditCard, IconFingerprint, IconKey, IconNote, IconUser } from '@tabler/icons-react'
 
 /** The line icon per item type; any other type gets the note. */
 const TYPE_ICON: Record<string, typeof IconNote> = {
   login: IconKey,
+  passkey: IconFingerprint,
   contact: IconUser,
   card: IconCreditCard,
 }
 
 /** An item's square: the icon saved with a login, or a line icon without one. */
 export default function ItemTile({ item, large }: { item: VaultItem; large?: boolean }) {
-  const icon = item.type === 'login' ? itemIcon(item.secret) : null
+  const icon = item.type === 'login' || item.type === 'passkey' ? itemIcon(item.secret) : null
   const Icon = TYPE_ICON[item.type] ?? IconNote
 
   return (

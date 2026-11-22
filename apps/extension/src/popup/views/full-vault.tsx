@@ -42,6 +42,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FilterIcon,
+  FingerprintIcon,
   GridIcon,
   KeyIcon,
   KeyRoundIcon,
@@ -82,7 +83,7 @@ interface FullVaultProps {
   onSettings: () => void
 }
 
-type Filter = 'all' | 'login' | 'secure_note' | 'card' | 'contact' | 'favorite'
+type Filter = 'all' | 'login' | 'passkey' | 'secure_note' | 'card' | 'contact' | 'favorite'
 /** What the detail pane shows. */
 type Pane =
   | { mode: 'view'; id: string | null }
@@ -93,6 +94,7 @@ type Pane =
 const FILTERS: { value: Filter; label: string; icon: typeof GridIcon }[] = [
   { value: 'all', label: 'All items', icon: GridIcon },
   { value: 'login', label: 'Logins', icon: KeyRoundIcon },
+  { value: 'passkey', label: 'Passkeys', icon: FingerprintIcon },
   { value: 'secure_note', label: 'Secure notes', icon: NoteIcon },
   { value: 'card', label: 'Cards', icon: CardIcon },
   { value: 'contact', label: 'Contacts', icon: UserIcon },
@@ -157,6 +159,7 @@ export default function FullVault({
     () => ({
       all: readable.length,
       login: readable.filter((item) => item.type === 'login').length,
+      passkey: readable.filter((item) => item.type === 'passkey').length,
       secure_note: readable.filter((item) => item.type === 'secure_note').length,
       card: readable.filter((item) => item.type === 'card').length,
       contact: readable.filter((item) => item.type === 'contact').length,
@@ -592,6 +595,7 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
 
   const secret = item.secret!
   const isLogin = item.type === 'login'
+  const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
   const canEdit = item.role !== 'viewer'
   // A secure note marked not visible stays blurred until it is revealed.
@@ -698,8 +702,8 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
         </div>
       </header>
 
-      {isLogin && (
-        <FieldGroup title="Credentials" count={secret.passkey ? 3 : 2}>
+      {(isLogin || isPasskey) && (
+        <FieldGroup title="Credentials" count={1 + (isLogin ? 1 : 0) + (secret.passkey ? 1 : 0)}>
           <div className="field">
             <dt>Username</dt>
             <dd>{username || <span className="muted">None</span>}</dd>
@@ -724,36 +728,38 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
             </button>
           </div>
 
-          <div className="field">
-            <dt>Password</dt>
-            <dd className={secret.password ? 'mono' : undefined}>
-              {secret.password ? (
-                <>
-                  {revealed ? secret.password : MASK}
-                  <Strength password={secret.password} />
-                </>
-              ) : (
-                <span className="muted">None</span>
-              )}
-            </dd>
-            <button
-              className="icon-button"
-              aria-label={revealed ? 'Hide password' : 'Show password'}
-              aria-pressed={revealed}
-              title={revealed ? 'Hide password' : 'Show password'}
-              onClick={() => setRevealed((value) => !value)}
-            >
-              {revealed ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-            <button
-              className="icon-button"
-              aria-label="Copy password"
-              title="Copy password"
-              onClick={() => onCopy(secret.password, 'password')}
-            >
-              <CopyIcon />
-            </button>
-          </div>
+          {isLogin && (
+            <div className="field">
+              <dt>Password</dt>
+              <dd className={secret.password ? 'mono' : undefined}>
+                {secret.password ? (
+                  <>
+                    {revealed ? secret.password : MASK}
+                    <Strength password={secret.password} />
+                  </>
+                ) : (
+                  <span className="muted">None</span>
+                )}
+              </dd>
+              <button
+                className="icon-button"
+                aria-label={revealed ? 'Hide password' : 'Show password'}
+                aria-pressed={revealed}
+                title={revealed ? 'Hide password' : 'Show password'}
+                onClick={() => setRevealed((value) => !value)}
+              >
+                {revealed ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Copy password"
+                title="Copy password"
+                onClick={() => onCopy(secret.password, 'password')}
+              >
+                <CopyIcon />
+              </button>
+            </div>
+          )}
 
           {secret.passkey && (
             <div className="field">
@@ -764,7 +770,7 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
         </FieldGroup>
       )}
 
-      {isLogin && secret.url && (
+      {(isLogin || isPasskey) && secret.url && (
         <FieldGroup title="Website" count={1}>
           <div className="field">
             <dt>Website</dt>

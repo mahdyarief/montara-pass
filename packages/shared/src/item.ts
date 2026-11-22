@@ -22,7 +22,7 @@ export const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
  * be decrypted, other than a login.
  */
 export function itemSubtitle(item: VaultItem) {
-  if (item.type === 'login') {
+  if (item.type === 'login' || item.type === 'passkey') {
     return item.secret?.username ? maskUsername(item.secret.username) : 'No username'
   }
   if (!item.secret) return ''
@@ -53,6 +53,11 @@ export function toSecret(value: ItemEditFormDto): ItemSecret {
   }
   if (value.type === 'card') {
     return { name: value.name, card: toCard(value.card), notes: value.notes }
+  }
+  if (value.type === 'passkey') {
+    // A passkey item is a login without a password; the credential itself,
+    // when the extension made one, is kept by keepUnedited on edit.
+    return { name: value.name, username: value.username, url: value.url, notes: value.notes }
   }
   return {
     name: value.name,

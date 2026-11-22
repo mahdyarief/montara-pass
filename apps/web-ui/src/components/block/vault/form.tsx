@@ -140,7 +140,7 @@ function ItemFieldsForm({
         )}
       />
 
-      {type === 'login' && (
+      {(type === 'login' || type === 'passkey') && (
         <>
           <form.AppField
             name="username"
@@ -154,18 +154,20 @@ function ItemFieldsForm({
             )}
           />
 
-          <form.AppField
-            name="password"
-            children={(field) => (
-              <field.PasswordField
-                label="Password"
-                placeholder="password"
-                autoComplete="off"
-                disabled={readOnly}
-                generate
-              />
-            )}
-          />
+          {type === 'login' && (
+            <form.AppField
+              name="password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Password"
+                  placeholder="password"
+                  autoComplete="off"
+                  disabled={readOnly}
+                  generate
+                />
+              )}
+            />
+          )}
 
           <form.AppField
             name="url"
