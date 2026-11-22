@@ -15,14 +15,14 @@ interface AuthShellProps {
 export default function AuthShell({ title, note, children, foot }: AuthShellProps) {
   return (
     <main className="bg-background flex min-h-svh items-center justify-center p-4 sm:p-6">
-      <div className="rounded-sheet bg-panel flex w-full max-w-[400px] flex-col gap-3.5 border px-5 pt-10 pb-6 sm:px-7 sm:pt-[52px]">
+      <div className="rounded-sheet bg-panel flex w-full max-w-100 flex-col gap-3.5 border px-5 pt-10 pb-6 sm:px-7 sm:pt-13">
         {/* Decorative: the title under it names what the screen is for. */}
         <img
-          src="/static/logo-128.png"
+          src="/static/logo-256.png"
           alt=""
           width={72}
           height={72}
-          className="size-[72px] self-center"
+          className="size-18 self-center"
         />
         <h1 className="mt-2 mb-1.5 text-center text-[26px] leading-tight font-bold tracking-[-0.02em] text-balance">
           {title}

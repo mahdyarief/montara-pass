@@ -63,7 +63,7 @@ export default function TotpForm({ totpToken, onBack }: TotpFormProps) {
         await verifyTotp(totpToken, value.code.replace(/\s/g, ''))
         await navigate({ to: HOME_PATH, replace: true })
       } catch (err) {
-        setError(errorMessage(err, 'Verification failed'))
+        setError(errorMessage(err, 'Verification failed. Try again.'))
       }
     },
   })

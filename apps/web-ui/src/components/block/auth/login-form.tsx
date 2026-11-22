@@ -7,9 +7,10 @@ import { errorMessage } from '@montara-pass/shared/string'
 import { IconBrandGoogle, IconFingerprint, IconKey } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { env } from '@/config/env'
 import { useAppForm } from '@/hooks/form'
 import { queries } from '@/lib/api/queries'
 import { signInWithEmail } from '@/lib/auth/email-auth'
@@ -33,6 +34,18 @@ export default function LoginForm() {
   const { data: options } = useQuery(queries.auth.signInOptions())
   // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
+  // The providers whose buttons are on the screen, named for the note.
+  const ways = [
+    passkeysSupported() && 'a passkey',
+    options?.google && 'Google',
+    options?.oidc?.name,
+  ].filter(Boolean)
+  // Password login off and no method left: an empty form would say nothing.
+  const noWayIn = options !== undefined && !passwordLogin && ways.length === 0
+
+  useEffect(() => {
+    document.title = `Sign in · ${env.VITE_APP_NAME}`
+  }, [])
 
   // Google and OIDC come back to /auth/callback, signed in or at the TOTP step.
   const signInRedirect = async (provider: RedirectProvider) => {
@@ -77,7 +90,7 @@ export default function LoginForm() {
         }
         await navigate({ to: HOME_PATH, replace: true })
       } catch (err) {
-        setError(errorMessage(err, 'Sign-in failed'))
+        setError(errorMessage(err, 'Sign-in failed. Try again.'))
       }
     },
   })
@@ -92,7 +105,9 @@ export default function LoginForm() {
       note={
         passwordLogin
           ? 'Sign in with your account password.'
-          : `Sign in with ${[options?.google && 'Google', options?.oidc?.name].filter(Boolean).join(' or ') || 'single sign-on'}.`
+          : noWayIn
+            ? 'This server has no sign-in method that works in this browser.'
+            : `Sign in with ${ways.join(' or ')}.`
       }
       foot={
         passwordLogin && (
@@ -121,19 +136,13 @@ export default function LoginForm() {
             name="password"
             children={(field) => (
               <field.AuthField
-                label="Password"
+                label="Account password"
                 type="password"
                 autoComplete="current-password"
                 invalid={!!error}
               />
             )}
           />
-
-          {error && (
-            <p role="alert" className="text-danger px-0.5 text-[13px] whitespace-pre-line">
-              {error}
-            </p>
-          )}
 
           <form.AppForm>
             <form.SubmitButton
@@ -146,9 +155,15 @@ export default function LoginForm() {
         </form>
       )}
 
-      {!passwordLogin && error && (
+      {error && (
         <p role="alert" className="text-danger px-0.5 text-[13px] whitespace-pre-line">
           {error}
+        </p>
+      )}
+
+      {noWayIn && (
+        <p className="text-muted-foreground text-center text-[13px]">
+          Turn a provider on at the server, or turn password sign-in back on.
         </p>
       )}
 
@@ -164,6 +179,15 @@ export default function LoginForm() {
           <IconFingerprint />
           {passkeyBusy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
         </Button>
+      )}
+
+      {/* A passkey is this device; the rest are providers. */}
+      {passkeysSupported() && (options?.google || options?.oidc) && (
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground text-[13px]">or</span>
+          <span className="bg-border h-px flex-1" />
+        </div>
       )}
 
       {options?.google && (

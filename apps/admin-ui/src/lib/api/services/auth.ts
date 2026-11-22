@@ -16,6 +16,8 @@ const totpHeaders = (token?: string) => ({ headers: token ? { [TOTP_TOKEN_HEADER
 const resources = (): AuthResources => ({
   signIn: (body) => api.post(`${AUTH_PATH}/email-password/sign-in`, body),
   me: () => api.get(`${AUTH_PATH}/me`),
+  passkeyOptions: () => api.post(`${AUTH_PATH}/passkey/options`),
+  passkeySignIn: (body) => api.post(`${AUTH_PATH}/passkey/sign-in`, body),
   signOut: (body = {}) => api.post(`${AUTH_PATH}/sign-out`, body),
   totpEnable: (password) => api.post(`${AUTH_PATH}/totp/enable`, { password }),
   totpDisable: (password, code) => api.post(`${AUTH_PATH}/totp/disable`, { password, code }),

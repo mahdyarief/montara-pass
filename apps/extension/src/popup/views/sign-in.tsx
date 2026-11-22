@@ -7,7 +7,7 @@ import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { signInWithPasskey } from '../../lib/account-passkey'
+import { signInWithPasskey, verifyTotpWithPasskey } from '../../lib/account-passkey'
 import { saveSignIn, signIn, signInOptions, verifyTotp } from '../../lib/api'
 import { serverAllowed } from '../../lib/origin'
 import {
@@ -42,6 +42,14 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
   // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
   const redirects = redirectSignInSupported()
+  // The methods whose buttons are on the screen, named for the note.
+  const ways = [
+    passkeysSupported() && 'a passkey',
+    redirects && options?.google && 'Google',
+    redirects && options?.oidc?.name,
+  ].filter(Boolean)
+  // Password login off and no method left: an empty form would say nothing.
+  const noWayIn = options !== null && !passwordLogin && ways.length === 0
 
   // Where a Google or OIDC sign-in ended: signed in, at the TOTP step, or refused.
   const finishRedirect = async (result: RedirectResult | null) => {
@@ -150,7 +158,9 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
       <p className="muted auth-note">
         {passwordLogin
           ? 'Sign in with your account password.'
-          : `Sign in with ${[options?.google && 'Google', options?.oidc?.name].filter(Boolean).join(' or ') || 'single sign-on'}.`}
+          : noWayIn
+            ? 'This server has no sign-in method that works in this browser.'
+            : `Sign in with ${ways.join(' or ')}.`}
       </p>
 
       {passwordLogin && (
@@ -165,7 +175,7 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
             name="password"
             children={(field) => (
               <field.AuthField
-                label="Password"
+                label="Account password"
                 type="password"
                 autoComplete="current-password"
                 invalid={!!error}
@@ -185,6 +195,27 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
         <form.AppForm>
           <form.SubmitButton label="Sign in" busyLabel="Signing in…" className="auth-submit" />
         </form.AppForm>
+      )}
+      {noWayIn && (
+        <p className="muted auth-note">
+          Turn a provider on at the server, or turn password sign-in back on.
+        </p>
+      )}
+      {passkeysSupported() && (
+        <button
+          type="button"
+          className="secondary auth-submit"
+          disabled={passkeyBusy}
+          onClick={() => void signInPasskey()}
+        >
+          <FingerprintIcon />
+          {passkeyBusy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
+        </button>
+      )}
+      {passkeysSupported() && redirects && (options?.google || options?.oidc) && (
+        <div className="auth-divider" aria-hidden="true">
+          or
+        </div>
       )}
       {redirects && options?.google && (
         <button
@@ -208,17 +239,6 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
           {leavingFor === 'oidc'
             ? `Opening ${options.oidc.name}…`
             : `Continue with ${options.oidc.name}`}
-        </button>
-      )}
-      {passkeysSupported() && (
-        <button
-          type="button"
-          className="secondary auth-submit"
-          disabled={passkeyBusy}
-          onClick={() => void signInPasskey()}
-        >
-          <FingerprintIcon />
-          {passkeyBusy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
         </button>
       )}
       {!COMMUNITY && passwordLogin && (
@@ -262,6 +282,23 @@ function TotpStep({ totpToken, onSignedIn, onBack }: TotpStepProps) {
   const [error, setError] = useState('')
   // A backup code is longer than six digits and has letters: it gets a plain field.
   const [backup, setBackup] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+
+  // A passkey verifies the user, so it stands for the code. One that seals
+  // the vault key opens the vault as well.
+  const verifyPasskey = async () => {
+    setError('')
+    setPasskeyBusy(true)
+    try {
+      await verifyTotpWithPasskey(totpToken)
+      onSignedIn()
+    } catch (err) {
+      if (!passkeyCancelled(err))
+        setError(errorMessage(err, 'Verification with a passkey failed. Try again.'))
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   const form = useAppForm({
     defaultValues: { code: '' },
@@ -328,6 +365,18 @@ function TotpStep({ totpToken, onSignedIn, onBack }: TotpStepProps) {
       <form.AppForm>
         <form.SubmitButton label="Verify" busyLabel="Verifying…" className="auth-submit" />
       </form.AppForm>
+
+      {passkeysSupported() && (
+        <button
+          type="button"
+          className="secondary auth-submit"
+          disabled={passkeyBusy}
+          onClick={() => void verifyPasskey()}
+        >
+          <FingerprintIcon />
+          {passkeyBusy ? 'Waiting for your passkey…' : 'Use a passkey instead'}
+        </button>
+      )}
 
       <div className="auth-foot">
         <button type="button" className="auth-link" onClick={onBack}>

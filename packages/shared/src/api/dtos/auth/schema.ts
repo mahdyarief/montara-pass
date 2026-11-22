@@ -3,7 +3,7 @@ import z from 'zod'
 import { requiredString } from '../../../validation'
 
 export const SignInSchema = z.object({
-  email: requiredString('email').email('email must be a valid email address'),
+  email: requiredString('email').email('The email must be a valid email address.'),
   password: requiredString('password'),
 })
 
@@ -20,7 +20,7 @@ export const TotpDisableSchema = SignInSchema.pick({ password: true }).extend(To
 // The API accepts passwords of 8 to 128 characters.
 export const SignUpSchema = z.object({
   name: requiredString('name'),
-  email: requiredString('email').email('email must be a valid email address'),
+  email: requiredString('email').email('The email must be a valid email address.'),
   password: requiredString('password')
     .min(8, 'The password must be at least 8 characters.')
     .max(128, 'The password must be at most 128 characters.'),

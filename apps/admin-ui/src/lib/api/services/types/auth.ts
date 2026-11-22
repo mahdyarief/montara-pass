@@ -15,6 +15,12 @@ import type { AxiosResponse } from 'axios'
 export type AuthResources = {
   signIn: (body: SignInDto) => Promise<AxiosResponse<SignInData>>
   me: () => Promise<AxiosResponse<Profile>>
+  /** Begins a passkey sign-in: a challenge any passkey on any account can sign. */
+  passkeyOptions: () => Promise<AxiosResponse<PasskeyCeremony>>
+  passkeySignIn: (body: {
+    ceremony: string
+    credential: unknown
+  }) => Promise<AxiosResponse<PasskeySignInData>>
   /** session_id ends that session of the caller's instead of the current one. */
   signOut: (body?: { session_id?: string }) => Promise<AxiosResponse<unknown>>
   /** Takes the account password; answers the secret to confirm with a code. */

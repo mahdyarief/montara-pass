@@ -1,6 +1,7 @@
 import { useFieldErrors } from '@montara-pass/shared/react/form'
 import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
+import { useId } from 'react'
 
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp'
@@ -17,13 +18,15 @@ export default function OtpField({ label, invalid = false, autoFocus }: OtpField
   const field = useFieldContext<string>()
   const errors = useFieldErrors()
   const isInvalid = invalid || errors.length > 0
-  const errorId = `${field.name}-error`
+  // Two forms on one page can share a field name; the id is the field's own.
+  const inputId = `${useId()}-${field.name}`
+  const errorId = `${inputId}-error`
 
   return (
     <Field data-invalid={isInvalid} className="gap-1.5">
-      <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
       <InputOTP
-        id={field.name}
+        id={inputId}
         name={field.name}
         maxLength={6}
         pattern={REGEXP_ONLY_DIGITS}

@@ -199,6 +199,36 @@ export async function listPasskeys(): Promise<Models.AccountPasskey[]> {
   return (await request<Envelope<Models.AccountPasskey[]>>('/api/v1/passkeys')).data
 }
 
+/** Begins answering the TOTP step with a passkey instead: 404 when the account has none. */
+export async function passkeySecondFactorOptions(
+  totpToken: string
+): Promise<Models.PasskeyCeremony> {
+  const res = await send(`${AUTH_PATH}/passkey/second-factor/options`, {
+    method: 'POST',
+    headers: { [TOTP_TOKEN_HEADER]: totpToken },
+  })
+  if (!res.ok) throw await errorFrom(res)
+  return (await res.json()) as Models.PasskeyCeremony
+}
+
+/** Finishes the TOTP step with a passkey and stores the tokens. */
+export async function passkeySecondFactorVerify(
+  totpToken: string,
+  ceremony: string,
+  credential: unknown
+): Promise<Models.PasskeySignInData['passkey']> {
+  const res = await send(`${AUTH_PATH}/passkey/second-factor/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ ceremony, credential }),
+    headers: { [TOTP_TOKEN_HEADER]: totpToken },
+  })
+  if (!res.ok) throw await errorFrom(res)
+
+  const data = (await res.json()) as Models.PasskeySignInData
+  await saveSignIn(data)
+  return data.passkey
+}
+
 /**
  * Answers the TOTP step with a code from the authenticator app, or else a
  * backup code: those are lowercase, and a phone keyboard may have capitalised

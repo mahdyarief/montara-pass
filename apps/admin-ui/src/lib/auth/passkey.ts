@@ -25,6 +25,24 @@ export async function addPasskey(name: string, password: string) {
 }
 
 /**
+ * Sign in with a passkey. The passkey names the account, so nothing is
+ * typed. Anyone but a super user is signed out again. Throws a DOMException
+ * NotAllowedError when the user dismisses the prompt.
+ */
+export async function signInWithPasskey() {
+  let data
+  try {
+    const { ceremony, options } = (await services.auth.passkeyOptions()).data
+    const { credential } = await getPasskey(options)
+    data = (await services.auth.passkeySignIn({ ceremony, credential })).data
+  } catch (error) {
+    if (error instanceof DOMException) throw error
+    throw new Error(axiosErrorMessage(error))
+  }
+  await startSession(data)
+}
+
+/**
  * Answer the TOTP step with one of the account's passkeys instead of a code.
  * totpToken is the pending sign-in's; an OIDC sign-in has none, the API reads
  * its cookie. Anyone but a super user is signed out again. Throws a

@@ -4,12 +4,12 @@ import { Slot as SlotPrimitive } from 'radix-ui'
 import * as React from 'react'
 
 const buttonVariants = cva(
-  'cursor-pointer group whitespace-nowrap inline-flex items-center justify-center has-data-[arrow=true]:justify-between text-sm font-semibold transition-[background-color,color,opacity] duration-[120ms] ease-out motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-55 [&_svg]:shrink-0',
+  'cursor-pointer group whitespace-nowrap inline-flex items-center justify-center has-data-[arrow=true]:justify-between text-sm font-semibold transition-[background-color,color,opacity,filter,scale] duration-[120ms] ease-out motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-55 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         primary:
-          'bg-primary text-primary-foreground hover:bg-primary/90 data-[state=open]:bg-primary/90',
+          'bg-primary text-primary-foreground hover:brightness-110 active:brightness-95 active:scale-[0.99] data-[state=open]:brightness-110',
         mono: 'bg-zinc-950 text-white dark:bg-zinc-300 dark:text-black hover:bg-zinc-950/90 dark:hover:bg-zinc-300/90 data-[state=open]:bg-zinc-950/90 dark:data-[state=open]:bg-zinc-300/90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90 data-[state=open]:bg-destructive/90',

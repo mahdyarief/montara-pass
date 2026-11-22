@@ -1,7 +1,7 @@
 import { useFieldErrors } from '@montara-pass/shared/react/form'
 import { useFieldContext } from '@montara-pass/shared/react/form-context'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 
@@ -21,17 +21,20 @@ export default function AuthField({ label, type = 'text', invalid, ...props }: A
   const [revealed, setRevealed] = useState(false)
   const secret = type === 'password'
   const error = errors[0]?.message
-  const errorId = `${field.name}-error`
+  // Two forms on one page can share a field name (the account password); the
+  // id has to be the field's own, or a label points at both inputs.
+  const inputId = `${useId()}-${field.name}`
+  const errorId = `${inputId}-error`
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="field-box rounded-row bg-card flex min-h-[58px] items-center gap-1 pr-2 pl-3.5">
         <div className="flex min-w-0 flex-1 flex-col">
-          <label htmlFor={field.name} className="text-muted-foreground text-xs">
+          <label htmlFor={inputId} className="text-muted-foreground text-xs">
             {label}
           </label>
           <input
-            id={field.name}
+            id={inputId}
             name={field.name}
             type={secret && revealed ? 'text' : type}
             value={field.state.value}

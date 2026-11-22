@@ -1,7 +1,6 @@
 import { SignInSchema } from '@montara-pass/shared/api/dtos/auth/schema'
-import { checked } from '@montara-pass/shared/react/form'
-import { submitForm } from '@montara-pass/shared/react/form'
-import { IconKey } from '@tabler/icons-react'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
+import { IconFingerprint, IconKey } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
@@ -14,6 +13,7 @@ import { useAppForm } from '@/hooks/form'
 import { queries } from '@/lib/api/queries'
 import { signInWithEmail } from '@/lib/auth/email-auth'
 import { redirectIfAuthenticated } from '@/lib/auth/handler'
+import { passkeyCancelled, passkeysSupported, signInWithPasskey } from '@/lib/auth/passkey'
 import { startOidcSignIn } from '@/lib/auth/redirect-auth'
 import { HOME_PATH } from '@/lib/constants/auth'
 
@@ -25,6 +25,15 @@ export const Route = createFileRoute('/sign-in/')({
 function RouteComponent() {
   // Set when the account asks for a code from an authenticator app.
   const [totpToken, setTotpToken] = useState('')
+  const { data: options } = useQuery(queries.auth.signInOptions())
+  const passwordLogin = options?.password !== false
+  // The methods whose buttons are on the screen, named for the note.
+  const ways = [
+    passkeysSupported() && 'a passkey',
+    options?.oidc && options.admin_oidc ? options.oidc.name : null,
+  ].filter(Boolean)
+  // Password login off and no method left: an empty form would say nothing.
+  const noWayIn = options !== undefined && !passwordLogin && ways.length === 0
 
   useEffect(() => {
     document.title = `Sign in · ${env.VITE_APP_NAME}`
@@ -38,7 +47,25 @@ function RouteComponent() {
       <TotpForm totpToken={totpToken} onBack={() => setTotpToken('')} />
     </AuthCard>
   ) : (
-    <AuthCard title="Sign in" note={`Sign in to ${env.VITE_APP_NAME} as a super user.`}>
+    <AuthCard
+      title="Sign in"
+      note={
+        passwordLogin
+          ? `Sign in to ${env.VITE_APP_NAME} as a super user.`
+          : noWayIn
+            ? 'This server has no way to sign in to the admin panel.'
+            : `Sign in with ${ways.join(' or ')} as a super user.`
+      }
+      foot={
+        passwordLogin && (
+          <p className="text-muted-foreground text-center text-meta">
+            Forgot the super user password?
+            <br />
+            Seed it again with SUPER_USER on the server.
+          </p>
+        )
+      }
+    >
       <SignInForm onTotp={setTotpToken} />
     </AuthCard>
   )
@@ -51,6 +78,12 @@ function SignInForm({ onTotp }: { onTotp: (totpToken: string) => void }) {
   const { data: options } = useQuery(queries.auth.signInOptions())
   // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
+  // Password login off and no provider or passkey to take its place.
+  const noWayIn =
+    options !== undefined &&
+    !passwordLogin &&
+    !(options.oidc && options.admin_oidc) &&
+    !passkeysSupported()
 
   const form = useAppForm({
     defaultValues: { email: '', password: '' },
@@ -115,8 +148,65 @@ function SignInForm({ onTotp }: { onTotp: (totpToken: string) => void }) {
         </p>
       )}
 
+      {noWayIn && (
+        <p className="text-muted-foreground text-center text-meta">
+          Password sign-in is off, and this server offers the admin panel no other way in. Set
+          oidc-issuer and admin-base-url, or turn it back on.
+        </p>
+      )}
+
+      <PasskeyButton onError={setError} />
+
+      {/* A passkey is this device; OIDC is a provider. */}
+      {passkeysSupported() && options?.oidc && options.admin_oidc && (
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground text-meta">or</span>
+          <span className="bg-border h-px flex-1" />
+        </div>
+      )}
+
       <OidcButton onError={setError} />
     </form>
+  )
+}
+
+/**
+ * Sign in with one of the account's passkeys: it names the account, so
+ * nothing is typed. The same one-touch way in the web app has.
+ */
+function PasskeyButton({ onError }: { onError: (message: string) => void }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  if (!passkeysSupported()) return null
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="lg"
+      className="w-full"
+      disabled={busy}
+      onClick={async () => {
+        onError('')
+        setBusy(true)
+        try {
+          await signInWithPasskey()
+          await navigate({ to: HOME_PATH, replace: true })
+        } catch (err) {
+          if (!passkeyCancelled(err)) {
+            onError(
+              err instanceof Error ? err.message : 'Sign-in with a passkey failed. Try again.'
+            )
+          }
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <IconFingerprint />
+      {busy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
+    </Button>
   )
 }
 
