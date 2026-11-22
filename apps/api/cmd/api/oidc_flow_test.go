@@ -134,7 +134,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 			t.Fatalf("authorize %s: %d %s", provider, resp.StatusCode, raw)
 		}
 		u, _ := url.Parse(authz.AuthURL)
-		if got := u.Query().Get("redirect_uri"); provider == oidcAdminProvider && got != oauth2Callback(cfg.Auth.AdminBaseURL, oidcAdminProvider) {
+		if got := u.Query().Get("redirect_uri"); provider == oidcProvider && got != oauth2Callback(cfg.Auth.AdminBaseURL, oidcProvider) {
 			t.Fatalf("admin redirect_uri = %q", got)
 		}
 		cookies := []string{}
@@ -183,7 +183,8 @@ func oidcFlow(t *testing.T, base *app.Application) {
 
 	// The buttons the apps show.
 	options := jsonOf(send(http.MethodGet, authBasePath+"/sign-in-options", ""))
-	if oidc, _ := options["oidc"].(map[string]any); options["google"] != false || oidc["name"] != "Pocket ID" || options["admin_oidc"] != true {
+	admin, _ := options["admin_oidc"].(map[string]any)
+	if options["google"] != false || admin["name"] != "Pocket ID" || options["oidc"] != nil {
 		t.Fatalf("sign-in options: %v", options)
 	}
 
@@ -291,7 +292,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 
 	// The admin panel's provider finishes on the admin origin.
 	provider.info = map[string]any{"sub": "sub-2", "email": other, "email_verified": true, "name": "Other"}
-	if got := signIn(oidcAdminProvider, "/auth/callback", ""); got.location != "/auth/callback" || got.session == "" {
+	if got := signIn(oidcProvider, "/auth/callback", ""); got.location != "/auth/callback" || got.session == "" {
 		t.Fatalf("admin sign-in: %+v", got)
 	}
 

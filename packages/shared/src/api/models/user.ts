@@ -74,10 +74,8 @@ export interface SignInOptions {
   /** False while DISABLE_PASSWORD_LOGIN leaves Google, OIDC and passkeys as the ways in. */
   password: boolean
   google: boolean
-  /** OIDC sign-in, and what its button says; null when it is off. */
-  oidc: { name: string } | null
-  /** Whether the admin panel has an OIDC sign-in of its own (ADMIN_BASE_URL). */
-  admin_oidc: boolean
+  /** The admin panel's OIDC sign-in, and what its button says; null when off. */
+  admin_oidc: { name: string } | null
 }
 
 /** Body of GET /api/v1/auth/oauth2/authorize/{provider}: where the browser goes next. */

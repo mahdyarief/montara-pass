@@ -736,9 +736,9 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 						ClientSecret: cfg.Auth.GoogleClientSecret,
 						RedirectURL:  oauth2Callback(authConfig.BaseURL, "google"),
 					},
-					// One client, two callbacks: each app finishes on its own origin.
-					oidcProvider:      oidcConfig(&oidcEnabled, oidcRedirectURL(cfg)),
-					oidcAdminProvider: oidcConfig(&oidcAdminEnabled, oauth2Callback(cfg.Auth.AdminBaseURL, oidcAdminProvider)),
+					// OIDC is the admin panel's only: the callback derives from
+					// admin-base-url, and the gate below promotes to super user.
+					oidcProvider: oidcConfig(&oidcAdminEnabled, oauth2Callback(cfg.Auth.AdminBaseURL, oidcProvider)),
 				},
 			}),
 		),
@@ -821,7 +821,6 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 			return users.Delete(ctx, id)
 		},
 	}
-	auth.RegisterHook(authulamodels.Hook{Stage: authulamodels.HookAfter, Matcher: isOIDCSignIn(oidcProvider), Handler: gate.hook, Order: 4})
 	adminGate := gate
 	adminGate.promote = func(ctx context.Context, u *authulamodels.User) error {
 		// Mirrored first: Authula only logs a failed after-create hook.
@@ -834,9 +833,9 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		}
 		return users.SetRole(ctx, id, constant.RoleSuperUser)
 	}
-	auth.RegisterHook(authulamodels.Hook{Stage: authulamodels.HookAfter, Matcher: isOIDCSignIn(oidcAdminProvider), Handler: adminGate.hook, Order: 4})
+	auth.RegisterHook(authulamodels.Hook{Stage: authulamodels.HookAfter, Matcher: isOIDCSignIn(oidcProvider), Handler: adminGate.hook, Order: 4})
 
-	auth.RegisterRoute(signInOptionsRoute(googleEnabled, oidcEnabled, oidcAdminEnabled, cfg.Auth.OIDC.Name, cfg.PasswordLogin()))
+	auth.RegisterRoute(signInOptionsRoute(googleEnabled, oidcAdminEnabled, cfg.Auth.OIDC.Name, cfg.PasswordLogin()))
 	auth.RegisterHook(authulamodels.Hook{
 		Stage:   authulamodels.HookAfter,
 		Handler: addTOTPTokenToResponse,
@@ -897,25 +896,24 @@ func redirectToTOTPStep(reqCtx *authulamodels.RequestContext) error {
 }
 
 // signInOptionsRoute is GET /sign-in-options: which sign-ins this server
-// offers, so the apps show only the buttons that work. OIDC's name is
-// what its button says. admin_oidc tells the admin panel whether its own
-// OIDC callback is set up (admin-base-url).
-func signInOptionsRoute(google, oidc, adminOIDC bool, oidcName string, password bool) authulamodels.Route {
+// offers, so the apps show only the buttons that work. OIDC is the admin
+// panel's only way in: admin_oidc names the button when admin-base-url
+// gives it a callback.
+func signInOptionsRoute(google, adminOIDC bool, oidcName string, password bool) authulamodels.Route {
 	return authulamodels.Route{
 		Method: http.MethodGet,
 		Path:   "/sign-in-options",
 		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			reqCtx, _ := authulamodels.GetRequestContext(r.Context())
 			var named any
-			if oidc {
+			if adminOIDC {
 				named = map[string]any{"name": oidcName}
 			}
 			reqCtx.SetJSONResponse(http.StatusOK, map[string]any{
 				// False while OIDC_DISABLE_PASSWORD_LOGIN makes SSO the only way in.
 				"password":   password,
 				"google":     google,
-				"oidc":       named,
-				"admin_oidc": adminOIDC,
+				"admin_oidc": named,
 			})
 		}),
 	}

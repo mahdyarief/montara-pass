@@ -125,9 +125,6 @@ type ConfigOIDC struct {
 	ClientSecret string
 	// Name is what the sign-in button says, e.g. "Pocket ID".
 	Name string
-	// RedirectURL is the web app's callback registered at the provider, for a
-	// proxy that rewrites the host; derived from BaseURL when empty.
-	RedirectURL string
 	// RequireEmailVerified lets in (and promotes) only a sign-in whose email
 	// the provider marked verified.
 	RequireEmailVerified bool

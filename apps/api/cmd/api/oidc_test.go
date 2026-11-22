@@ -103,10 +103,10 @@ func TestRedirectFailedCallback(t *testing.T) {
 
 func TestIsRedirectCallback(t *testing.T) {
 	for path, want := range map[string]bool{
-		authBasePath + "/oauth2/callback/google":     true,
-		authBasePath + "/oauth2/callback/oidc-admin": true,
-		authBasePath + "/oauth2/authorize/google":    false,
-		authBasePath + "/email-password/sign-in":     false,
+		authBasePath + "/oauth2/callback/google":  true,
+		authBasePath + "/oauth2/callback/oidc":    true,
+		authBasePath + "/oauth2/authorize/google": false,
+		authBasePath + "/email-password/sign-in":  false,
 	} {
 		if got := isRedirectCallback(&authulamodels.RequestContext{Method: http.MethodGet, Path: path}); got != want {
 			t.Errorf("%s: got %v, want %v", path, got, want)
@@ -131,8 +131,8 @@ func TestAbsoluteHTTPURL(t *testing.T) {
 
 func gateCtx(id uuid.UUID) *authulamodels.RequestContext {
 	return &authulamodels.RequestContext{
-		Request:     httptest.NewRequest(http.MethodGet, authBasePath+"/oauth2/callback/"+oidcAdminProvider, nil),
-		Path:        authBasePath + "/oauth2/callback/" + oidcAdminProvider,
+		Request:     httptest.NewRequest(http.MethodGet, authBasePath+"/oauth2/callback/"+oidcProvider, nil),
+		Path:        authBasePath + "/oauth2/callback/" + oidcProvider,
 		Actor:       &authulamodels.Actor{ID: id.String(), Type: authulamodels.ActorUser},
 		Values:      map[string]any{authulamodels.ContextAuthSuccess.String(): true},
 		RedirectURL: "/auth/callback",
@@ -263,12 +263,12 @@ func TestOIDCGateFailsClosedOnError(t *testing.T) {
 // Only a successful callback of the named provider matches its gate.
 func TestIsOIDCSignIn(t *testing.T) {
 	ok := gateCtx(uuid.New())
-	if !isOIDCSignIn(oidcAdminProvider)(ok) || isOIDCSignIn(oidcProvider)(ok) {
+	if !isOIDCSignIn(oidcProvider)(ok) || isOIDCSignIn("oidc-admin")(ok) {
 		t.Fatal("the admin callback matched the wrong provider")
 	}
 	failed := gateCtx(uuid.New())
 	failed.Values = map[string]any{}
-	if isOIDCSignIn(oidcAdminProvider)(failed) {
+	if isOIDCSignIn(oidcProvider)(failed) {
 		t.Fatal("a callback without a sign-in matched")
 	}
 }

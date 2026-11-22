@@ -8,7 +8,7 @@ import { startSession } from './email-auth'
  * The admin panel's OIDC provider (apps/api cmd/api/oidc.go): the same client
  * as the web app's, calling back on the admin panel's own origin.
  */
-const OIDC_PROVIDER = 'oidc-admin'
+const OIDC_PROVIDER = 'oidc'
 
 /**
  * Leave for the OIDC provider. The API sets its flow cookies and answers the

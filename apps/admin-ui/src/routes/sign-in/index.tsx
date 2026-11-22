@@ -28,10 +28,7 @@ function RouteComponent() {
   const { data: options } = useQuery(queries.auth.signInOptions())
   const passwordLogin = options?.password !== false
   // The methods whose buttons are on the screen, named for the note.
-  const ways = [
-    passkeysSupported() && 'a passkey',
-    options?.oidc && options.admin_oidc ? options.oidc.name : null,
-  ].filter(Boolean)
+  const ways = [passkeysSupported() && 'a passkey', options?.admin_oidc?.name].filter(Boolean)
   // Password login off and no method left: an empty form would say nothing.
   const noWayIn = options !== undefined && !passwordLogin && ways.length === 0
 
@@ -80,10 +77,7 @@ function SignInForm({ onTotp }: { onTotp: (totpToken: string) => void }) {
   const passwordLogin = options?.password !== false
   // Password login off and no provider or passkey to take its place.
   const noWayIn =
-    options !== undefined &&
-    !passwordLogin &&
-    !(options.oidc && options.admin_oidc) &&
-    !passkeysSupported()
+    options !== undefined && !passwordLogin && !options.admin_oidc && !passkeysSupported()
 
   const form = useAppForm({
     defaultValues: { email: '', password: '' },
@@ -158,7 +152,7 @@ function SignInForm({ onTotp }: { onTotp: (totpToken: string) => void }) {
       <PasskeyButton onError={setError} />
 
       {/* A passkey is this device; OIDC is a provider. */}
-      {passkeysSupported() && options?.oidc && options.admin_oidc && (
+      {passkeysSupported() && options?.admin_oidc && (
         <div className="flex items-center gap-3" aria-hidden="true">
           <span className="bg-border h-px flex-1" />
           <span className="text-muted-foreground text-meta">or</span>
@@ -217,7 +211,7 @@ function PasskeyButton({ onError }: { onError: (message: string) => void }) {
 function OidcButton({ onError }: { onError: (message: string) => void }) {
   const { data: options } = useQuery(queries.auth.signInOptions())
   const [leaving, setLeaving] = useState(false)
-  if (!options?.oidc || !options.admin_oidc) return null
+  if (!options?.admin_oidc) return null
 
   return (
     <Button
@@ -238,7 +232,7 @@ function OidcButton({ onError }: { onError: (message: string) => void }) {
       }}
     >
       <IconKey />
-      {leaving ? `Opening ${options.oidc.name}…` : `Sign in with ${options.oidc.name}`}
+      {leaving ? `Opening ${options.admin_oidc.name}…` : `Sign in with ${options.admin_oidc.name}`}
     </Button>
   )
 }

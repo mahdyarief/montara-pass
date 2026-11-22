@@ -17,27 +17,14 @@ import (
 	"montara-pass/api/internal/config"
 )
 
-// The Authula provider names of OIDC sign-in: one per app, as each finishes
-// the redirect on its own origin (both proxy /api) with the same client.
-const (
-	oidcProvider      = "oidc"
-	oidcAdminProvider = "oidc-admin"
-)
+// OIDC sign-in is the admin panel's only: the one provider finishes the
+// redirect on the panel's own origin (which proxies /api).
+const oidcProvider = "oidc"
 
 // oauth2Callback is a provider's callback URL on an app's public origin; it
 // must be registered at the identity provider.
 func oauth2Callback(origin, provider string) string {
 	return origin + authBasePath + "/oauth2/callback/" + provider
-}
-
-// oidcRedirectURL is the web app's callback registered at the provider:
-// OIDC_REDIRECT_URL when set (behind a proxy that rewrites the host), else
-// derived from this API's public URL.
-func oidcRedirectURL(cfg config.Config) string {
-	if cfg.Auth.OIDC.RedirectURL != "" {
-		return cfg.Auth.OIDC.RedirectURL
-	}
-	return oauth2Callback(cfg.Auth.BaseURL, oidcProvider)
 }
 
 // oidcDiscovery is the part of /.well-known/openid-configuration the

@@ -112,7 +112,6 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.Auth.OIDC.ClientID, "oidc-client-id", envString("OIDC_CLIENT_ID", ""), "OIDC client ID")
 	flag.StringVar(&cfg.Auth.OIDC.ClientSecret, "oidc-client-secret", envString("OIDC_CLIENT_SECRET", ""), "OIDC client secret")
 	flag.StringVar(&cfg.Auth.OIDC.Name, "oidc-name", envString("OIDC_NAME", "SSO"), "What the OIDC sign-in button says, e.g. Pocket ID")
-	flag.StringVar(&cfg.Auth.OIDC.RedirectURL, "oidc-redirect-url", envString("OIDC_REDIRECT_URL", ""), "The web app's OIDC callback registered at the provider, behind a proxy that rewrites the host (default <auth-base-url>/api/v1/auth/oauth2/callback/oidc)")
 	flag.BoolVar(&cfg.Auth.OIDC.RequireEmailVerified, "oidc-require-email-verified", envBool("OIDC_REQUIRE_EMAIL_VERIFIED", true), "Let in, and make admins of, only OIDC sign-ins whose email the provider verified")
 	flag.BoolVar(&cfg.Auth.OIDC.AutoProvision, "oidc-auto-provision", envBool("OIDC_AUTO_PROVISION", true), "Create an account for an OIDC sign-in whose email no account has (false refuses it)")
 	flag.BoolVar(&cfg.Auth.OIDC.DisablePasswordLogin, "oidc-disable-password-login", envBool("OIDC_DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in while OIDC is configured (makes SSO the only way in)")
@@ -285,9 +284,6 @@ func validateFlag(cfg *config.Config) {
 			log.Fatalf("flag oidc-issuer: %q must be an absolute http(s) URL like https://id.example.com", oidc.Issuer)
 		}
 		oidc.Issuer = strings.TrimSuffix(oidc.Issuer, "/")
-		if oidc.RedirectURL != "" && !httpsOrLocal(oidc.RedirectURL) {
-			log.Fatalf("flag oidc-redirect-url: %q must be an absolute https URL (http only for localhost)", oidc.RedirectURL)
-		}
 	}
 	// Without a provider, nobody new could sign in, and nobody without a
 	// passkey at all.

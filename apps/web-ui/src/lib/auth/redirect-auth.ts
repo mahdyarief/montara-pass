@@ -4,11 +4,11 @@ import { throwApiError } from '../api/api-error'
 import { services } from '../api/services'
 import { storeSignIn } from './email-auth'
 
-/** The providers the web app signs in with by redirect (apps/api authula.go). */
-export type RedirectProvider = 'google' | 'oidc'
+/** The provider the web app signs in with by redirect (apps/api authula.go). */
+export type RedirectProvider = 'google'
 
 /**
- * Leave for Google or the OIDC provider. The API sets its flow cookies and
+ * Leave for Google. The API sets its flow cookies and
  * answers the provider's URL; the browser comes back to REDIRECT_CALLBACK_PATH
  * on this origin, signed in or at the TOTP step. The provider may call back
  * on the API's own origin (AUTH_BASE_URL), so redirect_to is absolute: the

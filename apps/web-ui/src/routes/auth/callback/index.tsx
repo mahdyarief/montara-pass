@@ -16,7 +16,7 @@ interface CallbackSearch {
 }
 
 /**
- * Where Google and the OIDC provider send the browser back, through the
+ * Where Google sends the browser back, through the
  * API's callback. Signed in: the session cookie becomes tokens and the
  * vault gate takes over (master password or passkey). With TOTP on, the
  * second step comes first; its pending token is in an HttpOnly cookie, so

@@ -20,7 +20,7 @@ import {
 import { DEFAULT_SETTINGS, getSettings } from '../../lib/storage'
 import { BrandMark } from '../brand-mark'
 import { useAppForm } from '../form'
-import { FingerprintIcon, GoogleIcon, KeyIcon } from '../icons'
+import { FingerprintIcon, GoogleIcon } from '../icons'
 
 interface SignInProps {
   onSignedIn: () => void
@@ -46,12 +46,11 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
   const ways = [
     passkeysSupported() && 'a passkey',
     redirects && options?.google && 'Google',
-    redirects && options?.oidc?.name,
   ].filter(Boolean)
   // Password login off and no method left: an empty form would say nothing.
   const noWayIn = options !== null && !passwordLogin && ways.length === 0
 
-  // Where a Google or OIDC sign-in ended: signed in, at the TOTP step, or refused.
+  // Where a Google sign-in ended: signed in, at the TOTP step, or refused.
   const finishRedirect = async (result: RedirectResult | null) => {
     if (!result) return
     if (result.kind === 'totp') {
@@ -212,7 +211,7 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
           {passkeyBusy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
         </button>
       )}
-      {passkeysSupported() && redirects && (options?.google || options?.oidc) && (
+      {passkeysSupported() && redirects && options?.google && (
         <div className="auth-divider" aria-hidden="true">
           or
         </div>
@@ -226,19 +225,6 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
         >
           <GoogleIcon />
           {leavingFor === 'google' ? 'Opening Google…' : 'Continue with Google'}
-        </button>
-      )}
-      {redirects && options?.oidc && (
-        <button
-          type="button"
-          className="secondary auth-submit"
-          disabled={leavingFor !== null}
-          onClick={() => void signInRedirect('oidc')}
-        >
-          <KeyIcon />
-          {leavingFor === 'oidc'
-            ? `Opening ${options.oidc.name}…`
-            : `Continue with ${options.oidc.name}`}
         </button>
       )}
       {!COMMUNITY && passwordLogin && (

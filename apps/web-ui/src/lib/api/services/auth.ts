@@ -84,7 +84,7 @@ export const authServices = {
   /** The redirect sign-ins this server offers. */
   signInOptions: () => request<SignInOptions>('GET', `${AUTH_PATH}/sign-in-options`),
   /**
-   * Begins a Google or OIDC sign-in: the API sets its flow cookies and answers
+   * Begins a Google sign-in: the API sets its flow cookies and answers
    * the provider's URL. redirect_to is this app's absolute callback URL; the
    * API redirects only to origins in its CORS_ALLOWED_ORIGINS.
    */

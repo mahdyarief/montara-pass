@@ -4,7 +4,7 @@ import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
-import { IconBrandGoogle, IconFingerprint, IconKey } from '@tabler/icons-react'
+import { IconBrandGoogle, IconFingerprint } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
@@ -35,11 +35,7 @@ export default function LoginForm() {
   // Shown until the server says otherwise: DISABLE_PASSWORD_LOGIN hides it.
   const passwordLogin = options?.password !== false
   // The providers whose buttons are on the screen, named for the note.
-  const ways = [
-    passkeysSupported() && 'a passkey',
-    options?.google && 'Google',
-    options?.oidc?.name,
-  ].filter(Boolean)
+  const ways = [passkeysSupported() && 'a passkey', options?.google && 'Google'].filter(Boolean)
   // Password login off and no method left: an empty form would say nothing.
   const noWayIn = options !== undefined && !passwordLogin && ways.length === 0
 
@@ -47,7 +43,7 @@ export default function LoginForm() {
     document.title = `Sign in · ${env.VITE_APP_NAME}`
   }, [])
 
-  // Google and OIDC come back to /auth/callback, signed in or at the TOTP step.
+  // Google comes back to /auth/callback, signed in or at the TOTP step.
   const signInRedirect = async (provider: RedirectProvider) => {
     setError('')
     setLeavingFor(provider)
@@ -182,7 +178,7 @@ export default function LoginForm() {
       )}
 
       {/* A passkey is this device; the rest are providers. */}
-      {passkeysSupported() && (options?.google || options?.oidc) && (
+      {passkeysSupported() && options?.google && (
         <div className="flex items-center gap-3" aria-hidden="true">
           <span className="bg-border h-px flex-1" />
           <span className="text-muted-foreground text-[13px]">or</span>
@@ -201,22 +197,6 @@ export default function LoginForm() {
         >
           <IconBrandGoogle />
           {leavingFor === 'google' ? 'Opening Google…' : 'Continue with Google'}
-        </Button>
-      )}
-
-      {options?.oidc && (
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="w-full"
-          disabled={leavingFor !== null}
-          onClick={() => void signInRedirect('oidc')}
-        >
-          <IconKey />
-          {leavingFor === 'oidc'
-            ? `Opening ${options.oidc.name}…`
-            : `Continue with ${options.oidc.name}`}
         </Button>
       )}
 

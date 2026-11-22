@@ -1,7 +1,7 @@
 import { redirectErrorMessage } from '@montara-pass/shared/auth/redirect'
 import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 
-// Google and OIDC sign-in from the popup. The browser's identity window
+// Google sign-in from the popup. The browser's identity window
 // (identity.launchWebAuthFlow) opens the API's authorize URL as a page; the
 // API's callback sends it back to the extension's redirect URL with the
 // result in the fragment (apps/api cmd/api/extension_signin.go). That window
@@ -9,7 +9,7 @@ import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 // in session storage until the popup opens again and reads it.
 // Keep the key in sync with REDIRECT_RESULT_KEY in src/entrypoints/background.ts.
 
-export type RedirectProvider = 'google' | 'oidc'
+export type RedirectProvider = 'google'
 
 export const REDIRECT_RESULT_KEY = 'redirect-sign-in'
 

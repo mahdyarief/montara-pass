@@ -18,7 +18,7 @@ import AuthShell, { authLink } from './auth-shell'
 
 interface TotpFormProps {
   /**
-   * From the sign-in that stopped at this step. A Google or OIDC sign-in has
+   * From the sign-in that stopped at this step. A Google sign-in has
    * none: the API keeps it in an HttpOnly cookie.
    */
   totpToken?: string

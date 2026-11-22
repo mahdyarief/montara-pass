@@ -58,7 +58,7 @@ export default function RegisterForm() {
     return (
       <AuthShell
         title="Create your account"
-        note={`This server makes accounts through ${[options.google && 'Google', options.oidc?.name].filter(Boolean).join(' or ')}. Sign in with it to create yours.`}
+        note={`This server makes accounts through ${options.google ? 'Google' : 'your provider'}. Sign in with it to create yours.`}
         foot={
           <Link to={SIGN_IN_PATH} className={authLink}>
             Go to sign in

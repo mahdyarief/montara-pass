@@ -83,7 +83,6 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_NAME: ${OIDC_NAME:-SSO}
-      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
       OIDC_REQUIRE_EMAIL_VERIFIED: ${OIDC_REQUIRE_EMAIL_VERIFIED:-true}
       OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-true}
       # true: OIDC is the only way in (password sign-in refused).
