@@ -10,6 +10,16 @@ export const ItemTypeOptions = ITEM_TYPES.map((type) => ({
   value: type,
 }))
 
+/**
+ * Types sharing the login field set, so one can become the other on edit
+ * without losing fields. A card's or a contact's fields would be orphaned.
+ */
+export const CONVERTIBLE_TYPES: readonly ItemType[] = ['login', 'passkey']
+
+export const ConvertibleTypeOptions = ItemTypeOptions.filter((option) =>
+  CONVERTIBLE_TYPES.includes(option.value)
+)
+
 /** What an item is called under its name. */
 export const ITEM_TYPE_LABEL: Record<string, string> = {
   login: 'Login',
