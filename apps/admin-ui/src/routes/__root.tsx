@@ -4,6 +4,7 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import { ReactQueryDevtoolsPanel } from '@tanstack/react-query-devtools'
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
+import { NuqsAdapter } from 'nuqs/adapters/tanstack-router'
 
 import EmptyState from '@/components/block/common/empty-state'
 import { Toaster } from '@/components/ui/sonner'
@@ -20,7 +21,9 @@ import { Toaster } from '@/components/ui/sonner'
  */
 const RootLayout = () => (
   <>
-    <Outlet />
+    <NuqsAdapter>
+      <Outlet />
+    </NuqsAdapter>
     <Toaster position="bottom-center" />
 
     {import.meta.env.DEV && (
