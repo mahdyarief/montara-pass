@@ -1,4 +1,6 @@
-// Trusted popup window coordination for WebAuthn passkey consent ceremonies.
+// Passkey consent frame coordination for WebAuthn ceremonies. The consent
+// lives in passkey.html, framed in the top corner of the page that asked —
+// the same way the save and offer prompts are framed by content.ts.
 // Zero dependencies so background.ts can import it directly.
 
 export const PASSKEY_PREFIX = 'passkey:'
@@ -12,7 +14,6 @@ export interface PendingPasskeyCeremony {
   tabId: number
   url: string
   request: { id: string; kind: string; conditional?: boolean; [key: string]: unknown }
-  windowId?: number
   at: number
 }
 
@@ -23,24 +24,19 @@ export async function listPasskeyCeremonies(): Promise<PendingPasskeyCeremony[]>
     .map(([, value]) => value as PendingPasskeyCeremony)
 }
 
+/** Tell the tab's content script. Frame 0 is the top page it runs on. */
+const toTab = (tabId: number, message: object): Promise<unknown> =>
+  chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => undefined)
+
 export async function finishPasskeyCeremony(
   entry: PendingPasskeyCeremony,
-  answer: object,
-  closeWindow = true
+  answer: object
 ): Promise<void> {
   const key = passkeyKey(entry.ceremonyId)
   await chrome.storage.session.remove(key)
   await chrome.alarms.clear(key)
-  await chrome.tabs
-    .sendMessage(
-      entry.tabId,
-      { type: 'passkey:answer', id: entry.request.id, answer },
-      { frameId: 0 }
-    )
-    .catch(() => undefined)
-  if (closeWindow && entry.windowId !== undefined) {
-    await chrome.windows.remove(entry.windowId).catch(() => undefined)
-  }
+  // The answer also unmounts the consent frame in content.ts.
+  await toTab(entry.tabId, { type: 'passkey:answer', id: entry.request.id, answer })
 }
 
 export async function expirePasskeyCeremony(alarmName: string): Promise<void> {
@@ -56,18 +52,6 @@ export async function cleanupTabPasskeyCeremonies(tabId: number): Promise<void> 
     const key = passkeyKey(entry.ceremonyId)
     await chrome.storage.session.remove(key)
     await chrome.alarms.clear(key)
-    if (entry.windowId !== undefined) {
-      await chrome.windows.remove(entry.windowId).catch(() => undefined)
-    }
-  }
-}
-
-export async function cleanupWindowPasskeyCeremonies(windowId: number): Promise<void> {
-  const entries = await listPasskeyCeremonies()
-  for (const entry of entries) {
-    if (entry.windowId !== windowId) continue
-    const answer = entry.request.conditional ? {} : { error: 'NotAllowedError' }
-    await finishPasskeyCeremony(entry, answer, false)
   }
 }
 
@@ -95,7 +79,7 @@ export async function beginPasskeyCeremony(
   if (!(await canProceed())) return false
 
   // Conditional autofill requests stay quiet when the vault is locked so a
-  // background page cannot pop up an unlock window unprompted.
+  // background page cannot pop up an unlock prompt unprompted.
   if (req.conditional === true) {
     const session = await chrome.storage.session.get(VAULT_SESSION_KEY)
     const vault = session[VAULT_SESSION_KEY] as { expiresAt?: number } | undefined
@@ -125,16 +109,9 @@ export async function beginPasskeyCeremony(
   await chrome.alarms.create(entryKey, { delayInMinutes: PASSKEY_TTL_MINUTES })
 
   try {
-    const win = await chrome.windows.create({
-      url: chrome.runtime.getURL(`passkey.html?id=${encodeURIComponent(ceremonyId)}`),
-      type: 'popup',
-      width: 400,
-      height: 460,
-      focused: true,
-    })
-    await chrome.storage.session.set({
-      [entryKey]: { ...entry, windowId: win?.id },
-    })
+    // Ask the tab's content script to frame passkey.html in the corner, as it
+    // does the save prompt. It is answered through passkey:resolve.
+    await chrome.tabs.sendMessage(tabId, { type: 'passkey:mount', ceremonyId }, { frameId: 0 })
     return true
   } catch {
     await chrome.storage.session.remove(entryKey)
@@ -148,11 +125,7 @@ export async function cancelPasskeyCeremony(tabId: number, requestId: string): P
   const entries = await listPasskeyCeremonies()
   for (const entry of entries) {
     if (entry.tabId !== tabId || entry.request.id !== requestId) continue
-    const entryKey = passkeyKey(entry.ceremonyId)
-    await chrome.storage.session.remove(entryKey)
-    await chrome.alarms.clear(entryKey)
-    if (entry.windowId !== undefined) {
-      await chrome.windows.remove(entry.windowId).catch(() => undefined)
-    }
+    // An empty answer takes the frame down; the page already walked away.
+    await finishPasskeyCeremony(entry, {})
   }
 }

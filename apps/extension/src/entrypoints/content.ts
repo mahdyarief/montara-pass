@@ -9,9 +9,9 @@
 // around them can neither read nor script, and the menu fills the form itself.
 // A login the user typed into the page is passed on to the background script.
 // A request for a passkey comes from src/entrypoints/passkey-page.content.ts
-// and is coordinated by the background script in a trusted popup window
-// (passkey.html) outside the page DOM; the answer passes through here on its
-// way back to the page that asked.
+// and is coordinated by the background script, which asks for the consent
+// frame (passkey.html) to be mounted here in the page's corner; the answer
+// passes through here on its way back to the page that asked.
 // It also notices a payment card, or a contact (a name with an address or a
 // phone), being sent, and frames the same prompt for it. Like the background
 // script it imports nothing but WXT's wrapper, apart from
@@ -58,6 +58,8 @@ export default defineContentScript({
     let offered = false
     /** The passkey request the page is waiting on, answered by passkey.html via background. */
     let passkey: { id: string } | null = null
+    /** The passkey consent frame in the corner, mounted for a ceremony. */
+    let passkeyFrame: HTMLIFrameElement | null = null
 
     // A popover sits in the top layer, above whatever the page stacks. The
     // styles are inline and important, so a page stylesheet cannot restyle it.
@@ -261,7 +263,7 @@ export default defineContentScript({
 
     /** Take the host out of the page once nothing in it is left to show. */
     const release = () => {
-      const nothingShown = !field && !saveFrame && !offerFrame
+      const nothingShown = !field && !saveFrame && !offerFrame && !passkeyFrame
       if (nothingShown) host.remove()
     }
 
@@ -389,7 +391,7 @@ export default defineContentScript({
     // for forms a script draws. A sign-in a single-page app brings up after
     // that is not noticed here; the menu under its field still offers the same.
     const offerLogins = () => {
-      if (offered || saveFrame) return
+      if (offered || saveFrame || passkeyFrame) return
 
       const asks = Array.from(document.querySelectorAll('input'))
         .filter(usable)
@@ -416,6 +418,29 @@ export default defineContentScript({
     const closeOffer = () => {
       offerFrame?.remove()
       offerFrame = null
+      release()
+    }
+
+    /** Frame the passkey consent for a ceremony the background script began. */
+    const mountPasskey = (ceremonyId: string) => {
+      closePasskeyFrame()
+      // The corner is busy now: an offer out there can go.
+      closeOffer()
+
+      passkeyFrame = document.createElement('iframe')
+      greet(passkeyFrame)
+      passkeyFrame.src = `${chrome.runtime.getURL('passkey.html')}?id=${encodeURIComponent(ceremonyId)}`
+      passkeyFrame.title = 'Montara Pass: passkey'
+      // Out of sight until it reports a height, as the save prompt is.
+      passkeyFrame.style.cssText =
+        'top: 16px; right: 16px; width: min(340px, calc(100vw - 32px)); height: 120px; opacity: 0; pointer-events: none'
+      shadow.append(passkeyFrame)
+      raise()
+    }
+
+    const closePasskeyFrame = () => {
+      passkeyFrame?.remove()
+      passkeyFrame = null
       release()
     }
 
@@ -463,8 +488,8 @@ export default defineContentScript({
       }
       passkey = request
 
-      // Hand off to background.ts, which opens a trusted extension popup window
-      // (passkey.html) outside the untrusted page DOM.
+      // Hand off to background.ts, which asks for the consent frame
+      // (passkey.html) to be mounted in the page's corner.
       const res = (await toBackground({ type: 'passkey:begin', request })) as
         | { started?: boolean }
         | undefined
@@ -669,8 +694,15 @@ export default defineContentScript({
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (sender.id !== chrome.runtime.id) return
 
-      // Passkey answer from background.ts (never from a tab/iframe).
+      // Passkey consent lifecycle from background.ts (never from a tab/iframe).
+      if (message?.type === 'passkey:mount' && !sender.tab) {
+        if (typeof message.ceremonyId === 'string' && message.ceremonyId) {
+          mountPasskey(message.ceremonyId)
+        }
+        return
+      }
       if (message?.type === 'passkey:answer' && !sender.tab) {
+        closePasskeyFrame()
         if (passkey?.id === message.id) {
           closePasskey(
             typeof message.answer === 'object' && message.answer !== null ? message.answer : {}
@@ -687,6 +719,7 @@ export default defineContentScript({
         ['inline', frame],
         ['save', saveFrame],
         ['offer', offerFrame],
+        ['passkey', passkeyFrame],
       ]).get(channel)
       if (!speaker || typeof message.token !== 'string' || tokens.get(speaker) !== message.token) {
         return
@@ -729,6 +762,20 @@ export default defineContentScript({
           break
         case 'offer:close':
           closeOffer()
+          break
+        case 'passkey:check':
+          void isVisible(passkeyFrame).then(sendResponse)
+          return true
+        case 'passkey:resize':
+          if (passkeyFrame && message.height > 0) {
+            passkeyFrame.style.height = `${clamp(Number(message.height), 40, window.innerHeight - 32)}px`
+            passkeyFrame.style.opacity = '1'
+            passkeyFrame.style.pointerEvents = 'auto'
+            recordRect(passkeyFrame)
+          }
+          break
+        case 'passkey:close':
+          closePasskeyFrame()
           break
         case 'inline:resize':
           frameHeight = clamp(Number(message.height) || 0, 40, MAX_HEIGHT)

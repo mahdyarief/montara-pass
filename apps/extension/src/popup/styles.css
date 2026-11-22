@@ -863,21 +863,17 @@ a.icon-button {
 
 /* ---------- inline menu (inline.html, framed under a login field) ---------- */
 
-:root[data-view='inline'] body {
-  width: auto;
-  height: auto;
-  background: var(--panel);
-}
-
-:root[data-view='inline'] #root {
-  height: auto;
-  overflow: visible;
-}
-
+:root[data-view='inline'] body,
 :root[data-view='passkey'] body {
   width: auto;
-  height: 100vh;
+  height: auto;
   background: var(--panel);
+}
+
+:root[data-view='inline'] #root,
+:root[data-view='passkey'] #root {
+  height: auto;
+  overflow: visible;
 }
 
 .inline {
