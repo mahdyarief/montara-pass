@@ -55,15 +55,15 @@ export function SheetFooter({
       ? `0 of ${count.format(total)}`
       : `${count.format(offset + 1)}–${count.format(offset + shown)} of ${count.format(total)}`
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-[9px]">
-      <div className="flex items-center gap-[7px]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.25">
+      <div className="flex items-center gap-1.75">
         <span aria-hidden className={caption}>
           Rows per page
         </span>
         <Select value={String(pageSize)} onValueChange={(value) => onPageSize(Number(value))}>
           <SelectPrimitive.Trigger
             aria-label={`Rows per page of ${label.replace(/ pages$/, '')}`}
-            className="bg-background hover:bg-hover flex h-(--control-h-sm) items-center gap-1 rounded-sm border px-2 font-mono text-micro font-medium transition-colors duration-[120ms] motion-reduce:transition-none"
+            className="bg-background hover:bg-hover flex h-(--control-h-sm) items-center gap-1 rounded-sm border px-2 font-mono text-micro font-medium transition-colors duration-120 motion-reduce:transition-none"
           >
             <SelectPrimitive.Value />
             <IconChevronDown aria-hidden className="text-muted-foreground size-2.5" />
@@ -158,7 +158,7 @@ export function RowLink({ label, ...props }: { label: string } & LinkProps) {
   return (
     <Link
       aria-label={label}
-      className="text-muted-foreground hover:text-foreground ml-auto flex size-3.5 items-center justify-center rounded-sm transition-colors duration-[120ms] motion-reduce:transition-none"
+      className="text-muted-foreground hover:text-foreground ml-auto flex size-3.5 items-center justify-center rounded-sm transition-colors duration-120 motion-reduce:transition-none"
       {...props}
     >
       <IconChevronRight aria-hidden className="size-3.5" />
