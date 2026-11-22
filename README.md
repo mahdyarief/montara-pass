@@ -203,8 +203,10 @@ docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
 
 The API is its own Go module, so it builds from `apps/api`; the UIs install
 from the workspace lockfile and build from the root. The API answers only
-under `/api`. Each UI is nginx serving its bundle and proxying `/api` to the
-API named by `API_UPSTREAM`, so the browser sees one origin for both.
+under `/api`, on its own domain (`api.`); each UI is nginx serving its
+bundle, with the API's origin baked in as `VITE_API_URL` at build time, so
+the browser calls the API cross-origin (`CORS_ALLOWED_ORIGINS` lists the UI
+origins).
 `--build-arg EDITION=community` on the API and the web UI builds the Community
 Edition (`montara-pass/api-community`, `montara-pass/web-ui-community`): one
 self-hosted user, no sign-up and no sharing, so it needs `SEED_ON_BOOT=true`
@@ -216,9 +218,8 @@ and `SUPER_USER`.
 `web-ui` and `admin-ui` images, built from this repository. In Dokploy, create
 a Compose service, set the compose path to `./deploy/docker-compose.yml`,
 paste `deploy/.env.example` into the Environment tab and fill it in, then add
-a domain for the `web-ui` service on port 8080 (the public URL) and one for
-`admin-ui` on port 8080. The API needs no domain: both UIs reach it inside the
-stack.
+three domains: `api` on port 8080 (the API's public origin), `web-ui` on port
+3000 and `admin-ui` on port 3001.
 
 ## Deploy web (Cloudflare Workers)
 

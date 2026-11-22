@@ -736,9 +736,10 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 						ClientSecret: cfg.Auth.GoogleClientSecret,
 						RedirectURL:  oauth2Callback(authConfig.BaseURL, "google"),
 					},
-					// OIDC is the admin panel's only: the callback derives from
-					// admin-base-url, and the gate below promotes to super user.
-					oidcProvider: oidcConfig(&oidcAdminEnabled, oauth2Callback(cfg.Auth.AdminBaseURL, oidcProvider)),
+					// OIDC is the admin panel's only: its callback is the API's
+					// own (the panel proxies nothing), and the gate below
+					// promotes to super user.
+					oidcProvider: oidcConfig(&oidcAdminEnabled, oauth2Callback(authConfig.BaseURL, oidcProvider)),
 				},
 			}),
 		),

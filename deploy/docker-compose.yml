@@ -1,14 +1,14 @@
 # Montara Pass on Dokploy: PostgreSQL 18, Redis, and one image per app.
-#   api       the Go API, under /api only (apps/api/deploy)
-#   web-ui    the web app on nginx, which proxies /api to `api` (apps/web-ui/deploy)
-#   admin-ui  the admin panel on nginx, which proxies /api to `api` (apps/admin-ui/deploy)
+#   api       the Go API, on its own domain, e.g. api.example.com (port 8080)
+#   web-ui    the web app on nginx, static only (apps/web-ui/deploy)
+#   admin-ui  the admin panel on nginx, static only (apps/admin-ui/deploy)
 #
 # In Dokploy: create a Compose service from this repository, set the compose
 # path to ./deploy/docker-compose.yml, paste deploy/.env.example into the
-# Environment tab and fill it in, then add a domain for the `web-ui` service on
-# port 3000 (the public URL, AUTH_BASE_URL) and, for the admin panel, another
-# for `admin-ui` on port 3001. The API needs no domain of its own: both UIs
-# reach it over the compose network, and visitors reach it through them.
+# Environment tab and fill it in, then add three domains: `api` on port 8080
+# (the API's public origin, API_PUBLIC_URL), `web-ui` on port 3000 and
+# `admin-ui` on port 3001. The UIs and the extension call the API on its own
+# origin, baked into their bundles at build time; no UI proxies /api.
 # Dokploy attaches a service to its Traefik network when a domain is added, so
 # no ports are published and no labels are written here.
 
@@ -69,8 +69,10 @@ services:
       MIGRATE_ON_BOOT: 'true'
       SEED_ON_BOOT: ${SEED_ON_BOOT:-false}
       SUPER_USER: ${SUPER_USER:-}
-      # The public https URL of this deployment; auth emails link to it.
-      AUTH_BASE_URL: ${AUTH_BASE_URL:?set AUTH_BASE_URL to the public URL}
+      # The API's public https origin (the `api` service's domain): auth
+      # emails link to it, and the Google, OIDC and webhook callbacks land on
+      # it. The UIs' VITE_API_URL is built from the same value.
+      AUTH_BASE_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin, e.g. https://api.example.com}
       # Required by the Cloud Edition, which refuses to start without them;
       # the Community Edition may leave both empty.
       FROM_ADDRESS: ${FROM_ADDRESS:-}
@@ -97,12 +99,12 @@ services:
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
-      # The web app and the admin panel proxy /api from their own origin, so
-      # cross-origin calls stay off — but the list also gates OAuth redirect_to,
-      # so the app origins belong here, e.g. https://app.example.com,https://admin.example.com
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-      # Requests arrive through Dokploy's Traefik and a UI's nginx. Without
-      # this every client shares a proxy's address and therefore one rate limit.
+      # The UIs call the API cross-origin, so their origins must be here; the
+      # list also gates OAuth redirect_to. Both UI origins, e.g.
+      # https://app.example.com,https://admin.example.com
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?set CORS_ALLOWED_ORIGINS to both UI origins}
+      # Requests arrive through Dokploy's Traefik. Without this every client
+      # shares a proxy's address and therefore one rate limit.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       SENTRY_DSN: ${SENTRY_DSN:-}
       # Cloud Edition billing through Lemon Squeezy; empty leaves checkout off.
@@ -114,6 +116,10 @@ services:
       # IDR billing through BorderPay; empty leaves IDR checkout off.
       BORDERPAY_API_KEY: ${BORDERPAY_API_KEY:-}
       BORDERPAY_WEBHOOK_TOKEN: ${BORDERPAY_WEBHOOK_TOKEN:-}
+      # Where a finished payment returns the user: a web-ui route, so the
+      # app's origin, not the API's. Default <AUTH_BASE_URL>/billing would
+      # land on the API host.
+      BORDERPAY_RETURN_URL: ${BORDERPAY_RETURN_URL:-}
       # The client's country header from the proxy in front (CF-IPCountry):
       # Indonesia buys only the IDR plans, elsewhere only the USD ones.
       COUNTRY_HEADER: ${COUNTRY_HEADER:-}
@@ -128,16 +134,18 @@ services:
       dockerfile: apps/web-ui/deploy/Dockerfile
       args:
         VITE_APP_NAME: ${VITE_APP_NAME:-Montara Pass}
+        # The API's public origin, baked into the bundle: the browser calls
+        # the API cross-origin. Must match the api service's AUTH_BASE_URL.
+        VITE_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
         # Cloudflare Turnstile's public site key, matching TURNSTILE_SECRET;
         # empty shows no widget.
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
         # Must match the api service's EDITION.
         EDITION: ${EDITION:-cloud}
     restart: unless-stopped
-    depends_on:
-      - api
     environment:
-      API_UPSTREAM: http://api:8080
+      # Only the CSP's connect-src reads it, so the API may be fetched.
+      API_PUBLIC_URL: ${API_PUBLIC_URL}
     expose:
       - '3000'
 
@@ -147,11 +155,10 @@ services:
       dockerfile: apps/admin-ui/deploy/Dockerfile
       args:
         VITE_APP_NAME: ${ADMIN_APP_NAME:-Montara Pass Admin}
+        VITE_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
     restart: unless-stopped
-    depends_on:
-      - api
     environment:
-      API_UPSTREAM: http://api:8080
+      API_PUBLIC_URL: ${API_PUBLIC_URL}
     expose:
       - '3001'
 

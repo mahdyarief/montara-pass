@@ -19,4 +19,5 @@ Query, Form and Table, and Tailwind 4.
   `src/types`: the rest of the app. `@/` points at `src/`.
 
 In production there is no Node server: `deploy/Dockerfile` builds `dist/` into
-an nginx image, which serves it and proxies `/api` to the API (`API_UPSTREAM`).
+an nginx image that serves it as a static site. The API lives on its own
+origin, baked in as `VITE_API_URL` at build time.

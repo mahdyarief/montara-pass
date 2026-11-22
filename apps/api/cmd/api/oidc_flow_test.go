@@ -68,7 +68,7 @@ type redirectSignIn struct {
 //     and the passkey step answers 404 for an account without passkeys;
 //   - a sign-in over another user's session cookie makes its own account
 //     instead of linking to that user;
-//   - the admin panel's provider comes back on its own origin;
+//   - the admin panel's provider calls back on the API's own origin;
 //   - the browser extension's identity window gets its result in the
 //     redirect's fragment (extensionFlow).
 func oidcFlow(t *testing.T, base *app.Application) {
@@ -134,7 +134,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 			t.Fatalf("authorize %s: %d %s", provider, resp.StatusCode, raw)
 		}
 		u, _ := url.Parse(authz.AuthURL)
-		if got := u.Query().Get("redirect_uri"); provider == oidcProvider && got != oauth2Callback(cfg.Auth.AdminBaseURL, oidcProvider) {
+		if got := u.Query().Get("redirect_uri"); provider == oidcProvider && got != oauth2Callback(cfg.Auth.BaseURL, oidcProvider) {
 			t.Fatalf("admin redirect_uri = %q", got)
 		}
 		cookies := []string{}

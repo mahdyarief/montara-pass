@@ -115,7 +115,7 @@ func parseFlag(cfg *config.Config) {
 	flag.BoolVar(&cfg.Auth.OIDC.RequireEmailVerified, "oidc-require-email-verified", envBool("OIDC_REQUIRE_EMAIL_VERIFIED", true), "Let in, and make admins of, only OIDC sign-ins whose email the provider verified")
 	flag.BoolVar(&cfg.Auth.OIDC.AutoProvision, "oidc-auto-provision", envBool("OIDC_AUTO_PROVISION", true), "Create an account for an OIDC sign-in whose email no account has (false refuses it)")
 	flag.BoolVar(&cfg.Auth.OIDC.DisablePasswordLogin, "oidc-disable-password-login", envBool("OIDC_DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in while OIDC is configured (makes SSO the only way in)")
-	flag.StringVar(&cfg.Auth.AdminBaseURL, "admin-base-url", envString("ADMIN_BASE_URL", ""), "Public URL of the admin panel, e.g. https://admin.example.com: its OIDC sign-in comes back there (empty: no OIDC for the admin panel)")
+	flag.StringVar(&cfg.Auth.AdminBaseURL, "admin-base-url", envString("ADMIN_BASE_URL", ""), "Public URL of the admin panel, e.g. https://admin.example.com (empty: no OIDC sign-in for the admin panel)")
 	flag.BoolVar(&cfg.Auth.DisablePasswordLogin, "disable-password-login", envBool("DISABLE_PASSWORD_LOGIN", false), "Refuse email and password sign-in: Google, OIDC and passkeys are the ways in (needs Google or OIDC)")
 	flag.StringVar(&cfg.Auth.ExtensionIDs, "extension-ids", envString("EXTENSION_IDS", ""), "Comma-separated browser extension IDs that may sign in with Google or OIDC: Chrome and Edge extension IDs, Firefox add-on IDs (empty: the published Firefox add-ons)")
 	flag.StringVar(&cfg.Auth.TurnstileSecret, "turnstile-secret", envString("TURNSTILE_SECRET", ""), "Cloudflare Turnstile secret key guarding sign-up and password reset (empty disables the check)")

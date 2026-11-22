@@ -17,8 +17,9 @@ import (
 	"montara-pass/api/internal/config"
 )
 
-// OIDC sign-in is the admin panel's only: the one provider finishes the
-// redirect on the panel's own origin (which proxies /api).
+// OIDC sign-in is the admin panel's only: the one provider's callback lands
+// on this API's own origin, and the post-sign-in redirect carries the user
+// back to the panel's redirect_to.
 const oidcProvider = "oidc"
 
 // oauth2Callback is a provider's callback URL on an app's public origin; it

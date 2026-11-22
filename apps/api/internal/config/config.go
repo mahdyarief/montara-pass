@@ -93,9 +93,9 @@ type ConfigAuth struct {
 	GoogleClientSecret string
 	// OIDC is sign-in through any OpenID Connect provider with discovery.
 	OIDC ConfigOIDC
-	// AdminBaseURL is the admin panel's public URL. Its OIDC sign-in comes
-	// back there, since the panel proxies /api from its own origin. Empty: no
-	// OIDC for the admin panel.
+	// AdminBaseURL is the admin panel's public URL; a non-empty value turns
+	// OIDC sign-in on for it (the provider's callback is this API's own).
+	// Empty: no OIDC for the admin panel.
 	AdminBaseURL string
 	// DisablePasswordLogin refuses email and password sign-in and everything
 	// under /email-password: sign-up, reset, email change. Google, OIDC and

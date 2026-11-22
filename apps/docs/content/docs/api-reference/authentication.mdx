@@ -66,8 +66,8 @@ GET /api/v1/auth/oauth2/authorize/{google|oidc|oidc-admin}?redirect_to=/auth/cal
 ```
 
 answers `{ "auth_url": "…" }` and sets the flow cookies. `redirect_to` is a
-path: each provider calls back on its app's own origin (`oidc` on
-`AUTH_BASE_URL`, `oidc-admin` on `ADMIN_BASE_URL`). The callback then redirects
+path: every provider calls back on the API's own origin (`AUTH_BASE_URL`).
+The callback then redirects
 to one of:
 
 | Location | Means |
