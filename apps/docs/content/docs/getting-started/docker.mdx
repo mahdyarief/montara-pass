@@ -72,7 +72,7 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 | `EDITION` | `cloud` | Must match the API image's. Tag a `community` build `montara-pass/web-ui-community` |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI |
 | `VITE_TURNSTILE_SITE_KEY` | empty | Cloudflare Turnstile's public site key; empty shows no widget |
-| `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — only when something else proxies `/v1` in front of this nginx |
+| `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — for a deploy that serves both from one origin |
 
 ## Admin panel
 

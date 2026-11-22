@@ -84,8 +84,8 @@ export async function confirmTotp(totpToken: string, code: string) {
  * The link opens on the API's origin. A relative path needs no trusted origin
  * there; only a split-origin setup (which lists this app in the API's
  * CORS_ALLOWED_ORIGINS anyway) needs the absolute address. In dev the API's
- * origin is the Go server behind Vite's proxy, not this page, so the address
- * is always absolute.
+ * origin (localhost:8080) is not this page's, so the address is always
+ * absolute.
  */
 function emailLinkCallback(path: string): string {
   return !import.meta.env.DEV && env.VITE_API_URL === window.location.origin

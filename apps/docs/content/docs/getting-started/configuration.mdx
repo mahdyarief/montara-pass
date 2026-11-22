@@ -33,7 +33,7 @@ flag of the same name in kebab-case (`go run ./cmd/api -h`).
 | `OIDC_ISSUER` | none | OIDC issuer URL with a discovery document (Pocket ID, Keycloak, Authentik). Empty disables OIDC sign-in; an issuer that cannot be reached at boot turns it off with a log line. |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | none | The OIDC client. All three come together. |
 | `OIDC_NAME` | `SSO` | What the OIDC button says, e.g. `Pocket ID`. |
-| `OIDC_REDIRECT_URL` | derived | The web app's OIDC callback, when a proxy rewrites the host. Default `AUTH_BASE_URL/v1/auth/oauth2/callback/oidc`. |
+
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | Only a sign-in whose email the provider verified gets in, and only such one is made an admin. |
 | `OIDC_AUTO_PROVISION` | `true` | Create an account for an OIDC email no account has (Cloud Edition). `false` refuses it with `error=no-access` and keeps nothing. |
 | `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | With OIDC configured, `true` refuses email and password sign-in (`/email-password/*` answers 404) and both apps hide the form. `DISABLE_PASSWORD_LOGIN` does the same and counts Google too. |
@@ -72,9 +72,8 @@ bundle.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_API_URL` | empty | The API's public origin (e.g. `https://api.example.com`), baked into the bundle. Empty in development, where Vite proxies `/v1`. |
+| `VITE_API_URL` | none | The API's public origin (e.g. `https://api.example.com`), baked into the bundle and called cross-origin. `http://localhost:8080` in development; the local API's `CORS_ALLOWED_ORIGINS` must list the app's origin. |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI. |
-| `VITE_API_PROXY_TARGET` | `http://localhost:8080` | Development only: where the Vite dev server proxies `/v1`. |
 
 ## Browser extension
 

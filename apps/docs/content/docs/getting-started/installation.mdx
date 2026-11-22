@@ -48,10 +48,11 @@ bun run dev         # everything in parallel
 `http://localhost:8080/health` answers `{"data":{"status":"ok","version":"dev"}}` when the API
 and its database are up.
 
-<Callout title="One origin, no CORS" type="info">
-  The Vite dev server proxies `/v1` to the API, so the browser only ever talks
-  to `http://localhost:3000`. Start the API first; if it is not on port 8080,
-  set `VITE_API_PROXY_TARGET` when starting the app.
+<Callout title="Cross-origin, even in development" type="info">
+  The app calls the API on `VITE_API_URL` (`http://localhost:8080`), just as
+  it does in production: the local API's `CORS_ALLOWED_ORIGINS` must list
+  `http://localhost:3000` (and `http://localhost:3001` for the admin panel).
+  Start the API first.
 </Callout>
 
 ## First account

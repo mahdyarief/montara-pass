@@ -28,8 +28,8 @@ bun run migrate:up
 ## Development
 
 ```sh
-bun run dev:web-ui   # http://localhost:3000, proxies /v1 to the API on :8080
-bun run dev:admin-ui   # http://localhost:3001, proxies /v1 to the API on :8080
+bun run dev:web-ui   # http://localhost:3000, calls the API on :8080 (VITE_API_URL)
+bun run dev:admin-ui   # http://localhost:3001, calls the API on :8080 (VITE_API_URL)
 bun run dev:main-web   # http://localhost:5173 (Workers runtime via @cloudflare/vite-plugin)
 bun run dev:api      # http://localhost:8080/health
 bun run dev          # everything in parallel

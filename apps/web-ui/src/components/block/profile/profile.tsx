@@ -126,7 +126,7 @@ export default function ProfileBlock() {
                 <span className="text-subtle-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
                   Login method
                 </span>
-                <span className="bg-card inline-flex h-[22px] items-center rounded-sm px-2 font-mono text-[10px] font-medium tracking-[0.06em] uppercase">
+                <span className="bg-card inline-flex h-5.5 items-center rounded-sm px-2 font-mono text-[10px] font-medium tracking-[0.06em] uppercase">
                   {METHOD_LABEL[method]}
                 </span>
               </div>
