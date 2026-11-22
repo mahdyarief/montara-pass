@@ -16,7 +16,13 @@ export const Route = createFileRoute('/(app)')({
       staleTime: Infinity,
     })
     if (!superUser) {
-      await signOut()
+      // A failed sign-out (nothing was signed in on the panel's own
+      // session) must not keep a signed-out visitor from the sign-in page.
+      try {
+        await signOut()
+      } catch {
+        // There was nothing to sign out of; that is the point.
+      }
       queryClient.clear()
       throw redirect({ to: SIGN_IN_PATH, replace: true })
     }

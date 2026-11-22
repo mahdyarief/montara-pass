@@ -141,6 +141,7 @@ func routes(r *fiber.App, app *app.Application) {
 	}
 
 	r.Use(authBasePath,
+		sessionAudience(app.Config.Auth.AdminBaseURL),
 		middlewares.RateLimit("auth", authRateLimit, exemptLoopback, exemptIPs, store),
 		middlewares.RateLimitEmail("auth-email", authEmailRateLimit, store),
 		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth, m), store),

@@ -2,6 +2,7 @@ package config
 
 import (
 	"log"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,22 @@ func Community() bool {
 // SessionCookieName is the cookie Authula issues on sign-in; the API's
 // authorization middleware reads the same cookie.
 const SessionCookieName = "authula.session_token"
+
+// AdminSessionCookieName is the session cookie the admin panel's sign-in
+// mints instead. Both cookies live on this one origin, so a browser carries
+// them together; the request's Origin header says which one a call may use.
+const AdminSessionCookieName = "authula.admin_session_token"
+
+// SessionCookieFor answers the session cookie name a request's audience
+// uses: the admin panel's when the call is from its origin, the app's
+// otherwise. A page cannot forge its Origin header, so it — not the cookie
+// jar, which holds both — decides which session a browser request may use.
+func SessionCookieFor(adminBaseURL, origin string) string {
+	if admin := strings.TrimSuffix(adminBaseURL, "/"); admin != "" && origin == admin {
+		return AdminSessionCookieName
+	}
+	return SessionCookieName
+}
 
 type Config struct {
 	App     ConfigApp
