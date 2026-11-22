@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.16.0](https://github.com/montara-project/montara-pass/compare/v2.15.0...v2.16.0) (2026-11-22)
+
+### Bug Fixes
+
+* isolate admin and app sessions into separate cookies ([774603a](https://github.com/montara-project/montara-pass/commit/774603a01104ba0fe447768800a51c4874670f56))
+
 ## [2.15.0](https://github.com/montara-project/montara-pass/compare/v2.14.0...v2.15.0) (2026-11-22)
 
 ### Features
