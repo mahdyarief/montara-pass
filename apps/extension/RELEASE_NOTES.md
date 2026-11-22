@@ -11,6 +11,31 @@ headings and no HTML, so a `##` line would show literally. It holds 3000
 characters. AMO shows what is pasted there on the add-on's Version history
 page, and Firefox shows it in the Release Notes tab of `about:addons`.
 
+## 2.15.0 (2026-11-22)
+
+**New**
+
+- **An item can change between a login and a passkey.** Editing one of
+  either type offers both in the type field: a login kept as a passkey
+  drops its password, a passkey kept as a login asks for one. The other
+  item types stay as they are.
+
+**Improved**
+
+- **The passkey prompt is part of the page again.** "Save a passkey?"
+  and "Sign in with a passkey" appear in the page's corner, drawn like
+  the prompt that offers to keep a login, instead of a separate window.
+
+**Fixed**
+
+- **A passkey item saves.** Keeping one — from a site's request or by
+  hand — failed on the server; it is kept now.
+
+**Also**
+
+- The permissions the add-on asks for are unchanged, so updating does not
+  ask again.
+
 ## 2.13.0 (2026-11-22)
 
 **New**
