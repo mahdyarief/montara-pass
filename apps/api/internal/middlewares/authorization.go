@@ -110,9 +110,11 @@ func (m *Middlewares) bearerSession(c fiber.Ctx) (userID, sessionID string) {
 	return actor.ID, sessionID
 }
 
-// cookieSession returns the user and session of a live session cookie, or "".
+// cookieSession returns the user and session of a live session cookie, or
+// "". The admin panel's calls read its own cookie (see SessionCookieFor):
+// a session the app minted never signs a request from the panel's origin.
 func (m *Middlewares) cookieSession(c fiber.Ctx) (userID, sessionID string) {
-	token := c.Cookies(config.SessionCookieName)
+	token := c.Cookies(config.SessionCookieFor(m.app.Config.Auth.AdminBaseURL, c.Get(fiber.HeaderOrigin)))
 	if token == "" {
 		return "", ""
 	}

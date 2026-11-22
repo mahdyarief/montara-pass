@@ -153,7 +153,7 @@ function Pair({
           title={title}
           className={cn(
             // A narrow table wraps it, so the whole value can be read without a pointer to hover.
-            'truncate @max-[560px]:whitespace-normal @max-[560px]:[overflow-wrap:anywhere]',
+            'truncate @max-[560px]:whitespace-normal @max-[560px]:wrap-anywhere',
             mono
               ? 'font-mono text-xs tracking-[0.2px] tabular-nums'
               : 'text-meta leading-[1.4] font-semibold'
