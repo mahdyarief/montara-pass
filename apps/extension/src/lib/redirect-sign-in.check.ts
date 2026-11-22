@@ -37,7 +37,7 @@ assert.equal(parseRedirectResult('not a url').kind, 'error')
 const authorize = new URL(authorizeUrl('https://api.example', 'google', back))
 assert.equal(
   authorize.origin + authorize.pathname,
-  'https://api.example/api/v1/auth/oauth2/authorize/google'
+  'https://api.example/v1/auth/oauth2/authorize/google'
 )
 assert.equal(authorize.searchParams.get('mode'), 'redirect')
 assert.equal(authorize.searchParams.get('redirect_to'), back)

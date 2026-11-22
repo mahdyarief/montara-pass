@@ -50,7 +50,7 @@ import (
 
 // authBasePath is where the Authula handler is mounted on the Fiber app;
 // every Authula route (and route mapping below) lives under it.
-const authBasePath = apiPrefix + "/v1/auth"
+const authBasePath = v1Prefix + "/auth"
 
 var (
 	sessionAuth         = sessionplugin.HookIDSessionAuth.String()

@@ -19,9 +19,9 @@ import (
 	"montara-pass/api/internal/models"
 )
 
-// apiPrefix scopes every endpoint, so the web app can own the rest of the
-// origin: its pages and static assets never collide with a route.
-const apiPrefix = "/api"
+// v1Prefix scopes every endpoint: the API lives on its own origin (e.g.
+// api.example.com), so no path prefix separates it from a web app.
+const v1Prefix = "/v1"
 
 // Request budgets per minute. Per IP: tight on the auth routes, loose on the
 // rest of the API. Per email address on the auth routes, and per IP on the
@@ -64,7 +64,7 @@ var guessPaths = []string{
 	authBasePath + "/totp/disable",
 	authBasePath + "/email-password/request-email-change",
 	// Adding a passkey checks the account password first.
-	apiPrefix + "/v1/passkeys/register/begin",
+	v1Prefix + "/passkeys/register/begin",
 }
 
 // failedAttempt reports whether a request counts against its IP: a wrong
@@ -77,7 +77,7 @@ func failedAttempt(c fiber.Ctx, status int) bool {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return slices.Contains(guessPaths, c.Path()) || strings.HasPrefix(c.Path(), authBasePath+"/magic-link/") ||
 			// A wrong account password on a master password change.
-			(c.Method() == fiber.MethodPut && strings.TrimSuffix(c.Path(), "/") == apiPrefix+"/v1/keys")
+			(c.Method() == fiber.MethodPut && strings.TrimSuffix(c.Path(), "/") == v1Prefix+"/keys")
 	}
 	return false
 }
@@ -100,7 +100,7 @@ func routes(r *fiber.App, app *app.Application) {
 	if kv == nil {
 		kv = middlewares.NewIPKV(store)
 	}
-	r.Use(apiPrefix, middlewares.IPBlock(middlewares.IPBlockConfig{
+	r.Use("/", middlewares.IPBlock(middlewares.IPBlockConfig{
 		MaxFailures: ipBlockMaxFailures,
 		Window:      ipBlockWindow,
 		BlockFor:    ipBlockFor,
@@ -120,10 +120,9 @@ func routes(r *fiber.App, app *app.Application) {
 		},
 	}, kv, app.Logger))
 
-	// The API answers only under apiPrefix; the web app is its own image
-	// (apps/web-ui/deploy), whose nginx proxies /api here.
-	api := r.Group(apiPrefix)
-	api.Get("/health", h.Health.Check)
+	// The API owns its whole origin; the UIs and the extension call it
+	// cross-origin.
+	r.Get("/health", h.Health.Check)
 
 	// Authula: email & password, Google OAuth2 and magic-link sign-in,
 	// plus GET /me and POST /sign-out, all under authBasePath. The limiter
@@ -149,7 +148,7 @@ func routes(r *fiber.App, app *app.Application) {
 		fiberadapter.New(fiberadapter.Config{Handler: app.Auth.Handler()}),
 	)
 
-	v1 := api.Group("/v1", middlewares.RateLimit("api", apiRateLimit, exemptLoopback, exemptIPs, store))
+	v1 := r.Group(v1Prefix, middlewares.RateLimit("api", apiRateLimit, exemptLoopback, exemptIPs, store))
 
 	// A write that carries an Idempotency-Key is run once, however often it
 	// is sent. It needs the user, so it goes after Authorization.
@@ -250,9 +249,9 @@ func routes(r *fiber.App, app *app.Application) {
 		billing.Post("/borderpay/webhook", h.Billing.BorderPayWebhook)
 	}
 
-	// An unknown path under apiPrefix answers JSON, in the API's own envelope.
-	// Registered last, so every real route matches first.
-	r.Use(apiPrefix, func(c fiber.Ctx) error {
+	// An unknown path answers JSON, in the API's own envelope. Registered
+	// last, so every real route matches first.
+	r.Use("/", func(c fiber.Ctx) error {
 		return apperr.ErrNotFound
 	})
 }

@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 
-import { APP_URL } from "@/components/links";
+import { API_URL, APP_URL } from "@/components/links";
 import { formatAmount, type Tier, TIERS } from "@/components/pricing/plans";
 
 /**
@@ -17,7 +17,7 @@ import { formatAmount, type Tier, TIERS } from "@/components/pricing/plans";
  * amounts and names replace the authored ones.
  */
 
-/** A plan as `GET /api/v1/plans` serves it (apps/api internal/models/billing.go); only the fields the site reads. */
+/** A plan as `GET /v1/plans` serves it (apps/api internal/models/billing.go); only the fields the site reads. */
 interface Plan {
   code: string;
   billing: "recurring" | "one_time";
@@ -112,7 +112,7 @@ function fromPlan(plan: Plan): Tier {
  */
 export async function getTiers(): Promise<Tier[]> {
   try {
-    const res = await fetch(`${APP_URL}/api/v1/plans`, { next: { revalidate: 300 } });
+    const res = await fetch(`${API_URL}/v1/plans`, { next: { revalidate: 300 } });
     if (!res.ok) return TIERS;
     const plans = ((await res.json()) as { data?: Plan[] }).data;
     return plans?.length ? [...FREE_TIERS, ...plans.map(fromPlan)] : TIERS;

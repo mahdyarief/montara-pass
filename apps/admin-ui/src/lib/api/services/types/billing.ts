@@ -12,8 +12,8 @@ export type BillingListParams = PaginateDto & {
 
 /**
  * The plans are the Lemon Squeezy store's catalog, so the admin reads and
- * syncs them and never writes one: POST /api/v1/plans and PUT
- * /api/v1/plans/:id are gone (montara-pass v2.0.0).
+ * syncs them and never writes one: POST /v1/plans and PUT
+ * /v1/plans/:id are gone (montara-pass v2.0.0).
  */
 export type PlanResources = {
   /** Every plan, retired ones included (super user only); not paged. */

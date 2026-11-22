@@ -8,7 +8,7 @@
 # Environment tab and fill it in, then add three domains: `api` on port 8080
 # (the API's public origin, API_PUBLIC_URL), `web-ui` on port 3000 and
 # `admin-ui` on port 3001. The UIs and the extension call the API on its own
-# origin, baked into their bundles at build time; no UI proxies /api.
+# origin, baked into their bundles at build time; no UI proxies the API.
 # Dokploy attaches a service to its Traefik network when a domain is added, so
 # no ports are published and no labels are written here.
 
@@ -124,7 +124,7 @@ services:
       # Indonesia buys only the IDR plans, elsewhere only the USD ones.
       COUNTRY_HEADER: ${COUNTRY_HEADER:-}
     # The image is distroless (no shell, no wget), so nothing is checked
-    # here; GET /api/health answers 503 when the database is unreachable.
+    # here; GET /health answers 503 when the database is unreachable.
     expose:
       - '8080'
 

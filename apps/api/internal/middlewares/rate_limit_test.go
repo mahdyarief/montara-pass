@@ -66,4 +66,3 @@ func TestRateLimitKeyCallsKeyOnceAndIsolatesStack(t *testing.T) {
 		t.Fatalf("key function called (%d, %d) times across 3 requests, want (3, 3)", firstCalls, secondCalls)
 	}
 }
-

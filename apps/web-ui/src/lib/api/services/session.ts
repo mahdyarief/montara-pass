@@ -3,7 +3,7 @@ import type { ApiItemResponse } from '@montara-pass/shared/types/api'
 
 import { request } from '../client-fetch'
 
-const path = '/api/v1/sessions'
+const path = '/v1/sessions'
 
 /** The devices signed in to the account, and signing them out. */
 export const sessionServices = {

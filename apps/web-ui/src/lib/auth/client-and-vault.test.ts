@@ -76,14 +76,14 @@ afterEach(() => {
 
 describe('web-ui 401 handling', () => {
   test('sessionExpired excludes password, totp, passkey, and token routes', () => {
-    expect(sessionExpired('/api/v1/auth/email-password/sign-in')).toBe(false)
-    expect(sessionExpired('/api/v1/auth/totp/verify')).toBe(false)
-    expect(sessionExpired('/api/v1/auth/passkey/second-factor/verify')).toBe(false)
-    expect(sessionExpired('/api/v1/auth/token')).toBe(false)
-    expect(sessionExpired('/api/v1/auth/token/refresh')).toBe(false)
+    expect(sessionExpired('/v1/auth/email-password/sign-in')).toBe(false)
+    expect(sessionExpired('/v1/auth/totp/verify')).toBe(false)
+    expect(sessionExpired('/v1/auth/passkey/second-factor/verify')).toBe(false)
+    expect(sessionExpired('/v1/auth/token')).toBe(false)
+    expect(sessionExpired('/v1/auth/token/refresh')).toBe(false)
 
-    expect(sessionExpired('/api/v1/items')).toBe(true)
-    expect(sessionExpired('/api/v1/auth/me')).toBe(true)
+    expect(sessionExpired('/v1/items')).toBe(true)
+    expect(sessionExpired('/v1/auth/me')).toBe(true)
   })
 
   test('does not redirect or clear tokens on 401 from /passkey/ or /token', async () => {
@@ -96,13 +96,13 @@ describe('web-ui 401 handling', () => {
         headers: { 'Content-Type': 'application/json' },
       })) as unknown as typeof fetch
 
-    await expect(request('POST', '/api/v1/auth/passkey/second-factor/verify')).rejects.toThrow(
+    await expect(request('POST', '/v1/auth/passkey/second-factor/verify')).rejects.toThrow(
       'wrong passkey'
     )
     expect(assignedUrl).toBeNull()
     expect(getStoredAccessToken()).toBe('acc-1')
 
-    await expect(request('POST', '/api/v1/auth/token')).rejects.toThrow('wrong passkey')
+    await expect(request('POST', '/v1/auth/token')).rejects.toThrow('wrong passkey')
     expect(assignedUrl).toBeNull()
     expect(getStoredAccessToken()).toBe('acc-1')
   })
@@ -120,7 +120,7 @@ describe('web-ui 401 handling', () => {
         idem: headers.get('Idempotency-Key'),
       })
 
-      if (url.endsWith('/api/v1/auth/token/refresh')) {
+      if (url.endsWith('/v1/auth/token/refresh')) {
         return new Response(JSON.stringify({ access_token: 'fresh-acc', refresh_token: 'ref-2' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -132,7 +132,7 @@ describe('web-ui 401 handling', () => {
       return new Response(JSON.stringify({ data: { ok: true } }), { status: 200 })
     }) as unknown as typeof fetch
 
-    const res = await request<{ data: { ok: boolean } }>('POST', '/api/v1/items', { body: {} })
+    const res = await request<{ data: { ok: boolean } }>('POST', '/v1/items', { body: {} })
     expect(res.data.ok).toBe(true)
     expect(getStoredAccessToken()).toBe('fresh-acc')
     expect(getStoredRefreshToken()).toBe('ref-2')
@@ -146,13 +146,13 @@ describe('web-ui 401 handling', () => {
     setAuthTokens({ accessToken: 'expired-acc', refreshToken: 'bad-ref' })
 
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      if (String(input).endsWith('/api/v1/auth/token/refresh')) {
+      if (String(input).endsWith('/v1/auth/token/refresh')) {
         return new Response(JSON.stringify({ message: 'invalid refresh token' }), { status: 400 })
       }
       return new Response(JSON.stringify({ message: 'unauthorized' }), { status: 401 })
     }) as unknown as typeof fetch
 
-    await expect(request('GET', '/api/v1/items')).rejects.toThrow('unauthorized')
+    await expect(request('GET', '/v1/items')).rejects.toThrow('unauthorized')
     expect(getStoredAccessToken()).toBeNull()
     expect(getStoredRefreshToken()).toBeNull()
     expect(assignedUrl).toBe('/sign-in')

@@ -327,22 +327,20 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
                     {selfHosted ? 'The address of your server' : 'The Montara Pass server'}
                   </span>
                 </span>
-                {/* The API lives under /api of the server; only the origin is kept. */}
+                {/* Only the origin is kept; the API's routes are under /v1. */}
                 {selfHosted ? (
                   <form.AppField
                     name="apiUrl"
                     children={(field) => (
                       <field.Input
                         id="set-api"
-                        placeholder={
-                          DEV ? 'http://localhost:8080' : 'https://vault.example.com/api'
-                        }
+                        placeholder={DEV ? 'http://localhost:8080' : 'https://api.example.com'}
                       />
                     )}
                   />
                 ) : (
                   // The server every release knows: shown, not asked for.
-                  <input id="set-api" value={`${DEFAULT_SETTINGS.apiUrl}/api`} disabled readOnly />
+                  <input id="set-api" value={DEFAULT_SETTINGS.apiUrl} disabled readOnly />
                 )}
               </label>
             </>

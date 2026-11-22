@@ -194,7 +194,7 @@ async function unwrapVaultKey(
 }
 
 /**
- * Create a new user's key set: what POST /api/v1/keys stores, and the unlocked
+ * Create a new user's key set: what POST /v1/keys stores, and the unlocked
  * keys to start working with.
  */
 export async function createUserKeys(

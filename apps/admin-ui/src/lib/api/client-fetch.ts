@@ -23,6 +23,10 @@ const TIME_OUT = 60_000
 export const api = axios.create({
   baseURL: env.VITE_API_URL,
   timeout: TIME_OUT,
+  // The OIDC sign-in's session and TOTP-pending cookies are HttpOnly on the
+  // API's origin: axios defaults to sending no credentials cross-origin, so
+  // POST /v1/auth/token would see no session cookie without this.
+  withCredentials: true,
 })
 
 api.interceptors.request.use((config) => {

@@ -4,7 +4,7 @@ import type { ApiItemResponse } from '@montara-pass/shared/types/api'
 
 import { request } from '../client-fetch'
 
-const path = '/api/v1/keys'
+const path = '/v1/keys'
 
 export const keyServices = {
   /** 404 until the signed-in user has set up a vault. */

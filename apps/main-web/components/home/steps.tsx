@@ -5,7 +5,7 @@ const steps = [
   {
     icon: ServerIcon,
     title: "Deploy",
-    body: "Run the Compose stack. The server waits for PostgreSQL, applies its migrations and answers on /api/health.",
+    body: "Run the Compose stack. The server waits for PostgreSQL, applies its migrations and answers on /health.",
   },
   {
     icon: KeyRoundIcon,

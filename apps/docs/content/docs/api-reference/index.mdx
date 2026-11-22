@@ -5,14 +5,12 @@ description: What every route of the API has in common.
 
 ## Base URL and versions
 
-Every endpoint starts with `/api`, which keeps the API apart from the web
-app's pages on the same origin: the web app's nginx proxies `/api` to the API
-and serves everything else. Application routes are
-versioned under `/api/v1`; `GET /api/health` pings the database, reports
+The API owns its own origin (e.g. `api.example.com`); the web app, the admin
+panel and the browser extension call it cross-origin, so there is no path
+prefix to keep them apart. Application routes are
+versioned under `/v1`; `GET /health` pings the database, reports
 the release the binary was built from, and answers `503` when the database
-cannot be reached. An unknown path under `/api` answers a JSON
-`404`. Everything outside `/api` belongs to the web app when the server ships
-with it.
+cannot be reached. An unknown path answers a JSON `404`.
 
 ## Authentication
 
@@ -28,7 +26,7 @@ The web app and the extension both use the bearer token. See
 
 ## Response envelope
 
-Every `/api/v1` route outside `/api/v1/auth` answers with the same envelope. `metadata`
+Every `/v1` route outside `/v1/auth` answers with the same envelope. `metadata`
 and `message` are left out when empty.
 
 ```json
@@ -40,7 +38,7 @@ and `message` are left out when empty.
 ```
 
 <Callout type="info">
-  Routes under `/api/v1/auth` are served by Authula and are **not** enveloped: they
+  Routes under `/v1/auth` are served by Authula and are **not** enveloped: they
   answer with their own shapes.
 </Callout>
 
@@ -88,8 +86,8 @@ Limits are per client IP, per minute:
 
 | Routes | Requests per minute |
 | --- | --- |
-| `/api/v1/auth/*` | 30 |
-| everything else under `/api/v1` | 120 |
+| `/v1/auth/*` | 30 |
+| everything else under `/v1` | 120 |
 
 In `development`, loopback is exempt. With `REDIS_URL` set every instance of
 the API counts against the same budget; without it the counters are kept in
@@ -97,7 +95,7 @@ memory and each instance has its own.
 
 ## Idempotency
 
-A write under `/api/v1` that needs a signed-in user may carry a key the
+A write under `/v1` that needs a signed-in user may carry a key the
 client makes up, and is then run only once:
 
 ```http

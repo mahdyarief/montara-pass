@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 
-# The Go API and its migrate binary. It answers only under /api: the web app
-# and the admin panel are images of their own (apps/web-ui/deploy,
-# apps/admin-ui/deploy), whose nginx proxies /api here.
+# The Go API and its migrate binary. It owns its own origin (e.g.
+# api.example.com): the web app and the admin panel are images of their own
+# (apps/web-ui/deploy, apps/admin-ui/deploy) whose bundles call it
+# cross-origin.
 #
 # Build context: apps/api (it is its own Go module; apps/api/.dockerignore)
 #   docker build -f apps/api/deploy/Dockerfile -t montara-pass/api apps/api
@@ -22,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY . .
 ARG TARGETOS TARGETARCH
-# APP_VERSION is the release tag (set by release.yml), reported by /api/health.
+# APP_VERSION is the release tag (set by release.yml), reported by /health.
 ARG APP_VERSION=dev
 ARG EDITION=cloud
 # The migrations are embedded in both binaries, so no SQL files ship separately.

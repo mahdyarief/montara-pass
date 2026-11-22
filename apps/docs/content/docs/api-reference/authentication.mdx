@@ -4,7 +4,7 @@ description: Signing up, signing in and keeping a session, served by Authula.
 ---
 
 Sign-in is handled by [Authula](https://github.com/Authula/authula), mounted
-at `/api/v1/auth`. It offers email and password, magic links, passkeys, Google and OIDC. This page
+at `/v1/auth`. It offers email and password, magic links, passkeys, Google and OIDC. This page
 covers the routes the clients use; the rest follow Authula's own documentation.
 
 These routes are **not** wrapped in the response envelope.
@@ -12,7 +12,7 @@ These routes are **not** wrapped in the response envelope.
 ## Sign up
 
 ```http
-POST /api/v1/auth/email-password/sign-up
+POST /v1/auth/email-password/sign-up
 Content-Type: application/json
 
 { "name": "Ada", "email": "ada@example.com", "password": "at-least-8-characters" }
@@ -24,7 +24,7 @@ the emailed link before the account can sign in.
 ## Sign in
 
 ```http
-POST /api/v1/auth/email-password/sign-in
+POST /v1/auth/email-password/sign-in
 Content-Type: application/json
 
 { "email": "ada@example.com", "password": "…" }
@@ -54,7 +54,7 @@ there and comes back through the API's callback, which redirects to the
 app's `/auth/callback` page.
 
 ```http
-GET /api/v1/auth/sign-in-options
+GET /v1/auth/sign-in-options
 ```
 
 ```json
@@ -62,7 +62,7 @@ GET /api/v1/auth/sign-in-options
 ```
 
 ```http
-GET /api/v1/auth/oauth2/authorize/{google|oidc|oidc-admin}?redirect_to=/auth/callback
+GET /v1/auth/oauth2/authorize/{google|oidc|oidc-admin}?redirect_to=/auth/callback
 ```
 
 answers `{ "auth_url": "…" }` and sets the flow cookies. `redirect_to` is a
@@ -72,7 +72,7 @@ to one of:
 
 | Location | Means |
 | --- | --- |
-| `/auth/callback` | Signed in: a session cookie is set, which `POST /api/v1/auth/token` trades for a token pair |
+| `/auth/callback` | Signed in: a session cookie is set, which `POST /v1/auth/token` trades for a token pair |
 | `/auth/callback?totp=1` | The account has TOTP on: no session yet, the pending token is in an HttpOnly cookie. Answer it with `/totp/verify` (no `X-TOTP-Token` needed) or a passkey |
 | `/auth/callback?error=…` | The provider said no, or the sign-in failed after it (`account conflict`, `invalid request`, …) |
 
@@ -96,13 +96,13 @@ and passkeys as the ways in.
 
 The account changes that take the account password (`POST /totp/enable`,
 `POST /totp/disable`, `POST /email-password/request-email-change`,
-`POST /api/v1/passkeys/register/begin`, `PUT /api/v1/keys`) take none from an
+`POST /v1/passkeys/register/begin`, `PUT /v1/keys`) take none from an
 account that has no password (made with Google or OIDC), nor from any account
 while `DISABLE_PASSWORD_LOGIN` is on. Such an account passes when its session
 was signed in within the last 10 minutes, and gets `403` `sign in again to
 confirm this change` otherwise. `GET /me` answers `has_password`: whether the
 account confirms with its password. The admin panel reads
-the role from `GET /api/v1/me/role`.
+the role from `GET /v1/me/role`.
 
 ## Passkey instead of the TOTP code
 
@@ -110,8 +110,8 @@ A sign-in stopped at the TOTP step can be finished with one of the account's
 passkeys. Both calls take the pending token (`X-TOTP-Token`, or the cookie).
 
 ```http
-POST /api/v1/auth/passkey/second-factor/options
-POST /api/v1/auth/passkey/second-factor/verify   { "ceremony": "…", "credential": {…} }
+POST /v1/auth/passkey/second-factor/options
+POST /v1/auth/passkey/second-factor/verify   { "ceremony": "…", "credential": {…} }
 ```
 
 Options answer `404` when the account has no passkey and `401` without a
@@ -122,7 +122,7 @@ the TOTP step's per-account rate limit.
 ## Refresh the access token
 
 ```http
-POST /api/v1/auth/token/refresh
+POST /v1/auth/token/refresh
 Content-Type: application/json
 
 { "refresh_token": "…" }
@@ -134,7 +134,7 @@ it once when a request answers `401`, then repeat that request.
 ## Current user
 
 ```http
-GET /api/v1/auth/me
+GET /v1/auth/me
 Authorization: Bearer <access_token>
 ```
 
@@ -143,7 +143,7 @@ Answers `{ "user": …, "session": … }`.
 ## Sign out
 
 ```http
-POST /api/v1/auth/sign-out
+POST /v1/auth/sign-out
 Authorization: Bearer <access_token>
 ```
 

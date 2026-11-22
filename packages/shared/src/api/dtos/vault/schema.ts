@@ -139,7 +139,7 @@ export type KDFRequest = {
   encrypted_vault_key: string
 }
 
-/** PUT /api/v1/keys: a new master password, with the account password. */
+/** PUT /v1/keys: a new master password, with the account password. */
 export type KDFUpdateRequest = KDFRequest & {
   password: string
 }

@@ -28,11 +28,10 @@ as a service worker, Firefox as an event page with an add-on id.
 
 ## Pointing it at a server
 
-`bun run build:extension` builds for `https://app.montarapass.com`. To use
+`bun run build:extension` builds for `https://api.montarapass.com`. To use
 another server, turn on **Settings → Self-hosted** and enter its **Server
-URL**, such as `https://pass.example.com/api`. Only the origin is kept: the
-extension adds `/api/v1/…` itself, and links to the web app on the same
-origin.
+URL**, such as `https://api.example.com`. Only the origin is kept: the
+extension adds `/v1/…` itself, and links to the web app on its own origin.
 
 The server must use https: the account password, the session tokens and
 TOTP codes cross the network, so a released build refuses an `http://`
@@ -54,7 +53,7 @@ The API accepts extension origins without a CORS entry.
 ## The popup
 
 **Continue with Google** and **Continue with** the OIDC provider's name
-appear when the server offers them (`GET /api/v1/auth/sign-in-options`).
+appear when the server offers them (`GET /v1/auth/sign-in-options`).
 With `DISABLE_PASSWORD_LOGIN` the password form is hidden, as in the
 web app. The sign-in opens in the browser's identity window
 (`identity.launchWebAuthFlow`). That window closes the popup, so the
@@ -239,7 +238,7 @@ icon is remembered as such and keeps the keyhole. Logins shared by someone
 else are left alone.
 
 Filling a login, from the popup or the inline menu, calls
-[`PUT /api/v1/items/:id/used`](/api-reference/items#mark-as-used). The
+[`PUT /v1/items/:id/used`](/api-reference/items#mark-as-used). The
 time is shown as "Last used …", and the inline menu lists the account used
 last first. It is stored per member, so it follows the user to their other
 browsers and is not shown to the people a login is shared with. A server

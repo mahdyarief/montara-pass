@@ -21,18 +21,18 @@ docker build -f apps/api/deploy/Dockerfile -t montara-pass/api apps/api
 docker run --rm -p 8080:8080 --env-file apps/api/.env montara-pass/api
 ```
 
-The API answers only under `/api`; an unknown path there answers a JSON `404`,
-and nothing is served outside it. The image is distroless
+The API answers under `/v1` and `/health`; an unknown path answers a JSON
+`404`, and nothing else is served. The image is distroless
 (`gcr.io/distroless/static-debian12:nonroot`): the `api` and `migrate`
 binaries in `/app`, CA certificates and time zones, no shell. It runs as a
 non-root user and listens on `PORT` (8080). With no shell it has no health
-check of its own; `GET /api/health` answers `503` when the database cannot be
+check of its own; `GET /health` answers `503` when the database cannot be
 reached. Settings are environment variables; see
 [Configuration](/getting-started/configuration).
 
 | Build argument | Default | Purpose |
 | --- | --- | --- |
-| `APP_VERSION` | `dev` | Baked into the binary and reported by `GET /api/health` |
+| `APP_VERSION` | `dev` | Baked into the binary and reported by `GET /health` |
 | `EDITION` | `cloud` | `cloud` (Cloud Edition) or `community` (Community Edition: one user, no sign-up, no sharing; needs `SEED_ON_BOOT=true` and `SUPER_USER`). Tag the image `montara-pass/api-community` |
 
 Run a migration with the same image:
@@ -72,7 +72,7 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 | `EDITION` | `cloud` | Must match the API image's. Tag a `community` build `montara-pass/web-ui-community` |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI |
 | `VITE_TURNSTILE_SITE_KEY` | empty | Cloudflare Turnstile's public site key; empty shows no widget |
-| `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — only when something else proxies `/api` in front of this nginx |
+| `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — only when something else proxies `/v1` in front of this nginx |
 
 ## Admin panel
 

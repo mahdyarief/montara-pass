@@ -32,7 +32,7 @@ export interface Purchase extends SharedPurchase {
 }
 
 /**
- * Body of GET /api/v1/stats: customer accounts (super users left out), the
+ * Body of GET /v1/stats: customer accounts (super users left out), the
  * ones made in the last 30 days, the customers in a paid subscription
  * period, and the plans.
  */
@@ -56,7 +56,7 @@ export interface Revenue {
   last_30d: number
 }
 
-/** A customer account on the super user's list (GET /api/v1/users), super users left out. */
+/** A customer account on the super user's list (GET /v1/users), super users left out. */
 export interface Account {
   id: string
   name: string

@@ -290,11 +290,11 @@ func TestPasswordLogin(t *testing.T) {
 
 func TestHTTPSOrLocal(t *testing.T) {
 	for s, want := range map[string]bool{
-		"https://admin.example.com":                         true,
-		"http://localhost:3000":                             true,
-		"http://127.0.0.1:8080/api/v1/auth/oauth2/callback": true,
-		"http://admin.example.com":                          false,
-		"admin.example.com":                                 false,
+		"https://admin.example.com":                     true,
+		"http://localhost:3000":                         true,
+		"http://127.0.0.1:8080/v1/auth/oauth2/callback": true,
+		"http://admin.example.com":                      false,
+		"admin.example.com":                             false,
 	} {
 		if got := httpsOrLocal(s); got != want {
 			t.Errorf("%q: got %v, want %v", s, got, want)

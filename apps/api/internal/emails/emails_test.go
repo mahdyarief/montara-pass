@@ -26,7 +26,7 @@ func TestTemplatesRender(t *testing.T) {
 	}
 
 	common := emailtmpl.NewCommonContext("montara-pass", "https://app.montarapass.com")
-	link := "https://app.montarapass.com/api/v1/auth/x?token=abc&callback_url=%2Fverify-email"
+	link := "https://api.montarapass.com/v1/auth/x?token=abc&callback_url=%2Fverify-email"
 	data := map[string]any{
 		"verify_email":           eptypes.VerifyEmailContext{CommonContext: common, UserEmail: "a@b.co", VerificationLink: link, Expiry: 24 * time.Hour},
 		"magic_link_sign_in":     mltypes.MagicLinkSignInContext{CommonContext: common, UserEmail: "a@b.co", MagicLink: link, Expiry: 15 * time.Minute},
@@ -51,7 +51,7 @@ func TestTemplatesRender(t *testing.T) {
 		}
 		if strings.Contains(e.text, "Link}}") {
 			// The link survives HTML escaping as a working href.
-			if !strings.Contains(html, `href="https://app.montarapass.com/api/v1/auth/x?token=abc&amp;callback_url=%2Fverify-email"`) || !strings.Contains(text, link) {
+			if !strings.Contains(html, `href="https://api.montarapass.com/v1/auth/x?token=abc&amp;callback_url=%2Fverify-email"`) || !strings.Contains(text, link) {
 				t.Errorf("%s: link missing or mangled", e.name)
 			}
 		}

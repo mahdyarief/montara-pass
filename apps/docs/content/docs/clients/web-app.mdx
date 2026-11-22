@@ -8,7 +8,7 @@ TanStack Router, Query, Form and Table, React 19, zod and Tailwind 4. There is
 no Node server in production; the API serves the built files.
 
 ```sh
-bun run dev:web-ui  # http://localhost:3000, proxies /api to the API
+bun run dev:web-ui  # http://localhost:3000, proxies /v1 to the API
 ```
 
 ## Pages
@@ -45,7 +45,7 @@ ask for the **master password** again, then a **passphrase** and its
 - **Import** opens the file with its passphrase, checks it field by field,
   makes any folder the vault has no folder of that name for, encrypts each
   item under a new item key, and sends them to
-  [`POST /api/v1/items/import`](/api-reference/items#import) up to 100 at a
+  [`POST /v1/items/import`](/api-reference/items#import) up to 100 at a
   time. Every item is checked against the API's size limits before anything
   is sent, and a batch refused for the rate limit is sent again under the same
   `Idempotency-Key`. The items are added as new ones owned by the importer;
@@ -59,8 +59,8 @@ decrypted `secret`. The format lives in `packages/shared/src/vault-export.ts`
 and the sealing in `packages/shared/src/crypto/export.ts`; the format's check
 runs with `node packages/shared/src/vault-export.check.ts`.
 
-An address that matches no route shows a "Page not found" screen. The server
-answers every unknown path outside `/api` with the app's `index.html`, so that
+An address that matches no route shows a "Page not found" screen. The app's
+nginx answers every unknown path with the app's `index.html`, so that
 screen, not a server error, is what a mistyped URL leads to.
 
 ## Route guards
@@ -73,7 +73,7 @@ the route loads: `(app)` sends a visitor without a session to `/sign-in`, and
 
 Every page under the app shell sits behind a gate with three states:
 
-1. **No key set** (`GET /api/v1/keys` answers 404): the user chooses a master
+1. **No key set** (`GET /v1/keys` answers 404): the user chooses a master
    password of at least 12 characters and the client creates the keys.
 2. **Locked**: the user enters the master password to unlock.
 3. **Unlocked**: the pages render.

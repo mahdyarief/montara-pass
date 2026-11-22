@@ -5,7 +5,7 @@ import { APP_URL } from "@/components/links";
  *
  * Mock data, deliberately: the rows are written here so the page renders with
  * nothing behind it. Each Pro row carries what the hosted API serves at
- * `GET /api/v1/plans` (`apps/api` internal/models/billing.go) — a stable
+ * `GET /v1/plans` (`apps/api` internal/models/billing.go) — a stable
  * `code`, an amount in the currency's minor unit, and its billing kind — so
  * pointing this module at that endpoint is the whole change once the plans are
  * seeded. Until then the home page's Cloud card and this page can disagree;

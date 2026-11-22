@@ -264,7 +264,7 @@ func TestIntegration(t *testing.T) {
 
 	signIn := func(email, password string) map[string]any {
 		t.Helper()
-		status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
+		status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
 		if status != http.StatusOK {
 			t.Fatalf("sign in %s: %d %v", email, status, out)
 		}
@@ -276,7 +276,7 @@ func TestIntegration(t *testing.T) {
 		return out
 	}
 
-	if status, _ := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": superEmail, "password": "the-first-password"}); status == http.StatusOK {
+	if status, _ := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": superEmail, "password": "the-first-password"}); status == http.StatusOK {
 		t.Fatal("the replaced super user password still signs in")
 	}
 	super := signIn(superEmail, superPass)
@@ -288,42 +288,42 @@ func TestIntegration(t *testing.T) {
 
 	// A session without tokens can get a pair: by signing in again, or from
 	// POST /token with the cookie or a bearer token.
-	if status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": superEmail, "password": superPass}, "Cookie", superCookie); status != http.StatusOK || out["access_token"] == nil || out["refresh_token"] == nil {
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": superEmail, "password": superPass}, "Cookie", superCookie); status != http.StatusOK || out["access_token"] == nil || out["refresh_token"] == nil {
 		t.Fatalf("repeated sign in: %d %v", status, out)
 	}
 	for _, headers := range [][]string{{"Cookie", superCookie}, {"Authorization", "Bearer " + superToken}} {
-		status, out := call(http.MethodPost, "/api/v1/auth/token", "", nil, headers...)
+		status, out := call(http.MethodPost, "/v1/auth/token", "", nil, headers...)
 		if status != http.StatusOK || out["access_token"] == nil || out["refresh_token"] == nil || out["expires_in"] == nil {
 			t.Fatalf("token with %s: %d %v", headers[0], status, out)
 		}
-		if status, out := call(http.MethodPost, "/api/v1/auth/token/refresh", "", map[string]any{"refresh_token": out["refresh_token"]}); status != http.StatusOK {
+		if status, out := call(http.MethodPost, "/v1/auth/token/refresh", "", map[string]any{"refresh_token": out["refresh_token"]}); status != http.StatusOK {
 			t.Fatalf("refresh of an issued token: %d %v", status, out)
 		}
 	}
-	if status, _ := call(http.MethodPost, "/api/v1/auth/token", "", nil); status != http.StatusUnauthorized {
+	if status, _ := call(http.MethodPost, "/v1/auth/token", "", nil); status != http.StatusUnauthorized {
 		t.Fatalf("token without a session: %d, want 401", status)
 	}
 	userIn := signIn(userEmail, userPass)
 	userToken := userIn["access_token"].(string)
 
-	if status, out := call(http.MethodGet, "/api/health", "", nil); status != http.StatusOK {
+	if status, out := call(http.MethodGet, "/health", "", nil); status != http.StatusOK {
 		t.Fatalf("health: %d %v", status, out)
 	}
-	if status, out := call(http.MethodGet, "/api/v1/auth/me", superToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodGet, "/v1/auth/me", superToken, nil); status != http.StatusOK {
 		t.Fatalf("me with bearer: %d %v", status, out)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/auth/token/refresh", "", map[string]any{"refresh_token": super["refresh_token"]}); status != http.StatusOK || out["access_token"] == nil {
+	if status, out := call(http.MethodPost, "/v1/auth/token/refresh", "", map[string]any{"refresh_token": super["refresh_token"]}); status != http.StatusOK || out["access_token"] == nil {
 		t.Fatalf("refresh: %d %v", status, out)
 	}
 
 	// The super user's routes: signed in, and a super user.
-	if status, _ := call(http.MethodGet, "/api/v1/plans/all", "", nil); status != http.StatusUnauthorized {
+	if status, _ := call(http.MethodGet, "/v1/plans/all", "", nil); status != http.StatusUnauthorized {
 		t.Fatalf("super user route without auth: %d, want 401", status)
 	}
-	if status, _ := call(http.MethodGet, "/api/v1/plans/all", userToken, nil); status != http.StatusForbidden {
+	if status, _ := call(http.MethodGet, "/v1/plans/all", userToken, nil); status != http.StatusForbidden {
 		t.Fatalf("super user route as plain user: %d, want 403", status)
 	}
-	if status, out := call(http.MethodGet, "/api/v1/plans/all", superToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodGet, "/v1/plans/all", superToken, nil); status != http.StatusOK {
 		t.Fatalf("super user route as super user: %d %v", status, out)
 	}
 
@@ -367,18 +367,18 @@ func TestIntegration(t *testing.T) {
 	// sign-in with it reaches nothing: no vault of its own, and no public key
 	// for others to share with.
 	const squatEmail, squatPass = "squatter@example.com", "squatter-password"
-	status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-up", "", map[string]string{"name": "Squatter", "email": squatEmail, "password": squatPass})
+	status, out := call(http.MethodPost, "/v1/auth/email-password/sign-up", "", map[string]string{"name": "Squatter", "email": squatEmail, "password": squatPass})
 	if status != http.StatusCreated || out["access_token"] != nil || cookies != "" {
 		t.Fatalf("sign up: %d %v cookies=%q, want 201 without a session", status, out, cookies)
 	}
 	squatToken := signIn(squatEmail, squatPass)["access_token"].(string)
-	if status, out := call(http.MethodGet, "/api/v1/keys", squatToken, nil); status != http.StatusForbidden {
+	if status, out := call(http.MethodGet, "/v1/keys", squatToken, nil); status != http.StatusForbidden {
 		t.Fatalf("keys with an unverified email: %d %v, want 403", status, out)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/items", squatToken, map[string]any{}); status != http.StatusForbidden {
+	if status, out := call(http.MethodPost, "/v1/items", squatToken, map[string]any{}); status != http.StatusForbidden {
 		t.Fatalf("item with an unverified email: %d %v, want 403", status, out)
 	}
-	if status, out := call(http.MethodGet, "/api/v1/keys/public?email="+squatEmail, superToken, nil); status != http.StatusNotFound {
+	if status, out := call(http.MethodGet, "/v1/keys/public?email="+squatEmail, superToken, nil); status != http.StatusNotFound {
 		t.Fatalf("public key of an unverified email: %d %v, want 404", status, out)
 	}
 
@@ -387,7 +387,7 @@ func TestIntegration(t *testing.T) {
 
 	// A browser request from another site is refused before it is authenticated.
 	folder := map[string]string{"encrypted_name": base64.StdEncoding.EncodeToString([]byte("folder"))}
-	if status, _ := call(http.MethodPost, "/api/v1/folders", superToken, folder, "Sec-Fetch-Site", "cross-site", "Origin", "https://evil.example"); status != http.StatusForbidden {
+	if status, _ := call(http.MethodPost, "/v1/folders", superToken, folder, "Sec-Fetch-Site", "cross-site", "Origin", "https://evil.example"); status != http.StatusForbidden {
 		t.Fatalf("cross-site create: %d, want 403", status)
 	}
 
@@ -395,10 +395,10 @@ func TestIntegration(t *testing.T) {
 	passwordResetFlow(t, server, call, auth, user.ID, userEmail, userPass)
 
 	// Signing out revokes the access token.
-	if status, out := call(http.MethodPost, "/api/v1/auth/sign-out", superToken, map[string]any{}); status != http.StatusOK {
+	if status, out := call(http.MethodPost, "/v1/auth/sign-out", superToken, map[string]any{}); status != http.StatusOK {
 		t.Fatalf("sign out: %d %v", status, out)
 	}
-	if status, _ := call(http.MethodPost, "/api/v1/folders", superToken, folder); status != http.StatusUnauthorized {
+	if status, _ := call(http.MethodPost, "/v1/folders", superToken, folder); status != http.StatusUnauthorized {
 		t.Fatalf("create after sign out: %d, want 401", status)
 	}
 }
@@ -416,7 +416,7 @@ func sessionFlow(
 	t.Helper()
 	sessionID := func(out map[string]any) string { return out["session"].(map[string]any)["id"].(string) }
 	list := func() (ids []string, current string) {
-		status, out := call(http.MethodGet, "/api/v1/sessions", userToken, nil)
+		status, out := call(http.MethodGet, "/v1/sessions", userToken, nil)
 		if status != http.StatusOK {
 			t.Fatalf("sessions: %d %v", status, out)
 		}
@@ -437,26 +437,26 @@ func sessionFlow(
 		t.Fatalf("sessions: %v, current %q", ids, current)
 	}
 
-	if status, _ := call(http.MethodDelete, "/api/v1/sessions/"+current, userToken, nil); status != http.StatusBadRequest {
+	if status, _ := call(http.MethodDelete, "/v1/sessions/"+current, userToken, nil); status != http.StatusBadRequest {
 		t.Fatalf("revoke the current session: %d, want 400", status)
 	}
-	if status, _ := call(http.MethodDelete, "/api/v1/sessions/"+sessionID(other), userToken, nil); status != http.StatusNotFound {
+	if status, _ := call(http.MethodDelete, "/v1/sessions/"+sessionID(other), userToken, nil); status != http.StatusNotFound {
 		t.Fatalf("revoke another user's session: %d, want 404", status)
 	}
-	if status, out := call(http.MethodDelete, "/api/v1/sessions/"+sessionID(second), userToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodDelete, "/v1/sessions/"+sessionID(second), userToken, nil); status != http.StatusOK {
 		t.Fatalf("revoke a session: %d %v", status, out)
 	}
-	if status, _ := call(http.MethodGet, "/api/v1/sessions", second["access_token"].(string), nil); status != http.StatusUnauthorized {
+	if status, _ := call(http.MethodGet, "/v1/sessions", second["access_token"].(string), nil); status != http.StatusUnauthorized {
 		t.Fatalf("access token of a revoked session: %d, want 401", status)
 	}
-	if status, _ := call(http.MethodPost, "/api/v1/auth/token/refresh", "", map[string]any{"refresh_token": second["refresh_token"]}); status == http.StatusOK {
+	if status, _ := call(http.MethodPost, "/v1/auth/token/refresh", "", map[string]any{"refresh_token": second["refresh_token"]}); status == http.StatusOK {
 		t.Fatal("refresh token of a revoked session still refreshes")
 	}
 
-	if status, out := call(http.MethodDelete, "/api/v1/sessions", userToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodDelete, "/v1/sessions", userToken, nil); status != http.StatusOK {
 		t.Fatalf("revoke other sessions: %d %v", status, out)
 	}
-	if status, _ := call(http.MethodGet, "/api/v1/sessions", third["access_token"].(string), nil); status != http.StatusUnauthorized {
+	if status, _ := call(http.MethodGet, "/v1/sessions", third["access_token"].(string), nil); status != http.StatusUnauthorized {
 		t.Fatalf("access token after revoking the others: %d, want 401", status)
 	}
 	if ids, _ = list(); len(ids) != 1 || ids[0] != current {
@@ -476,7 +476,7 @@ func passwordResetFlow(
 ) {
 	t.Helper()
 
-	status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
+	status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
 	access, _ := out["access_token"].(string)
 	refresh, _ := out["refresh_token"].(string)
 	if status != http.StatusOK || access == "" || refresh == "" {
@@ -494,7 +494,7 @@ func passwordResetFlow(
 
 	// The emailed link sends the browser to the web app's page with the
 	// token, as the callback_url the web app asked for (apps/web-ui email-auth.ts).
-	link := "/api/v1/auth/email-password/verify-email?" + url.Values{"token": {token}, "callback_url": {"/reset-password"}}.Encode()
+	link := "/v1/auth/email-password/verify-email?" + url.Values{"token": {token}, "callback_url": {"/reset-password"}}.Encode()
 	res, err := server.Test(httptest.NewRequest(http.MethodGet, link, nil), fiber.TestConfig{Timeout: 30 * time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -505,17 +505,17 @@ func passwordResetFlow(
 	}
 
 	const newPassword = "a-brand-new-password"
-	if status, out := call(http.MethodPost, "/api/v1/auth/email-password/change-password", "", map[string]string{"token": token, "password": newPassword}); status != http.StatusOK {
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/change-password", "", map[string]string{"token": token, "password": newPassword}); status != http.StatusOK {
 		t.Fatalf("reset: %d %v", status, out)
 	}
 
-	if status, out := call(http.MethodGet, "/api/v1/auth/me", access, nil); status != http.StatusUnauthorized {
+	if status, out := call(http.MethodGet, "/v1/auth/me", access, nil); status != http.StatusUnauthorized {
 		t.Fatalf("access token after the reset: %d %v, want 401", status, out)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/auth/token/refresh", "", map[string]any{"refresh_token": refresh}); status == http.StatusOK {
+	if status, out := call(http.MethodPost, "/v1/auth/token/refresh", "", map[string]any{"refresh_token": refresh}); status == http.StatusOK {
 		t.Fatalf("refresh token after the reset: %d %v", status, out)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": newPassword}); status != http.StatusOK || out["access_token"] == nil {
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": newPassword}); status != http.StatusOK || out["access_token"] == nil {
 		t.Fatalf("sign in with the new password: %d %v", status, out)
 	}
 }
@@ -547,13 +547,13 @@ func ipBlockFlow(t *testing.T, application *app.Application) {
 	// Wrong passwords answer 401, then the per-email limiter's 429: both count.
 	statuses := map[int]int{}
 	for range ipBlockMaxFailures {
-		res := send(http.MethodPost, "/api/v1/auth/email-password/sign-in", `{"email":"guess@example.com","password":"wrong-password"}`)
+		res := send(http.MethodPost, "/v1/auth/email-password/sign-in", `{"email":"guess@example.com","password":"wrong-password"}`)
 		statuses[res.StatusCode]++
 	}
 	if statuses[http.StatusUnauthorized] == 0 {
 		t.Fatalf("wrong passwords answered %v, want 401s", statuses)
 	}
-	res := send(http.MethodGet, "/api/health", "")
+	res := send(http.MethodGet, "/health", "")
 	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get(fiber.HeaderRetryAfter) == "" {
 		t.Fatalf("health after %d failures: %d Retry-After=%q, want 429", ipBlockMaxFailures, res.StatusCode, res.Header.Get(fiber.HeaderRetryAfter))
 	}
@@ -570,7 +570,7 @@ func totpFlow(
 
 	totpEnabled := func(token string) any {
 		t.Helper()
-		status, out := call(http.MethodGet, "/api/v1/auth/me", token, nil)
+		status, out := call(http.MethodGet, "/v1/auth/me", token, nil)
 		if status != http.StatusOK {
 			t.Fatalf("me: %d %v", status, out)
 		}
@@ -578,7 +578,7 @@ func totpFlow(
 	}
 	signIn := func() map[string]any {
 		t.Helper()
-		status, out := call(http.MethodPost, "/api/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
+		status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": email, "password": password})
 		if status != http.StatusOK {
 			t.Fatalf("sign in: %d %v", status, out)
 		}
@@ -588,7 +588,7 @@ func totpFlow(
 	// app sends it, and is not looked at.
 	verify := func(path, pending, code string) (int, map[string]any) {
 		t.Helper()
-		return call(http.MethodPost, "/api/v1/auth/totp/"+path, token, map[string]string{"code": code}, totpTokenHeader, pending)
+		return call(http.MethodPost, "/v1/auth/totp/"+path, token, map[string]string{"code": code}, totpTokenHeader, pending)
 	}
 	codeFor := func(secret string) string {
 		t.Helper()
@@ -604,10 +604,10 @@ func totpFlow(
 	}
 
 	// Turning it on or off takes the account password, not a token alone.
-	if status, out := call(http.MethodPost, "/api/v1/auth/totp/enable", token, map[string]any{"password": "wrong-password"}); status != http.StatusForbidden {
+	if status, out := call(http.MethodPost, "/v1/auth/totp/enable", token, map[string]any{"password": "wrong-password"}); status != http.StatusForbidden {
 		t.Fatalf("enable with a wrong password: %d %v, want 403", status, out)
 	}
-	status, out := call(http.MethodPost, "/api/v1/auth/totp/enable", token, map[string]any{"password": password})
+	status, out := call(http.MethodPost, "/v1/auth/totp/enable", token, map[string]any{"password": password})
 	pending, _ := out["totp_token"].(string)
 	uri, _ := out["totp_uri"].(string)
 	codes, _ := out["backup_codes"].([]any)
@@ -677,9 +677,9 @@ func totpFlow(
 	// unused backup code.
 	disable := func(body map[string]any) (int, map[string]any) {
 		t.Helper()
-		return call(http.MethodPost, "/api/v1/auth/totp/disable", token, body)
+		return call(http.MethodPost, "/v1/auth/totp/disable", token, body)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/auth/totp/disable", "", map[string]any{"password": password, "code": codeFor(secret)}); status != http.StatusUnauthorized {
+	if status, out := call(http.MethodPost, "/v1/auth/totp/disable", "", map[string]any{"password": password, "code": codeFor(secret)}); status != http.StatusUnauthorized {
 		t.Fatalf("disable signed out: %d %v, want 401", status, out)
 	}
 	if status, out := disable(map[string]any{"code": codeFor(secret)}); status != http.StatusForbidden {
@@ -703,11 +703,11 @@ func totpFlow(
 	// Moving the account to another address takes the password too: its
 	// confirmation goes to the new one, where a password reset could follow.
 	move := map[string]any{"new_email": "moved-" + email}
-	if status, out := call(http.MethodPost, "/api/v1/auth/email-password/request-email-change", token, move); status != http.StatusForbidden {
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/request-email-change", token, move); status != http.StatusForbidden {
 		t.Fatalf("email change without the password: %d %v, want 403", status, out)
 	}
 	move["password"] = password
-	if status, out := call(http.MethodPost, "/api/v1/auth/email-password/request-email-change", token, move); status != http.StatusOK {
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/request-email-change", token, move); status != http.StatusOK {
 		t.Fatalf("email change: %d %v", status, out)
 	}
 }
@@ -743,24 +743,24 @@ func vaultFlow(
 		"public_key":            b64("public-key"),
 		"encrypted_private_key": b64("private-key"),
 	}
-	want(http.StatusNotFound, http.MethodGet, "/api/v1/keys", ownerToken, nil)
-	want(http.StatusUnauthorized, http.MethodGet, "/api/v1/keys", "", nil)
-	want(http.StatusUnprocessableEntity, http.MethodPost, "/api/v1/keys", ownerToken, map[string]any{"kdf_salt": "***"})
+	want(http.StatusNotFound, http.MethodGet, "/v1/keys", ownerToken, nil)
+	want(http.StatusUnauthorized, http.MethodGet, "/v1/keys", "", nil)
+	want(http.StatusUnprocessableEntity, http.MethodPost, "/v1/keys", ownerToken, map[string]any{"kdf_salt": "***"})
 
 	item := map[string]any{"type": "login", "encrypted_data": b64("secret v1"), "encrypted_item_key": b64("key for owner")}
-	itemID := want(http.StatusCreated, http.MethodPost, "/api/v1/items", ownerToken, item)["id"].(string)
-	itemPath := "/api/v1/items/" + itemID
+	itemID := want(http.StatusCreated, http.MethodPost, "/v1/items", ownerToken, item)["id"].(string)
+	itemPath := "/v1/items/" + itemID
 	memberPath := itemPath + "/members/" + otherID
 	share := map[string]any{"user_id": otherID, "role": "viewer", "encrypted_item_key": b64("key for other")}
 
 	// Sharing needs the recipient's public key, so they must have a vault.
 	want(http.StatusNotFound, http.MethodPost, itemPath+"/members", ownerToken, share)
-	want(http.StatusNotFound, http.MethodGet, "/api/v1/keys/public?email="+otherEmail, ownerToken, nil)
-	want(http.StatusCreated, http.MethodPost, "/api/v1/keys", ownerToken, keys)
-	want(http.StatusConflict, http.MethodPost, "/api/v1/keys", ownerToken, keys)
-	want(http.StatusCreated, http.MethodPost, "/api/v1/keys", otherToken, keys)
+	want(http.StatusNotFound, http.MethodGet, "/v1/keys/public?email="+otherEmail, ownerToken, nil)
+	want(http.StatusCreated, http.MethodPost, "/v1/keys", ownerToken, keys)
+	want(http.StatusConflict, http.MethodPost, "/v1/keys", ownerToken, keys)
+	want(http.StatusCreated, http.MethodPost, "/v1/keys", otherToken, keys)
 	// Only what the caller typed comes back with the key: not the name.
-	if got := want(http.StatusOK, http.MethodGet, "/api/v1/keys/public?email="+otherEmail, ownerToken, nil); got["user_id"] != otherID || got["public_key"] != b64("public-key") || got["name"] != nil {
+	if got := want(http.StatusOK, http.MethodGet, "/v1/keys/public?email="+otherEmail, ownerToken, nil); got["user_id"] != otherID || got["public_key"] != b64("public-key") || got["name"] != nil {
 		t.Fatalf("public key lookup: %v", got)
 	}
 	rewrapped := map[string]any{
@@ -769,27 +769,27 @@ func vaultFlow(
 	}
 	// Replacing the one wrapped vault key takes the account password too. It
 	// may be left out only by an account that has none (ReverifyAccount).
-	want(http.StatusForbidden, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped)
+	want(http.StatusForbidden, http.MethodPut, "/v1/keys", ownerToken, rewrapped)
 	rewrapped["password"] = "wrong-password"
-	want(http.StatusForbidden, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped)
+	want(http.StatusForbidden, http.MethodPut, "/v1/keys", ownerToken, rewrapped)
 	rewrapped["password"] = ownerPassword
-	if got := want(http.StatusOK, http.MethodPut, "/api/v1/keys", ownerToken, rewrapped); got["encrypted_vault_key"] != b64("vault-key-2") || got["public_key"] != b64("public-key") {
+	if got := want(http.StatusOK, http.MethodPut, "/v1/keys", ownerToken, rewrapped); got["encrypted_vault_key"] != b64("vault-key-2") || got["public_key"] != b64("public-key") {
 		t.Fatalf("keys after a master password change: %v", got)
 	}
 
-	ownerFolder := want(http.StatusCreated, http.MethodPost, "/api/v1/folders", ownerToken, map[string]any{"encrypted_name": b64("work")})["id"].(string)
-	otherFolder := want(http.StatusCreated, http.MethodPost, "/api/v1/folders", otherToken, map[string]any{"encrypted_name": b64("shared")})["id"].(string)
-	want(http.StatusNotFound, http.MethodPut, "/api/v1/folders/"+ownerFolder, otherToken, map[string]any{"encrypted_name": b64("mine now")})
+	ownerFolder := want(http.StatusCreated, http.MethodPost, "/v1/folders", ownerToken, map[string]any{"encrypted_name": b64("work")})["id"].(string)
+	otherFolder := want(http.StatusCreated, http.MethodPost, "/v1/folders", otherToken, map[string]any{"encrypted_name": b64("shared")})["id"].(string)
+	want(http.StatusNotFound, http.MethodPut, "/v1/folders/"+ownerFolder, otherToken, map[string]any{"encrypted_name": b64("mine now")})
 
 	// An item cannot be created in, or moved to, someone else's folder.
 	inForeign := map[string]any{"type": "login", "encrypted_data": b64("x"), "encrypted_item_key": b64("k"), "folder_id": ownerFolder}
-	want(http.StatusNotFound, http.MethodPost, "/api/v1/items", otherToken, inForeign)
+	want(http.StatusNotFound, http.MethodPost, "/v1/items", otherToken, inForeign)
 	// An import lands whole or not at all: the valid first entry is rolled
 	// back with the foreign folder (the other user's item count is checked below).
 	plain := map[string]any{"type": "card", "encrypted_data": b64("y"), "encrypted_item_key": b64("k")}
-	want(http.StatusNotFound, http.MethodPost, "/api/v1/items/import", otherToken, map[string]any{"items": []any{plain, inForeign}})
-	want(http.StatusBadRequest, http.MethodPost, "/api/v1/items/import", otherToken, map[string]any{"items": []any{map[string]any{"type": "bank"}}})
-	if got := want(http.StatusCreated, http.MethodPost, "/api/v1/items/import", ownerToken, map[string]any{"items": []any{plain, plain}}); got["count"] != float64(2) {
+	want(http.StatusNotFound, http.MethodPost, "/v1/items/import", otherToken, map[string]any{"items": []any{plain, inForeign}})
+	want(http.StatusBadRequest, http.MethodPost, "/v1/items/import", otherToken, map[string]any{"items": []any{map[string]any{"type": "bank"}}})
+	if got := want(http.StatusCreated, http.MethodPost, "/v1/items/import", ownerToken, map[string]any{"items": []any{plain, plain}}); got["count"] != float64(2) {
 		t.Fatalf("import: %v", got)
 	}
 	if got := want(http.StatusOK, http.MethodPut, itemPath+"/placement", ownerToken, map[string]any{"folder_id": ownerFolder, "favorite": true}); got["folder_id"] != ownerFolder || got["favorite"] != true || got["role"] != "owner" {
@@ -811,24 +811,24 @@ func vaultFlow(
 	// folder back, and no second one is made. Another user's same key is theirs.
 	idem := []string{"Idempotency-Key", "0b6e2c1a-7d0f-4f0e-9a51-3f6c2a9d1e77"}
 	twice := map[string]any{"encrypted_name": b64("once")}
-	_, made := call(http.MethodPost, "/api/v1/folders", ownerToken, twice, idem...)
-	_, repeat := call(http.MethodPost, "/api/v1/folders", ownerToken, twice, idem...)
+	_, made := call(http.MethodPost, "/v1/folders", ownerToken, twice, idem...)
+	_, repeat := call(http.MethodPost, "/v1/folders", ownerToken, twice, idem...)
 	madeID, repeatID := made["data"].(map[string]any)["id"], repeat["data"].(map[string]any)["id"]
 	if madeID == nil || madeID != repeatID {
 		t.Fatalf("repeated create made another folder: %v then %v", madeID, repeatID)
 	}
-	if _, theirs := call(http.MethodPost, "/api/v1/folders", otherToken, twice, idem...); theirs["data"].(map[string]any)["id"] == madeID {
+	if _, theirs := call(http.MethodPost, "/v1/folders", otherToken, twice, idem...); theirs["data"].(map[string]any)["id"] == madeID {
 		t.Fatalf("another user's key was answered with the owner's folder")
 	}
-	if status, out := call(http.MethodGet, "/api/v1/folders", ownerToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 2 {
+	if status, out := call(http.MethodGet, "/v1/folders", ownerToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 2 {
 		t.Fatalf("owner's folders after a repeated create: %d %v", status, out)
 	}
-	if status, _ := call(http.MethodPost, "/api/v1/folders", ownerToken, twice, "Idempotency-Key", "short"); status != http.StatusBadRequest {
+	if status, _ := call(http.MethodPost, "/v1/folders", ownerToken, twice, "Idempotency-Key", "short"); status != http.StatusBadRequest {
 		t.Fatalf("malformed idempotency key: %d, want 400", status)
 	}
 
 	// Last use is each member's own: the recipient's does not show for the owner.
-	want(http.StatusNotFound, http.MethodPut, "/api/v1/items/00000000-0000-7000-8000-000000000000/used", otherToken, nil)
+	want(http.StatusNotFound, http.MethodPut, "/v1/items/00000000-0000-7000-8000-000000000000/used", otherToken, nil)
 	if got := want(http.StatusOK, http.MethodPut, itemPath+"/used", otherToken, nil); got["last_used_at"] == nil {
 		t.Fatalf("last use as the recipient sees it: %v", got)
 	}
@@ -836,7 +836,7 @@ func vaultFlow(
 		t.Fatalf("the recipient's last use leaked to the owner: %v", got)
 	}
 
-	if status, out := call(http.MethodGet, "/api/v1/items", otherToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
+	if status, out := call(http.MethodGet, "/v1/items", otherToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
 		t.Fatalf("recipient's list: %d %v", status, out)
 	}
 	if status, out := call(http.MethodGet, itemPath+"/members", otherToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 2 {
@@ -844,7 +844,7 @@ func vaultFlow(
 	}
 	// Both sides see it on the sharing page, with its two members.
 	for _, token := range []string{ownerToken, otherToken} {
-		status, out := call(http.MethodGet, "/api/v1/sharing", token, nil)
+		status, out := call(http.MethodGet, "/v1/sharing", token, nil)
 		rows, _ := out["data"].([]any)
 		if status != http.StatusOK || len(rows) != 1 || len(rows[0].(map[string]any)["members"].([]any)) != 2 {
 			t.Fatalf("sharing: %d %v", status, out)
@@ -854,7 +854,7 @@ func vaultFlow(
 	// Each member files the item in their own folders.
 	want(http.StatusNotFound, http.MethodPut, itemPath+"/placement", otherToken, map[string]any{"folder_id": ownerFolder})
 	want(http.StatusOK, http.MethodPut, itemPath+"/placement", otherToken, map[string]any{"folder_id": otherFolder})
-	if status, out := call(http.MethodGet, "/api/v1/items?folder_id="+otherFolder, otherToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
+	if status, out := call(http.MethodGet, "/v1/items?folder_id="+otherFolder, otherToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
 		t.Fatalf("recipient's folder: %d %v", status, out)
 	}
 	if got := want(http.StatusOK, http.MethodGet, itemPath, ownerToken, nil); got["folder_id"] != ownerFolder {
@@ -872,7 +872,7 @@ func vaultFlow(
 	want(http.StatusForbidden, http.MethodDelete, itemPath, otherToken, nil)
 
 	// Deleting a folder unfiles its items.
-	want(http.StatusOK, http.MethodDelete, "/api/v1/folders/"+ownerFolder, ownerToken, nil)
+	want(http.StatusOK, http.MethodDelete, "/v1/folders/"+ownerFolder, ownerToken, nil)
 	if got := want(http.StatusOK, http.MethodGet, itemPath, ownerToken, nil); got["folder_id"] != nil {
 		t.Fatalf("item still filed in a deleted folder: %v", got)
 	}
@@ -899,7 +899,7 @@ func vaultFlow(
 	want(http.StatusCreated, http.MethodPost, itemPath+"/members", ownerToken, share)
 	want(http.StatusOK, http.MethodDelete, itemPath, ownerToken, nil)
 	want(http.StatusNotFound, http.MethodGet, itemPath, otherToken, nil)
-	if status, out := call(http.MethodGet, "/api/v1/items?trashed=true", ownerToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
+	if status, out := call(http.MethodGet, "/v1/items?trashed=true", ownerToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
 		t.Fatalf("trash: %d %v", status, out)
 	}
 	want(http.StatusOK, http.MethodPut, itemPath+"/restore", ownerToken, nil)
@@ -911,7 +911,7 @@ func vaultFlow(
 	// Newest first; a sign-in comes with where it came from, an item row not.
 	activity := func(token string) (actions []string, signIns int) {
 		t.Helper()
-		status, out := call(http.MethodGet, "/api/v1/activity?limit=100", token, nil)
+		status, out := call(http.MethodGet, "/v1/activity?limit=100", token, nil)
 		if status != http.StatusOK {
 			t.Fatalf("activity: %d %v", status, out)
 		}
@@ -944,7 +944,7 @@ func vaultFlow(
 	if !slices.Equal(otherLog, wantOther) {
 		t.Fatalf("other user's activity: %v, want %v", otherLog, wantOther)
 	}
-	want(http.StatusUnauthorized, http.MethodGet, "/api/v1/activity", "", nil)
+	want(http.StatusUnauthorized, http.MethodGet, "/v1/activity", "", nil)
 
 	want(http.StatusOK, http.MethodDelete, itemPath+"/force", ownerToken, nil)
 	want(http.StatusNotFound, http.MethodGet, itemPath, ownerToken, nil)
@@ -1202,7 +1202,7 @@ func billingFlow(
 		})
 		mac := hmac.New(sha256.New, []byte(lemonSecret))
 		mac.Write(body)
-		return call(http.MethodPost, "/api/v1/billing/lemonsqueezy/webhook", "", json.RawMessage(body), "X-Signature", hex.EncodeToString(mac.Sum(nil)))
+		return call(http.MethodPost, "/v1/billing/lemonsqueezy/webhook", "", json.RawMessage(body), "X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	}
 	wantWebhook := func(event, orderID, dataID string, attributes map[string]any) {
 		t.Helper()
@@ -1212,7 +1212,7 @@ func billingFlow(
 	}
 	overview := func() (map[string]any, []any) {
 		t.Helper()
-		data := want(http.StatusOK, http.MethodGet, "/api/v1/billing", userToken, nil)
+		data := want(http.StatusOK, http.MethodGet, "/v1/billing", userToken, nil)
 		subscription, _ := data["subscription"].(map[string]any)
 		return subscription, data["purchases"].([]any)
 	}
@@ -1233,8 +1233,8 @@ func billingFlow(
 	}
 	store.discountVariants = map[string][]string{"1": {"102"}}
 
-	want(http.StatusForbidden, http.MethodPost, "/api/v1/plans/sync", userToken, nil)
-	if status, out := call(http.MethodPost, "/api/v1/plans/sync", superToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 3 {
+	want(http.StatusForbidden, http.MethodPost, "/v1/plans/sync", userToken, nil)
+	if status, out := call(http.MethodPost, "/v1/plans/sync", superToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 3 {
 		t.Fatalf("sync: %d %v", status, out)
 	}
 	byCode := func(token, path string) map[string]map[string]any {
@@ -1249,7 +1249,7 @@ func billingFlow(
 		}
 		return plans
 	}
-	public := byCode("", "/api/v1/plans")
+	public := byCode("", "/v1/plans")
 	plan, lifetime := public["ls-101"], public["ls-102"]
 	if len(public) != 2 || plan == nil || lifetime == nil {
 		t.Fatalf("public plans: %v", public)
@@ -1263,16 +1263,16 @@ func billingFlow(
 		lifetime["discount_payments"] != nil || plan["discount_amount"] != nil {
 		t.Fatalf("discounts: %v %v", plan, lifetime)
 	}
-	retired := byCode(superToken, "/api/v1/plans/all")["ls-105"]
+	retired := byCode(superToken, "/v1/plans/all")["ls-105"]
 	if retired == nil || retired["active"] != false {
 		t.Fatalf("draft variant: %v", retired)
 	}
 
 	// Only a user account subscribes, to a plan on offer, of the right kind.
-	want(http.StatusForbidden, http.MethodPost, "/api/v1/billing/subscriptions", superToken, map[string]any{"plan_id": plan["id"]})
-	want(http.StatusNotFound, http.MethodPost, "/api/v1/billing/subscriptions", userToken, map[string]any{"plan_id": retired["id"]})
-	want(http.StatusNotFound, http.MethodPost, "/api/v1/billing/subscriptions", userToken, map[string]any{"plan_id": lifetime["id"]})
-	want(http.StatusNotFound, http.MethodGet, "/api/v1/billing/portal", userToken, nil)
+	want(http.StatusForbidden, http.MethodPost, "/v1/billing/subscriptions", superToken, map[string]any{"plan_id": plan["id"]})
+	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": retired["id"]})
+	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": lifetime["id"]})
+	want(http.StatusNotFound, http.MethodGet, "/v1/billing/portal", userToken, nil)
 
 	customer := func() *string {
 		t.Helper()
@@ -1286,7 +1286,7 @@ func billingFlow(
 		t.Fatal("a customer was saved before any checkout")
 	}
 
-	sub := want(http.StatusCreated, http.MethodPost, "/api/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]})
+	sub := want(http.StatusCreated, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]})
 	orderID := "sub-" + sub["id"].(string)
 	if sub["status"] != "pending" || sub["checkout_url"] != "https://pay.example/"+orderID || store.checkoutDiscount != "" {
 		t.Fatalf("subscription: %v", sub)
@@ -1296,7 +1296,7 @@ func billingFlow(
 		t.Fatalf("customer after checkout: %v, store %v", id, store.customers)
 	}
 	// Asked again while pending, the same payment is resumed.
-	if again := want(http.StatusOK, http.MethodPost, "/api/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]}); again["id"] != sub["id"] {
+	if again := want(http.StatusOK, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]}); again["id"] != sub["id"] {
 		t.Fatalf("resumed subscription: %v", again)
 	}
 
@@ -1305,7 +1305,7 @@ func billingFlow(
 	renews := time.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Second)
 	stamp := func(h int) time.Time { return renews.Add(time.Duration(h-24*30) * time.Hour) }
 	active := map[string]any{"status": "active", "variant_id": 101, "cancelled": false, "renews_at": renews, "ends_at": nil, "updated_at": stamp(0)}
-	if status, _ := call(http.MethodPost, "/api/v1/billing/lemonsqueezy/webhook", "", map[string]any{"meta": map[string]any{"event_name": "subscription_created"}}, "X-Signature", "forged"); status != http.StatusForbidden {
+	if status, _ := call(http.MethodPost, "/v1/billing/lemonsqueezy/webhook", "", map[string]any{"meta": map[string]any{"event_name": "subscription_created"}}, "X-Signature", "forged"); status != http.StatusForbidden {
 		t.Fatalf("forged webhook: %d", status)
 	}
 	if status, _ := webhook("subscription_created", orderID, "7001", map[string]any{"status": "active", "variant_id": 999, "renews_at": renews}); status != http.StatusBadRequest {
@@ -1336,8 +1336,8 @@ func billingFlow(
 	if end, _ := time.Parse(time.RFC3339, subscription["current_period_end"].(string)); !end.Equal(renews) {
 		t.Fatalf("period end %v, want the renewal %v", end, renews)
 	}
-	want(http.StatusConflict, http.MethodPost, "/api/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]})
-	if portal := want(http.StatusOK, http.MethodGet, "/api/v1/billing/portal", userToken, nil); portal["url"] != "https://portal.example/subscriptions/7001" {
+	want(http.StatusConflict, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": plan["id"]})
+	if portal := want(http.StatusOK, http.MethodGet, "/v1/billing/portal", userToken, nil); portal["url"] != "https://portal.example/subscriptions/7001" {
 		t.Fatalf("portal: %v", portal)
 	}
 
@@ -1366,7 +1366,7 @@ func billingFlow(
 	}
 
 	// A purchase: paid, bought only once, then refunded.
-	buy := want(http.StatusCreated, http.MethodPost, "/api/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
+	buy := want(http.StatusCreated, http.MethodPost, "/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
 	buyID := "buy-" + buy["id"].(string)
 	// At the public discount, filled in at checkout.
 	if buy["amount"] != float64(24000) || store.checkoutDiscount != "LAUNCH20" {
@@ -1389,7 +1389,7 @@ func billingFlow(
 	if _, purchases := overview(); purchases[0].(map[string]any)["amount"] != float64(30000) {
 		t.Fatalf("settled purchase: %v", purchases[0])
 	}
-	want(http.StatusConflict, http.MethodPost, "/api/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
+	want(http.StatusConflict, http.MethodPost, "/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
 	wantWebhook("order_refunded", buyID, "2", map[string]any{"status": "partial_refund", "refunded": false, "first_order_item": item})
 	if _, purchases := overview(); purchases[0].(map[string]any)["status"] != "paid" {
 		t.Fatalf("a partial refund ended the purchase: %v", purchases)
@@ -1401,14 +1401,14 @@ func billingFlow(
 
 	// Lemon Squeezy reports no lapsed checkout: a pending one is let go once
 	// it can no longer be paid, and the plan can be bought again.
-	retry := want(http.StatusCreated, http.MethodPost, "/api/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
+	retry := want(http.StatusCreated, http.MethodPost, "/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
 	if _, err := db.Exec(`UPDATE purchases SET created_at = now() - interval '2 hours' WHERE id = $1`, retry["id"]); err != nil {
 		t.Fatal(err)
 	}
 	// The code was taken off sale since the sync, and Lemon Squeezy refuses
 	// it: the checkout opens without it, at the full price.
 	store.refuseDiscounts = true
-	again := want(http.StatusCreated, http.MethodPost, "/api/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
+	again := want(http.StatusCreated, http.MethodPost, "/v1/billing/purchases", userToken, map[string]any{"plan_id": lifetime["id"]})
 	store.refuseDiscounts = false
 	if again["id"] == retry["id"] {
 		t.Fatal("a lapsed checkout was resumed")
@@ -1427,14 +1427,14 @@ func billingFlow(
 		WHERE code IN ('ls-101', 'ls-102')`); err != nil {
 		t.Fatal(err)
 	}
-	if marked := byCode("", "/api/v1/plans"); marked["ls-101"]["compare_at_amount"] != float64(350) {
+	if marked := byCode("", "/v1/plans"); marked["ls-101"]["compare_at_amount"] != float64(350) {
 		t.Fatalf("markdown: %v", marked["ls-101"])
 	}
 	monthlyV.price = 400
 	yearlyV.status, yearlyV.category, yearlyV.interval = "published", "one_time", ""
 	store.set(monthlyV, yearlyV)
-	want(http.StatusOK, http.MethodPost, "/api/v1/plans/sync", superToken, nil)
-	all := byCode(superToken, "/api/v1/plans/all")
+	want(http.StatusOK, http.MethodPost, "/v1/plans/sync", superToken, nil)
+	all := byCode(superToken, "/v1/plans/all")
 	if all["ls-101"]["amount"] != float64(400) || all["ls-101"]["active"] != true ||
 		all["ls-102"]["active"] != false || all["ls-105"]["active"] != false || all["ls-105"]["billing"] != "recurring" {
 		t.Fatalf("plans after the catalog changed: %v", all)
@@ -1448,16 +1448,16 @@ func billingFlow(
 
 	// The overview: one customer in a paid period, three plans, one on
 	// offer, and every customer account made just now.
-	want(http.StatusForbidden, http.MethodGet, "/api/v1/stats", userToken, nil)
-	stats := want(http.StatusOK, http.MethodGet, "/api/v1/stats", superToken, nil)
+	want(http.StatusForbidden, http.MethodGet, "/v1/stats", userToken, nil)
+	stats := want(http.StatusOK, http.MethodGet, "/v1/stats", superToken, nil)
 	if users, _ := stats["users"].(float64); users < 1 || stats["new_users_30d"] != stats["users"] ||
 		stats["subscribed_users"] != float64(1) || stats["plans"] != float64(3) || stats["plans_on_offer"] != float64(1) {
 		t.Fatalf("stats: %v", stats)
 	}
 	// The customer accounts: no super user, the subscriber holding its
 	// plan, and a search that finds it by email.
-	want(http.StatusForbidden, http.MethodGet, "/api/v1/users", userToken, nil)
-	status, out := call(http.MethodGet, "/api/v1/users?search="+url.QueryEscape("user@example"), superToken, nil)
+	want(http.StatusForbidden, http.MethodGet, "/v1/users", userToken, nil)
+	status, out := call(http.MethodGet, "/v1/users?search="+url.QueryEscape("user@example"), superToken, nil)
 	customers, _ := out["data"].([]any)
 	if status != http.StatusOK || len(customers) != 1 {
 		t.Fatalf("customers: %d %v", status, out)
@@ -1548,10 +1548,10 @@ func shareGate(
 
 	// The plain user owns this one; the super user, who has a vault too, is
 	// the recipient throughout.
-	itemID := want(http.StatusCreated, http.MethodPost, "/api/v1/items", userToken, map[string]any{
+	itemID := want(http.StatusCreated, http.MethodPost, "/v1/items", userToken, map[string]any{
 		"type": "login", "encrypted_data": b64("gated secret"), "encrypted_item_key": b64("key for the owner"),
 	})["id"].(string)
-	itemPath := "/api/v1/items/" + itemID
+	itemPath := "/v1/items/" + itemID
 	memberPath := itemPath + "/members/" + superID
 	share := map[string]any{"user_id": superID, "role": "viewer", "encrypted_item_key": b64("key for the super user")}
 	members := func() int {
@@ -1608,10 +1608,10 @@ func shareGate(
 	// Receiving is never gated: with no plan at all the user is added to
 	// someone else's item, and leaves it again.
 	clearPlans()
-	otherID := want(http.StatusCreated, http.MethodPost, "/api/v1/items", superToken, map[string]any{
+	otherID := want(http.StatusCreated, http.MethodPost, "/v1/items", superToken, map[string]any{
 		"type": "login", "encrypted_data": b64("someone else's secret"), "encrypted_item_key": b64("key for the super user"),
 	})["id"].(string)
-	otherPath := "/api/v1/items/" + otherID
+	otherPath := "/v1/items/" + otherID
 	want(http.StatusCreated, http.MethodPost, otherPath+"/members", superToken, map[string]any{
 		"user_id": userID, "role": "viewer", "encrypted_item_key": b64("key for the plain user"),
 	})
@@ -1638,15 +1638,15 @@ func ipBlockAccess(
 ) {
 	t.Helper()
 	for _, r := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v1/ip-blocks"},
-		{http.MethodPost, "/api/v1/ip-blocks"},
-		{http.MethodDelete, "/api/v1/ip-blocks/00000000-0000-0000-0000-000000000000"},
+		{http.MethodGet, "/v1/ip-blocks"},
+		{http.MethodPost, "/v1/ip-blocks"},
+		{http.MethodDelete, "/v1/ip-blocks/00000000-0000-0000-0000-000000000000"},
 	} {
 		if status, out := call(r.method, r.path, userToken, map[string]any{"ip": "203.0.113.7", "duration": "1h"}); status != http.StatusForbidden {
 			t.Fatalf("user %s %s: %d %v, want 403", r.method, r.path, status, out)
 		}
 	}
-	if status, out := call(http.MethodGet, "/api/v1/ip-blocks", superToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodGet, "/v1/ip-blocks", superToken, nil); status != http.StatusOK {
 		t.Fatalf("super user lists IP blocks: %d %v", status, out)
 	}
 }

@@ -11,5 +11,5 @@ export type ActivityListParams = {
 
 export const activityServices = {
   list: (params?: ActivityListParams) =>
-    request<ApiListResponse<Models.Activity>>('GET', '/api/v1/activity', { params }),
+    request<ApiListResponse<Models.Activity>>('GET', '/v1/activity', { params }),
 }

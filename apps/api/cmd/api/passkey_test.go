@@ -140,10 +140,10 @@ func passkeyFlow(
 	parsed := uuid.MustParse(userID)
 	uid := parsed[:]
 
-	if status, _ := call(http.MethodPost, "/api/v1/passkeys/register/begin", userToken, map[string]any{"password": "wrong-password"}); status != http.StatusForbidden {
+	if status, _ := call(http.MethodPost, "/v1/passkeys/register/begin", userToken, map[string]any{"password": "wrong-password"}); status != http.StatusForbidden {
 		t.Fatalf("register with a wrong password: %d, want 403", status)
 	}
-	status, out := call(http.MethodPost, "/api/v1/passkeys/register/begin", userToken, map[string]any{"password": userPassword})
+	status, out := call(http.MethodPost, "/v1/passkeys/register/begin", userToken, map[string]any{"password": userPassword})
 	if status != http.StatusOK {
 		t.Fatalf("register begin: %d %v", status, out)
 	}
@@ -154,13 +154,13 @@ func passkeyFlow(
 		"encrypted_vault_key": base64.StdEncoding.EncodeToString([]byte("sealed vault key")),
 		"credential":          auth.create(t, challengeOf(t, data["options"])),
 	}
-	if status, out := call(http.MethodPost, "/api/v1/passkeys/register/finish", userToken, finish); status != http.StatusCreated {
+	if status, out := call(http.MethodPost, "/v1/passkeys/register/finish", userToken, finish); status != http.StatusCreated {
 		t.Fatalf("register finish: %d %v", status, out)
 	}
-	if status, _ := call(http.MethodPost, "/api/v1/passkeys/register/finish", userToken, finish); status != http.StatusBadRequest {
+	if status, _ := call(http.MethodPost, "/v1/passkeys/register/finish", userToken, finish); status != http.StatusBadRequest {
 		t.Fatalf("register finished twice: %d, want 400", status)
 	}
-	status, out = call(http.MethodGet, "/api/v1/passkeys", userToken, nil)
+	status, out = call(http.MethodGet, "/v1/passkeys", userToken, nil)
 	list, _ := out["data"].([]any)
 	if status != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["encrypted_vault_key"] == nil {
 		t.Fatalf("passkeys: %d %v", status, out)
@@ -168,11 +168,11 @@ func passkeyFlow(
 	passkeyID := list[0].(map[string]any)["id"].(string)
 
 	signIn := func(userHandle []byte) (int, map[string]any) {
-		status, out := call(http.MethodPost, "/api/v1/auth/passkey/options", "", map[string]any{})
+		status, out := call(http.MethodPost, "/v1/auth/passkey/options", "", map[string]any{})
 		if status != http.StatusOK {
 			t.Fatalf("passkey options: %d %v", status, out)
 		}
-		return call(http.MethodPost, "/api/v1/auth/passkey/sign-in", "", map[string]any{
+		return call(http.MethodPost, "/v1/auth/passkey/sign-in", "", map[string]any{
 			"ceremony":   out["ceremony"],
 			"credential": auth.get(t, challengeOf(t, out["options"]), userHandle),
 		})
@@ -185,7 +185,7 @@ func passkeyFlow(
 	if key, _ := out["passkey"].(map[string]any)["encrypted_vault_key"].(string); key == "" {
 		t.Fatalf("passkey sign-in without the sealed vault key: %v", out)
 	}
-	if status, _ := call(http.MethodGet, "/api/v1/passkeys", out["access_token"].(string), nil); status != http.StatusOK {
+	if status, _ := call(http.MethodGet, "/v1/passkeys", out["access_token"].(string), nil); status != http.StatusOK {
 		t.Fatalf("access token from a passkey sign-in: %d", status)
 	}
 
@@ -195,7 +195,7 @@ func passkeyFlow(
 		t.Fatalf("passkey answering for another account: %d, want 401", status)
 	}
 
-	if status, out := call(http.MethodDelete, "/api/v1/passkeys/"+passkeyID, userToken, nil); status != http.StatusOK {
+	if status, out := call(http.MethodDelete, "/v1/passkeys/"+passkeyID, userToken, nil); status != http.StatusOK {
 		t.Fatalf("remove passkey: %d %v", status, out)
 	}
 	if status, _ := signIn(uid); status != http.StatusUnauthorized {

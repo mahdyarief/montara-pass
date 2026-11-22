@@ -45,11 +45,11 @@ bun run dev:main-web   # the marketing site on http://localhost:5173
 bun run dev         # everything in parallel
 ```
 
-`http://localhost:8080/api/health` answers `{"data":{"status":"ok","version":"dev"}}` when the API
+`http://localhost:8080/health` answers `{"data":{"status":"ok","version":"dev"}}` when the API
 and its database are up.
 
 <Callout title="One origin, no CORS" type="info">
-  The Vite dev server proxies `/api` to the API, so the browser only ever talks
+  The Vite dev server proxies `/v1` to the API, so the browser only ever talks
   to `http://localhost:3000`. Start the API first; if it is not on port 8080,
   set `VITE_API_PROXY_TARGET` when starting the app.
 </Callout>

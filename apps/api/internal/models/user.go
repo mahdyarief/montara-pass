@@ -22,7 +22,7 @@ const (
 	AccountUnverified = "unverified"
 )
 
-// Account is a customer account as the super user's list shows it (GET /api/v1/users).
+// Account is a customer account as the super user's list shows it (GET /v1/users).
 type Account struct {
 	ID    uuid.UUID `json:"id"`
 	Name  string    `json:"name"`

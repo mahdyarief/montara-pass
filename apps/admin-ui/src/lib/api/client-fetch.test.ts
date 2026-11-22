@@ -75,14 +75,14 @@ afterEach(() => {
 
 describe('admin-ui 401 handling', () => {
   test('isRecoverableAuthUrl excludes password, totp, passkey, and token routes', () => {
-    expect(isRecoverableAuthUrl('/api/v1/auth/email-password/sign-in')).toBe(false)
-    expect(isRecoverableAuthUrl('/api/v1/auth/totp/verify')).toBe(false)
-    expect(isRecoverableAuthUrl('/api/v1/auth/passkey/second-factor/verify')).toBe(false)
-    expect(isRecoverableAuthUrl('/api/v1/auth/token')).toBe(false)
-    expect(isRecoverableAuthUrl('/api/v1/auth/token/refresh')).toBe(false)
+    expect(isRecoverableAuthUrl('/v1/auth/email-password/sign-in')).toBe(false)
+    expect(isRecoverableAuthUrl('/v1/auth/totp/verify')).toBe(false)
+    expect(isRecoverableAuthUrl('/v1/auth/passkey/second-factor/verify')).toBe(false)
+    expect(isRecoverableAuthUrl('/v1/auth/token')).toBe(false)
+    expect(isRecoverableAuthUrl('/v1/auth/token/refresh')).toBe(false)
 
-    expect(isRecoverableAuthUrl('/api/v1/plans/all')).toBe(true)
-    expect(isRecoverableAuthUrl('/api/v1/auth/me')).toBe(true)
+    expect(isRecoverableAuthUrl('/v1/plans/all')).toBe(true)
+    expect(isRecoverableAuthUrl('/v1/auth/me')).toBe(true)
   })
 
   test('does not redirect on 401 from /passkey/ or /token', async () => {
@@ -92,13 +92,13 @@ describe('admin-ui 401 handling', () => {
     api.defaults.adapter = ((config: InternalAxiosRequestConfig) =>
       axiosErrorResponse(config, 401, 'wrong passkey')) as AxiosAdapter
 
-    await expect(api.post('/api/v1/auth/passkey/second-factor/verify')).rejects.toMatchObject({
+    await expect(api.post('/v1/auth/passkey/second-factor/verify')).rejects.toMatchObject({
       response: { status: 401 },
     })
     expect(assignedUrl).toBeNull()
     expect(getStoredAccessToken()).toBe('acc-1')
 
-    await expect(api.post('/api/v1/auth/token')).rejects.toMatchObject({
+    await expect(api.post('/v1/auth/token')).rejects.toMatchObject({
       response: { status: 401 },
     })
     expect(assignedUrl).toBeNull()
@@ -109,7 +109,7 @@ describe('admin-ui 401 handling', () => {
     setAuthTokens({ accessToken: 'old-acc', refreshToken: 'ref-1' })
 
     api.defaults.adapter = (async (config: InternalAxiosRequestConfig) => {
-      if (config.url === '/api/v1/auth/token/refresh') {
+      if (config.url === '/v1/auth/token/refresh') {
         return {
           status: 200,
           statusText: 'OK',
@@ -130,7 +130,7 @@ describe('admin-ui 401 handling', () => {
       }
     }) as AxiosAdapter
 
-    const res = await api.get('/api/v1/plans/all')
+    const res = await api.get('/v1/plans/all')
     expect(res.status).toBe(200)
     expect(getStoredAccessToken()).toBe('new-acc')
     expect(getStoredRefreshToken()).toBe('ref-2')
@@ -144,13 +144,13 @@ describe('admin-ui 401 handling', () => {
       setAuthTokens({ accessToken: 'old-acc', refreshToken: 'dead-ref' })
 
       api.defaults.adapter = ((config: InternalAxiosRequestConfig) => {
-        if (config.url === '/api/v1/auth/token/refresh') {
+        if (config.url === '/v1/auth/token/refresh') {
           return axiosErrorResponse(config, refreshStatus, 'refresh rejected')
         }
         return axiosErrorResponse(config, 401, 'unauthorized')
       }) as AxiosAdapter
 
-      await expect(api.get('/api/v1/plans/all')).rejects.toMatchObject({
+      await expect(api.get('/v1/plans/all')).rejects.toMatchObject({
         response: { status: 401 },
       })
       expect(getStoredAccessToken()).toBeNull()

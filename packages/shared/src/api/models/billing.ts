@@ -66,12 +66,12 @@ export interface Purchase {
   created_at: ISO8601DateString
 }
 
-/** Body of GET /api/v1/billing/portal: a signed link that expires soon. */
+/** Body of GET /v1/billing/portal: a signed link that expires soon. */
 export interface BillingPortal {
   url: string
 }
 
-/** Body of GET /api/v1/billing. */
+/** Body of GET /v1/billing. */
 export interface BillingOverview {
   subscription: Subscription | null
   purchases: Purchase[]

@@ -74,7 +74,7 @@ func passwordlessFlow(t *testing.T, server *fiber.App, db *sql.DB, signIn func(p
 	if status, out := call(http.MethodPost, authBasePath+"/totp/enable", "", access, `{}`); status != http.StatusForbidden || !strings.Contains(out["message"].(string), "sign in again") {
 		t.Fatalf("totp enable on an old sign-in: %d %v", status, out)
 	}
-	if status, out := call(http.MethodPost, "/api/v1/passkeys/register/begin", "", access, `{}`); status != http.StatusForbidden || !strings.Contains(out["message"].(string), "sign in again") {
+	if status, out := call(http.MethodPost, "/v1/passkeys/register/begin", "", access, `{}`); status != http.StatusForbidden || !strings.Contains(out["message"].(string), "sign in again") {
 		t.Fatalf("passkey register on an old sign-in: %d %v", status, out)
 	}
 	if status, out := call(http.MethodPost, authBasePath+"/totp/enable", "", access, `{"password":"anything"}`); status != http.StatusForbidden || !strings.Contains(out["message"].(string), "sign in again") {

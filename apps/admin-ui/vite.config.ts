@@ -24,11 +24,12 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 3001,
     strictPort: true,
-    // Same origin as the API, so no CORS in development.
+    // The production bundle calls the API's own origin; in development the
+    // dev server proxies /v1 there, so no CORS either way.
     proxy: {
-      '/api': {
-        // The montara-pass API owns /api. It defaults to :8080, like this
-        // repo's webhook: give one of them another port when both run.
+      '/v1': {
+        // The montara-pass API answers under /v1. It defaults to :8080, like
+        // this repo's webhook: give one of them another port when both run.
         target: loadEnv(mode, process.cwd(), '').VITE_API_PROXY_TARGET || 'http://localhost:8080',
         changeOrigin: true,
       },

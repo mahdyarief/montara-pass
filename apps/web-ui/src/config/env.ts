@@ -3,8 +3,8 @@
  * the vars prefixed with VITE_ into the bundle at build time.
  */
 // The shipped image serves this bundle on its own domain and calls the API
-// cross-origin on its (VITE_API_URL baked at build); the dev server proxies
-// /api instead, so an empty VITE_API_URL means "same as the page".
+// cross-origin on its own origin (VITE_API_URL baked at build); the dev
+// server proxies /v1 instead, so an empty VITE_API_URL means "same as the page".
 export const env = {
   VITE_API_URL: import.meta.env.VITE_API_URL || window.location.origin,
   VITE_APP_NAME: import.meta.env.VITE_APP_NAME || 'Montara Pass',

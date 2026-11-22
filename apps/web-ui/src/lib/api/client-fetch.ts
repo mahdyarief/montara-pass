@@ -60,6 +60,10 @@ async function send(
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(TIME_OUT),
+      // The redirect sign-ins' session and TOTP-pending cookies are HttpOnly
+      // on the API's origin: without "include" fetch keeps them same-origin
+      // only and POST /v1/auth/token sees none.
+      credentials: 'include',
     })
   } catch {
     throw new Error('Network error')

@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { defineConfig } from 'vite'
 
-// The Go API owns /api; override the target when it is not on :8080.
+// The Go API answers under /v1; override the target when it is not on :8080.
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080'
 
 export default defineConfig({
@@ -27,10 +27,10 @@ export default defineConfig({
   server: {
     port: 3000,
     strictPort: true,
-    // Same origin as in production, where this image's nginx proxies /api:
-    // no CORS in development either.
+    // The production bundle calls the API's own origin; in development the
+    // dev server proxies /v1 there, so no CORS either way.
     proxy: {
-      '/api': { target: apiTarget, changeOrigin: true },
+      '/v1': { target: apiTarget, changeOrigin: true },
     },
   },
   preview: {

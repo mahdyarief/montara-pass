@@ -30,7 +30,7 @@ const resources = (): AuthResources => ({
   passkeySecondFactorVerify: (totpToken, body) =>
     api.post(`${AUTH_PATH}/passkey/second-factor/verify`, body, totpHeaders(totpToken)),
   signInOptions: () => api.get(`${AUTH_PATH}/sign-in-options`),
-  role: () => api.get('/api/v1/me/role'),
+  role: () => api.get('/v1/me/role'),
   authorize: (provider, redirectTo) =>
     api.get(`${AUTH_PATH}/oauth2/authorize/${provider}`, { params: { redirect_to: redirectTo } }),
   token: () => api.post(`${AUTH_PATH}/token`),

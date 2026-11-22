@@ -8,7 +8,7 @@ import type {
 
 import { request } from '../client-fetch'
 
-const path = '/api/v1/folders'
+const path = '/v1/folders'
 
 export const folderServices = {
   list: () => request<ApiListResponse<Models.Folder>>('GET', path),

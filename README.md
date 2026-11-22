@@ -5,8 +5,8 @@ Bun monorepo.
 | Path             | Stack                                  | Deploy                      |
 | ---------------- | -------------------------------------- | --------------------------- |
 | `apps/api`       | Go, Fiber v3, PostgreSQL, golang-migrate | Docker (`apps/api/deploy/Dockerfile`), the API only |
-| `apps/web-ui`    | Vite SPA, TanStack Router, React 19    | nginx image (`apps/web-ui/deploy/Dockerfile`), proxies `/api` to the API |
-| `apps/admin-ui`  | Vite SPA, TanStack Router, React 19    | nginx image (`apps/admin-ui/deploy/Dockerfile`), proxies `/api` to the API |
+| `apps/web-ui`    | Vite SPA, TanStack Router, React 19    | nginx image (`apps/web-ui/deploy/Dockerfile`), calls the API on its own origin (bundle built with `VITE_API_URL`) |
+| `apps/admin-ui`  | Vite SPA, TanStack Router, React 19    | nginx image (`apps/admin-ui/deploy/Dockerfile`), calls the API on its own origin (bundle built with `VITE_API_URL`) |
 | `apps/extension` | Browser extension (Manifest V3), WXT + React | Load `dist/chrome` or `dist/firefox` |
 | `apps/main-web`    | vinext on Cloudflare Workers           | `cf` / `vinext-cloudflare deploy` |
 | `apps/docs`   | TanStack Start, Fumadocs on Cloudflare Workers | `cf deploy` |
@@ -28,10 +28,10 @@ bun run migrate:up
 ## Development
 
 ```sh
-bun run dev:web-ui   # http://localhost:3000, proxies /api to the API on :8080
-bun run dev:admin-ui   # http://localhost:3001, proxies /api to the API on :8080
+bun run dev:web-ui   # http://localhost:3000, proxies /v1 to the API on :8080
+bun run dev:admin-ui   # http://localhost:3001, proxies /v1 to the API on :8080
 bun run dev:main-web   # http://localhost:5173 (Workers runtime via @cloudflare/vite-plugin)
-bun run dev:api      # http://localhost:8080/api/health
+bun run dev:api      # http://localhost:8080/health
 bun run dev          # everything in parallel
 ```
 
@@ -76,7 +76,7 @@ database that is not on localhost unless `--allow-remote` is passed.
 ## Server
 
 Structure follows [gofi](https://github.com/masb0ymas/gofi): Fiber v3 with
-[Authula](https://github.com/Authula/authula) embedded at `/api/v1/auth`
+[Authula](https://github.com/Authula/authula) embedded at `/v1/auth`
 (email & password, magic link, Google; session cookie or
 `Authorization: Bearer <access_token>`). Requires PostgreSQL 18 (`uuidv7()`).
 
@@ -95,13 +95,13 @@ search or sort by content. All routes need a signed-in user.
 
 | Route | Purpose |
 |---|---|
-| `GET/POST/PUT /api/v1/keys` | The caller's key set; `PUT` re-wraps the vault key after a master password change |
-| `GET /api/v1/keys/public?email=` | Public key of the user to share with |
-| `/api/v1/folders` | The caller's own folders (encrypted names) |
-| `/api/v1/items` | Items; `?folder_id=`, `?type=`, `?trashed=true` |
-| `PUT /api/v1/items/:id/placement` | The caller's own folder and favorite flag for an item |
-| `/api/v1/items/:id/members` | Share with a user (`editor` or `viewer`), change a role, revoke or leave |
-| `PUT /api/v1/items/:id/key` | Re-encrypt under a new item key after revoking a member |
+| `GET/POST/PUT /v1/keys` | The caller's key set; `PUT` re-wraps the vault key after a master password change |
+| `GET /v1/keys/public?email=` | Public key of the user to share with |
+| `/v1/folders` | The caller's own folders (encrypted names) |
+| `/v1/items` | Items; `?folder_id=`, `?type=`, `?trashed=true` |
+| `PUT /v1/items/:id/placement` | The caller's own folder and favorite flag for an item |
+| `/v1/items/:id/members` | Share with a user (`editor` or `viewer`), change a role, revoke or leave |
+| `PUT /v1/items/:id/key` | Re-encrypt under a new item key after revoking a member |
 
 The master password is separate from the sign-in password and never reaches
 the server. An item update names the `revision` it read; a stale one answers 409.
@@ -116,10 +116,11 @@ the server. An item update names the `revision` it read; a stale one answers 409
 structured as `src/routes` plus `src/components/{ui,block,layout}`, `config`,
 `data`, `hooks`, `lib` and `types`. It talks to the Go API with a bearer token.
 
-The UI and the API share one origin: in development Vite proxies `/api` to the
-API, and in production the app's own nginx image (`apps/web-ui/deploy`) does,
-with a fallback to `index.html` for client routes. `CORS_ALLOWED_ORIGINS` is
-only needed when the app is hosted somewhere else (`VITE_API_URL`).
+The API lives on its own origin (`api.`): in development Vite proxies `/v1` to
+the API, and in production the bundle calls `VITE_API_URL` cross-origin, so
+`CORS_ALLOWED_ORIGINS` lists the UI origins. The app's nginx image
+(`apps/web-ui/deploy`) serves the bundle only, with a fallback to `index.html`
+for client routes.
 
 - `lib/api`: one `fetch` client (`client-fetch.ts`, refreshes the access token
   on a 401), then `services` (HTTP) and `queries` (TanStack Query options).
@@ -203,7 +204,7 @@ docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/admin-ui .
 
 The API is its own Go module, so it builds from `apps/api`; the UIs install
 from the workspace lockfile and build from the root. The API answers only
-under `/api`, on its own domain (`api.`); each UI is nginx serving its
+under `/v1`, on its own domain (`api.`); each UI is nginx serving its
 bundle, with the API's origin baked in as `VITE_API_URL` at build time, so
 the browser calls the API cross-origin (`CORS_ALLOWED_ORIGINS` lists the UI
 origins).

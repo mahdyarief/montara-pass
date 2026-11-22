@@ -30,15 +30,15 @@ format this depends on.
 | --- | --- |
 | `ghcr.io/montara-project/montara-pass/api` | `apps/api/deploy/Dockerfile`: the API, Cloud Edition |
 | `ghcr.io/montara-project/montara-pass/api-community` | the same with `EDITION=community`: Community Edition, no sign-up and no sharing |
-| `ghcr.io/montara-project/montara-pass/web-ui` | `apps/web-ui/deploy/Dockerfile`: the web app on nginx, proxying `/api`, Cloud Edition |
+| `ghcr.io/montara-project/montara-pass/web-ui` | `apps/web-ui/deploy/Dockerfile`: the web app on nginx, its bundle calling the API on its own origin, Cloud Edition |
 | `ghcr.io/montara-project/montara-pass/web-ui-community` | the same with `EDITION=community` |
-| `ghcr.io/montara-project/montara-pass/admin-ui` | `apps/admin-ui/deploy/Dockerfile`: the admin panel on nginx, proxying `/api` |
+| `ghcr.io/montara-project/montara-pass/admin-ui` | `apps/admin-ui/deploy/Dockerfile`: the admin panel on nginx, likewise |
 
 A tag `v1.2.3` publishes the tags `v1.2.3`, `v1.2` and `latest`. Every run
 also publishes `sha-<short commit>`. Images are built for `linux/amd64`.
 
 The tag is passed to the server build as `APP_VERSION`, so a released server
-reports its version on `GET /api/health`.
+reports its version on `GET /health`.
 
 The same workflow deploys `apps/main-web` and `apps/docs` to Cloudflare Workers.
 

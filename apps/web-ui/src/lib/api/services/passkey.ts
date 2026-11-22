@@ -3,7 +3,7 @@ import type { ApiItemResponse } from '@montara-pass/shared/types/api'
 
 import { request } from '../client-fetch'
 
-const path = '/api/v1/passkeys'
+const path = '/v1/passkeys'
 
 /** What registering a passkey sends once the browser has made it. */
 export type PasskeyRegisterRequest = {
