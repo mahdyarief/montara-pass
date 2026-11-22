@@ -1,8 +1,8 @@
 // The background script locks the vault when the auto-lock alarm fires, wipes
 // a copied secret from the clipboard when its alarm fires, tells
 // the inline menu which tab it sits in, holds a login, a card or a contact
-// that was just submitted until the save prompt takes it, coordinates trusted
-// popup windows for WebAuthn passkey consent, and runs the popup's Google or
+// that was just submitted until the save prompt takes it, coordinates the
+// in-page consent frame for WebAuthn passkey requests, and runs the popup's Google or
 // OIDC sign-in, whose window closes the popup. In Firefox it also does for the
 // inline menu what the menu's frame may not (src/inline/firefox.ts). It imports
 // nothing but WXT's wrapper and src/lib/autofill.ts, which imports nothing.
@@ -18,7 +18,6 @@ import {
   beginPasskeyCeremony,
   cancelPasskeyCeremony,
   cleanupTabPasskeyCeremonies,
-  cleanupWindowPasskeyCeremonies,
   expirePasskeyCeremony,
   PASSKEY_PREFIX,
   resolvePasskeyCeremony,
@@ -180,7 +179,7 @@ export default defineBackground({
       if (alarm.name.startsWith(PENDING_PREFIX)) {
         void chrome.storage.session.remove(alarm.name)
       }
-      // A passkey consent window left unattended past its TTL.
+      // A passkey consent frame left unattended past its TTL.
       if (alarm.name.startsWith(PASSKEY_PREFIX)) {
         void expirePasskeyCeremony(alarm.name)
       }
@@ -192,17 +191,15 @@ export default defineBackground({
       void cleanupTabPasskeyCeremonies(tabId)
     })
 
-    // Closing the trusted passkey popup window resolves the ceremony cleanly.
-    chrome.windows.onRemoved.addListener((windowId) => {
-      void cleanupWindowPasskeyCeremonies(windowId)
-    })
-
-    // The inline menu in Firefox hears of session changes through a port
-    // (src/inline/firefox.ts). The names of what changed, not the values.
+    // Framed extension pages in Firefox hear of session changes through a
+    // port (src/inline/firefox.ts). The names of what changed, not the values.
     const menus = new Set<chrome.runtime.Port>()
     chrome.runtime.onConnect.addListener((port) => {
-      const fromMenu = port.sender?.url?.startsWith(chrome.runtime.getURL('inline.html')) === true
-      if (port.name !== 'frame:session' || port.sender?.id !== chrome.runtime.id || !fromMenu) {
+      const page = chrome.runtime.getURL('')
+      const fromFrame =
+        port.sender?.url?.startsWith(`${page}inline.html`) === true ||
+        port.sender?.url?.startsWith(`${page}passkey.html`) === true
+      if (port.name !== 'frame:session' || port.sender?.id !== chrome.runtime.id || !fromFrame) {
         port.disconnect()
         return
       }
@@ -252,11 +249,17 @@ export default defineBackground({
       if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined) return
       const tabId = sender.tab.id
 
-      // The inline menu asks which tab it sits in. The answer comes from the
-      // browser's own record of the sender, not from anything the page says.
-      const fromMenu = sender.url?.startsWith(chrome.runtime.getURL('inline.html')) === true
-      if (fromMenu) {
-        if (message?.type === 'inline:context') sendResponse({ tabId, url: sender.tab.url ?? '' })
+      // A framed extension page asks which tab it sits in. The answer comes
+      // from the browser's own record of the sender, not from anything the
+      // page says.
+      const page = chrome.runtime.getURL('')
+      const fromFrame =
+        sender.url?.startsWith(`${page}inline.html`) === true ||
+        sender.url?.startsWith(`${page}passkey.html`) === true
+      if (fromFrame) {
+        if (message?.type === 'inline:context' || message?.type === 'passkey:context') {
+          sendResponse({ tabId, url: sender.tab.url ?? '' })
+        }
         if (message?.type === 'frame:call') {
           frameCall(tabId, String(message.api), Array.isArray(message.args) ? message.args : [])
             .then((result) => sendResponse({ result }))
@@ -365,8 +368,8 @@ export default defineBackground({
             .get([TOKENS_KEY, SETTINGS_KEY])
             .then((stored) => sendResponse(!!stored[TOKENS_KEY] && !ownSite(stored)))
           return true
-        // Open a trusted extension popup window outside the page DOM to handle
-        // WebAuthn passkey consent.
+        // Frame the passkey consent (passkey.html) in the page's corner,
+        // mounted by the tab's content script.
         case 'passkey:begin': {
           const req = message.request as PendingPasskeyCeremony['request'] | undefined
           void beginPasskeyCeremony(tabId, sender.url!, req, async () => {

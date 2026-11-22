@@ -10,15 +10,15 @@ Cloudflare Workers.
 
 | Image | Dockerfile | Build context |
 | --- | --- | --- |
-| `montara-pass/api` | `apps/api/deploy/Dockerfile` | `apps/api` (its own Go module) |
-| `montara-pass/web-ui` | `apps/web-ui/deploy/Dockerfile` | the repository root (the workspace lockfile) |
-| `montara-pass/admin-ui` | `apps/admin-ui/deploy/Dockerfile` | the repository root |
+| `montara-pass/cloud/api` | `apps/api/deploy/Dockerfile` | `apps/api` (its own Go module) |
+| `montara-pass/cloud/web` | `apps/web-ui/deploy/Dockerfile` | the repository root (the workspace lockfile) |
+| `montara-pass/cloud/admin` | `apps/admin-ui/deploy/Dockerfile` | the repository root |
 
 ## API
 
 ```sh
-docker build -f apps/api/deploy/Dockerfile -t montara-pass/api apps/api
-docker run --rm -p 8080:8080 --env-file apps/api/.env montara-pass/api
+docker build -f apps/api/deploy/Dockerfile -t montara-pass/cloud/api apps/api
+docker run --rm -p 8080:8080 --env-file apps/api/.env montara-pass/cloud/api
 ```
 
 The API answers under `/v1` and `/health`; an unknown path answers a JSON
@@ -33,21 +33,21 @@ reached. Settings are environment variables; see
 | Build argument | Default | Purpose |
 | --- | --- | --- |
 | `APP_VERSION` | `dev` | Baked into the binary and reported by `GET /health` |
-| `EDITION` | `cloud` | `cloud` (Cloud Edition) or `community` (Community Edition: one user, no sign-up, no sharing; needs `SEED_ON_BOOT=true` and `SUPER_USER`). Tag the image `montara-pass/api-community` |
+| `EDITION` | `cloud` | `cloud` (Cloud Edition) or `community` (Community Edition: one user, no sign-up, no sharing; needs `SEED_ON_BOOT=true` and `SUPER_USER`). Tag the image `montara-pass/community/api` |
 
 Run a migration with the same image:
 
 ```sh
 docker run --rm --env-file apps/api/.env \
-  --entrypoint /app/migrate montara-pass/api up
+  --entrypoint /app/migrate montara-pass/cloud/api up
 ```
 
 ## Web app
 
 ```sh
 docker build -f apps/web-ui/deploy/Dockerfile \
-  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/web-ui .
-docker run --rm -p 3000:3000 -e API_PUBLIC_URL=https://api.example.com montara-pass/web-ui
+  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/cloud/web .
+docker run --rm -p 3000:3000 -e API_PUBLIC_URL=https://api.example.com montara-pass/cloud/web
 ```
 
 nginx serves the Vite bundle as a static site; nothing is proxied. The API
@@ -69,7 +69,7 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 
 | Build argument | Default | Purpose |
 | --- | --- | --- |
-| `EDITION` | `cloud` | Must match the API image's. Tag a `community` build `montara-pass/web-ui-community` |
+| `EDITION` | `cloud` | Must match the API image's. Tag a `community` build `montara-pass/community/web` |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI |
 | `VITE_TURNSTILE_SITE_KEY` | empty | Cloudflare Turnstile's public site key; empty shows no widget |
 | `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — for a deploy that serves both from one origin |
@@ -78,8 +78,8 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 
 ```sh
 docker build -f apps/admin-ui/deploy/Dockerfile \
-  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/admin-ui .
-docker run --rm -p 3001:3001 -e API_PUBLIC_URL=https://api.example.com montara-pass/admin-ui
+  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/cloud/admin .
+docker run --rm -p 3001:3001 -e API_PUBLIC_URL=https://api.example.com montara-pass/cloud/admin
 ```
 
 The same shape as the web app: nginx serving the bundle, the API called

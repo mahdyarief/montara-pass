@@ -1,6 +1,9 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import '../popup/styles.css'
+// The Firefox bridge: a framed extension page gets no more than a content
+// script there, so its chrome.* calls go through the background script.
+import '../inline/firefox'
 
 import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
 import { errorMessage } from '@montara-pass/shared/string'
@@ -26,20 +29,38 @@ import { ItemTile } from '../popup/item-tile'
 import { openFullScreen } from '../popup/layout'
 import { useVaultItems } from '../popup/use-vault-items'
 
-// Trusted top-level extension popup window for WebAuthn passkey consent.
-// Rendered outside the untrusted page DOM so no site can occlude, clip,
-// mask, or clickjack the user's approval.
+// WebAuthn passkey consent, framed in the page's corner like the save
+// prompt. The frame is an extension page the site cannot read or script.
 
 document.documentElement.dataset.view = 'passkey'
 
 const PASSKEY_PREFIX = 'passkey:'
+
+// The content script hears only the frames it made itself: it sends each a
+// token through the frame's own window, and every message carries it back.
+// A copy of this page that a site framed is sent none.
+const token = new Promise<string>((resolve) => {
+  window.addEventListener('message', (e) => {
+    const sent: unknown = e.data?.montaraPassFrame
+    if (e.source === window.parent && typeof sent === 'string') resolve(sent)
+  })
+})
+
+interface Page {
+  tabId: number
+  url: string
+}
+
+async function toPage(page: Page, message: object): Promise<unknown> {
+  // Frame 0 is the page itself, where the content script runs.
+  return chrome.tabs.sendMessage(page.tabId, { ...message, token: await token }, { frameId: 0 })
+}
 
 interface PendingCeremony {
   ceremonyId: string
   tabId: number
   url: string
   request: unknown
-  windowId?: number
   at: number
 }
 
@@ -54,6 +75,7 @@ function PasskeyChoice({
   request,
   rpId,
   origin,
+  page,
   finish,
   onWorking,
   onLocked,
@@ -63,6 +85,7 @@ function PasskeyChoice({
   request: PasskeyRequest
   rpId: string
   origin: string
+  page: Page | null
   finish: (answer?: object) => void
   onWorking: (working: boolean) => void
   onLocked: () => void
@@ -100,6 +123,12 @@ function PasskeyChoice({
     onWorking(true)
 
     try {
+      // The consent frame must be genuinely on screen for the click to count.
+      if (page && (await toPage(page, { type: 'passkey:check' })) !== true) {
+        finish({ error: 'NotAllowedError' })
+        return
+      }
+
       // Verify the requesting tab is still on the exact same origin.
       const tab = await chrome.tabs.get(ceremony.tabId)
       if (originOf(tab.url) !== origin) {
@@ -158,78 +187,72 @@ function PasskeyChoice({
   const decline = () => finish(request.conditional ? {} : { error: 'NotAllowedError' })
 
   return (
-    <div className="passkey-window stack">
-      <header className="inline-head">
-        <span>{creating ? 'Save a passkey?' : 'Sign in with a passkey'}</span>
-      </header>
+    <div className="inline-note stack">
+      <p>
+        <strong>{creating ? 'Save this passkey?' : 'Sign in with a passkey'}</strong>
+        <br />
+        <span className="muted">{origin}</span>
+      </p>
 
-      <div className="inline-note stack">
-        <p className="muted">
-          Site: <strong style={{ color: 'var(--fg)' }}>{origin}</strong>
+      {creating ? (
+        <p>
+          {request.user?.name && (
+            <>
+              <strong>{request.user.name}</strong>
+              <br />
+            </>
+          )}
+          <span className="muted">Relying party: {rpId}</span>
         </p>
-
-        {creating ? (
-          <p>
-            {request.user?.name && (
-              <>
-                <strong>{request.user.name}</strong>
-                <br />
-              </>
-            )}
-            <span className="muted">Relying party: {rpId}</span>
-          </p>
-        ) : (
-          <div className="inline-list" style={{ padding: 0 }}>
-            {matches.map((item) => (
-              <button
-                key={item.id}
-                className="card"
-                disabled={busy}
-                aria-label={[
-                  `Sign in as ${item.secret!.username || item.secret!.name}`,
-                  sharedLabel(item),
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-                onClick={(e) => void confirm(e.nativeEvent, item)}
-              >
-                <ItemTile item={item} />
-                <span className="item-text">
-                  <span className="item-name">
-                    {item.secret!.username
-                      ? maskUsername(item.secret!.username)
-                      : item.secret!.name}
-                  </span>
-                  <span className="muted">
-                    {sharedLabel(item) ?? lastUsedLabel(item.last_used_at) ?? rpId}
-                  </span>
+      ) : (
+        <div className="inline-list" style={{ padding: 0 }}>
+          {matches.map((item) => (
+            <button
+              key={item.id}
+              className="card"
+              disabled={busy}
+              aria-label={[
+                `Sign in as ${item.secret!.username || item.secret!.name}`,
+                sharedLabel(item),
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              onClick={(e) => void confirm(e.nativeEvent, item)}
+            >
+              <ItemTile item={item} />
+              <span className="item-text">
+                <span className="item-name">
+                  {item.secret!.username ? maskUsername(item.secret!.username) : item.secret!.name}
                 </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {failure && (
-          <p className="error" role="alert">
-            {failure}
-          </p>
-        )}
-
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          {creating && (
-            <button disabled={busy} onClick={(e) => void confirm(e.nativeEvent)}>
-              {busy ? 'Saving…' : 'Save passkey'}
+                <span className="muted">
+                  {sharedLabel(item) ?? lastUsedLabel(item.last_used_at) ?? rpId}
+                </span>
+              </span>
             </button>
-          )}
-          {!request.conditional && (
-            <button className="secondary" disabled={busy} onClick={() => finish()}>
-              Use another device
-            </button>
-          )}
-          <button className="link" disabled={busy} onClick={decline}>
-            {request.conditional ? 'Not now' : 'Cancel'}
-          </button>
+          ))}
         </div>
+      )}
+
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        {creating && (
+          <button disabled={busy} onClick={(e) => void confirm(e.nativeEvent)}>
+            {busy ? 'Saving…' : 'Save passkey'}
+          </button>
+        )}
+        {!request.conditional && (
+          <button className="secondary" disabled={busy} onClick={() => finish()}>
+            Use another device
+          </button>
+        )}
+        <button className="link" disabled={busy} onClick={decline}>
+          {request.conditional ? 'Not now' : 'Cancel'}
+        </button>
       </div>
     </div>
   )
@@ -237,6 +260,7 @@ function PasskeyChoice({
 
 function PasskeyWindow() {
   const ceremonyId = useMemo(() => new URLSearchParams(window.location.search).get('id') ?? '', [])
+  const [page, setPage] = useState<Page | null>(null)
   const [ceremony, setCeremony] = useState<PendingCeremony | null | undefined>(() =>
     ceremonyId ? undefined : null
   )
@@ -255,12 +279,12 @@ function PasskeyWindow() {
         void chrome.runtime
           .sendMessage({ type: 'passkey:resolve', ceremonyId, answer })
           .catch(() => undefined)
-          .finally(() => window.close())
-      } else {
-        window.close()
       }
+      // The resolve already unmounts this frame through passkey:answer; a
+      // stale ceremony answers nothing, so the frame is asked to go too.
+      if (page) void toPage(page, { type: 'passkey:close' }).catch(() => undefined)
     },
-    [ceremonyId]
+    [ceremonyId, page]
   )
 
   useEffect(() => {
@@ -270,6 +294,22 @@ function PasskeyWindow() {
       setCeremony((stored[storageKey] as PendingCeremony | undefined) ?? null)
     })
   }, [ceremonyId])
+
+  useEffect(() => {
+    void chrome.runtime.sendMessage({ type: 'passkey:context' }).then(setPage)
+  }, [])
+
+  // The frame is sized by the page, which cannot see inside it.
+  useEffect(() => {
+    if (!page) return
+
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(document.body.getBoundingClientRect().height)
+      void toPage(page, { type: 'passkey:resize', height }).catch(() => undefined)
+    })
+    observer.observe(document.body)
+    return () => observer.disconnect()
+  }, [page])
 
   const readVault = useCallback(() => {
     void loadVault()
@@ -329,27 +369,26 @@ function PasskeyWindow() {
 
   if (!keys) {
     return (
-      <div className="passkey-window stack">
-        <header className="inline-head">
-          <span>{request.kind === 'create' ? 'Save a passkey?' : 'Sign in with a passkey'}</span>
-        </header>
-        <div className="inline-note stack">
-          <p className="muted">
-            Unlock Montara Pass to {request.kind === 'create' ? 'save' : 'sign in with'} a passkey
-            for <strong style={{ color: 'var(--fg)' }}>{origin}</strong>.
-          </p>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button onClick={() => void unlock()}>Unlock vault</button>
-            <button className="secondary" onClick={() => finish()}>
-              Use another device
-            </button>
-            <button
-              className="link"
-              onClick={() => finish(request.conditional ? {} : { error: 'NotAllowedError' })}
-            >
-              Cancel
-            </button>
-          </div>
+      <div className="inline-note stack">
+        <p>
+          <strong>
+            {request.kind === 'create' ? 'Save this passkey?' : 'Sign in with a passkey'}
+          </strong>
+          <br />
+          <span className="muted">{origin}</span>
+        </p>
+        <p className="muted">Montara Pass is locked.</p>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <button onClick={() => void unlock()}>Unlock vault</button>
+          <button className="secondary" onClick={() => finish()}>
+            Use another device
+          </button>
+          <button
+            className="link"
+            onClick={() => finish(request.conditional ? {} : { error: 'NotAllowedError' })}
+          >
+            Cancel
+          </button>
         </div>
       </div>
     )
@@ -362,6 +401,7 @@ function PasskeyWindow() {
       request={request}
       rpId={rpId}
       origin={origin}
+      page={page}
       finish={finish}
       onWorking={onWorking}
       onLocked={() => setKeys(null)}

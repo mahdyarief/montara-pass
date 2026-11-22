@@ -116,8 +116,9 @@ export default defineConfig({
     // Every site: the inline menu looks for login fields on each page, and
     // the server may be a self-hosted one at any address.
     host_permissions: ALL_SITES,
-    // The inline menu is an extension page framed inside the login page.
-    web_accessible_resources: [{ resources: ['inline.html'], matches: ALL_SITES }],
+    // The inline menu and the passkey consent are extension pages framed
+    // inside the login page.
+    web_accessible_resources: [{ resources: ['inline.html', 'passkey.html'], matches: ALL_SITES }],
     // Argon2id runs as WebAssembly, which extension pages may not compile
     // without this.
     content_security_policy: {

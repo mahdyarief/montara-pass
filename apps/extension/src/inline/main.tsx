@@ -60,8 +60,8 @@ import { useVaultItems } from '../popup/use-vault-items'
 // unless the vault has it.
 // Opened as inline.html#offer it sits in the corner of a page that asks for a
 // login and lists the ones saved for it, without waiting for a field.
-// WebAuthn passkey consent runs in its own trusted popup window (passkey.html),
-// never inside this page-hosted frame.
+// WebAuthn passkey consent runs in its own page-hosted frame (passkey.html),
+// mounted the same way this one is.
 // Keep the message names in sync with src/entrypoints/content.ts.
 
 document.documentElement.dataset.view = 'inline'
