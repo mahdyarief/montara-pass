@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.15.0](https://github.com/montara-project/montara-pass/compare/v2.14.0...v2.15.0) (2026-11-22)
+
+### Features
+
+* adopt reui pagination across admin and app tables ([313f51e](https://github.com/montara-project/montara-pass/commit/313f51e18480d180c6e0365f895ed2969b4c8224))
+* allow converting items between login and passkey ([c27e2fa](https://github.com/montara-project/montara-pass/commit/c27e2fadee87280a27c1720b3c14895f1cca5706))
+
+### Bug Fixes
+
+* rebalance security table columns and polish empty state ([3788236](https://github.com/montara-project/montara-pass/commit/37882362716f95135b4a862c713bd7b5ee16c812))
+* wrap admin router outlet in NuqsAdapter ([ac3e0c3](https://github.com/montara-project/montara-pass/commit/ac3e0c3def3d2c5abe7e58dfb05bd58477ca0b63))
+
 ## [2.14.0](https://github.com/montara-project/montara-pass/compare/v2.13.0...v2.14.0) (2026-11-22)
 
 ### Bug Fixes
