@@ -85,8 +85,8 @@ export const authServices = {
   signInOptions: () => request<SignInOptions>('GET', `${AUTH_PATH}/sign-in-options`),
   /**
    * Begins a Google or OIDC sign-in: the API sets its flow cookies and answers
-   * the provider's URL. redirect_to is a path on this origin, where the
-   * provider's callback lands.
+   * the provider's URL. redirect_to is this app's absolute callback URL; the
+   * API redirects only to origins in its CORS_ALLOWED_ORIGINS.
    */
   authorize: (provider: string, redirectTo: string) =>
     request<AuthorizeData>('GET', `${AUTH_PATH}/oauth2/authorize/${provider}`, {

@@ -90,6 +90,8 @@ services:
       OIDC_DISABLE_PASSWORD_LOGIN: ${OIDC_DISABLE_PASSWORD_LOGIN:-false}
       # true: Google, OIDC and passkeys are the only ways in.
       DISABLE_PASSWORD_LOGIN: ${DISABLE_PASSWORD_LOGIN:-false}
+      # The apps send an absolute redirect_to (their own origin, listed in
+      # CORS_ALLOWED_ORIGINS) + /auth/callback; callbacks stay on AUTH_BASE_URL.
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
       # Extensions that may sign in with Google or OIDC; empty: the Firefox add-ons.
       EXTENSION_IDS: ${EXTENSION_IDS:-}
@@ -97,7 +99,8 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
       # The web app and the admin panel proxy /api from their own origin, so
-      # CORS stays off.
+      # cross-origin calls stay off — but the list also gates OAuth redirect_to,
+      # so the app origins belong here, e.g. https://app.example.com,https://admin.example.com
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       # Requests arrive through Dokploy's Traefik and a UI's nginx. Without
       # this every client shares a proxy's address and therefore one rate limit.

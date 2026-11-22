@@ -24,20 +24,20 @@ const (
 	oidcAdminProvider = "oidc-admin"
 )
 
-// oidcCallback is a provider's callback URL on an app's public origin; it
+// oauth2Callback is a provider's callback URL on an app's public origin; it
 // must be registered at the identity provider.
-func oidcCallback(origin, provider string) string {
+func oauth2Callback(origin, provider string) string {
 	return origin + authBasePath + "/oauth2/callback/" + provider
 }
 
 // oidcRedirectURL is the web app's callback registered at the provider:
 // OIDC_REDIRECT_URL when set (behind a proxy that rewrites the host), else
-// derived from the public URL.
+// derived from this API's public URL.
 func oidcRedirectURL(cfg config.Config) string {
 	if cfg.Auth.OIDC.RedirectURL != "" {
 		return cfg.Auth.OIDC.RedirectURL
 	}
-	return oidcCallback(cfg.Auth.BaseURL, oidcProvider)
+	return oauth2Callback(cfg.Auth.BaseURL, oidcProvider)
 }
 
 // oidcDiscovery is the part of /.well-known/openid-configuration the

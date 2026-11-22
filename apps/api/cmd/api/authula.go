@@ -734,11 +734,11 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 						Enabled:      &googleEnabled,
 						ClientID:     cfg.Auth.GoogleClientID,
 						ClientSecret: cfg.Auth.GoogleClientSecret,
-						RedirectURL:  authConfig.BaseURL + authBasePath + "/oauth2/callback/google",
+						RedirectURL:  oauth2Callback(authConfig.BaseURL, "google"),
 					},
 					// One client, two callbacks: each app finishes on its own origin.
 					oidcProvider:      oidcConfig(&oidcEnabled, oidcRedirectURL(cfg)),
-					oidcAdminProvider: oidcConfig(&oidcAdminEnabled, oidcCallback(cfg.Auth.AdminBaseURL, oidcAdminProvider)),
+					oidcAdminProvider: oidcConfig(&oidcAdminEnabled, oauth2Callback(cfg.Auth.AdminBaseURL, oidcAdminProvider)),
 				},
 			}),
 		),

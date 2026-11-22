@@ -79,6 +79,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 		t.Helper()
 		cfg := base.Config
 		cfg.Auth.AdminBaseURL = "http://localhost:3000"
+		cfg.App.CORSAllowedOrigins = "http://localhost:3000,http://localhost:3001"
 		cfg.Auth.ExtensionIDs = testExtensionID
 		cfg.Auth.OIDC = config.ConfigOIDC{
 			Issuer: provider.srv.URL, ClientID: "montara", ClientSecret: "secret", Name: "Pocket ID",
@@ -133,7 +134,7 @@ func oidcFlow(t *testing.T, base *app.Application) {
 			t.Fatalf("authorize %s: %d %s", provider, resp.StatusCode, raw)
 		}
 		u, _ := url.Parse(authz.AuthURL)
-		if got := u.Query().Get("redirect_uri"); provider == oidcAdminProvider && got != oidcCallback(cfg.Auth.AdminBaseURL, oidcAdminProvider) {
+		if got := u.Query().Get("redirect_uri"); provider == oidcAdminProvider && got != oauth2Callback(cfg.Auth.AdminBaseURL, oidcAdminProvider) {
 			t.Fatalf("admin redirect_uri = %q", got)
 		}
 		cookies := []string{}
@@ -194,6 +195,13 @@ func oidcFlow(t *testing.T, base *app.Application) {
 	first := signIn(oidcProvider, webCallback, "")
 	if first.location != webCallback || first.session == "" || first.pending != "" {
 		t.Fatalf("first sign-in: %+v", first)
+	}
+
+	// Absolute is how the apps call it: redirect_to names their own origin —
+	// trusted via CORS_ALLOWED_ORIGINS — and the callback lands there verbatim.
+	const absCallback = "http://localhost:3000/auth/callback"
+	if abs := signIn(oidcProvider, absCallback, ""); abs.location != absCallback || abs.session == "" {
+		t.Fatalf("absolute redirect_to sign-in: %+v", abs)
 	}
 	if out := jsonOf(send(http.MethodPost, authBasePath+"/token", first.session)); out["access_token"] == nil {
 		t.Fatalf("token for the oidc session: %v", out)

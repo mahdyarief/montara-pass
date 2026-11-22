@@ -9,12 +9,17 @@ export type RedirectProvider = 'google' | 'oidc'
 
 /**
  * Leave for Google or the OIDC provider. The API sets its flow cookies and
- * answers the provider's URL; the browser comes back to
- * REDIRECT_CALLBACK_PATH on this origin, signed in or at the TOTP step.
+ * answers the provider's URL; the browser comes back to REDIRECT_CALLBACK_PATH
+ * on this origin, signed in or at the TOTP step. The provider may call back
+ * on the API's own origin (AUTH_BASE_URL), so redirect_to is absolute: the
+ * API only redirects to an origin in its CORS_ALLOWED_ORIGINS.
  */
 export async function startRedirectSignIn(provider: RedirectProvider) {
   try {
-    const { auth_url } = await services.auth.authorize(provider, REDIRECT_CALLBACK_PATH)
+    const { auth_url } = await services.auth.authorize(
+      provider,
+      `${window.location.origin}${REDIRECT_CALLBACK_PATH}`
+    )
     window.location.assign(auth_url)
   } catch (error) {
     throwApiError(error)
