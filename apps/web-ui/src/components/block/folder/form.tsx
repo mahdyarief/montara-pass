@@ -14,10 +14,10 @@ import type { BaseAbstractForm } from '@/types/form'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
 import { useAppForm } from '@/hooks/form'
-import { useVaultKeys } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { parseDto } from '@/lib/api/dtos/parse'
 import { queries } from '@/lib/api/queries'
+import { assertVaultWriteSession } from '@/lib/stores/vault'
 
 type TModel = FolderFormDto
 type TMutation = FolderRequest
@@ -37,8 +37,6 @@ function AbstractForm({
   mutation,
   isEdit,
 }: AbstractFormProps) {
-  const keys = useVaultKeys()
-
   const form = useAppForm({
     defaultValues,
     validators: {
@@ -47,9 +45,10 @@ function AbstractForm({
     },
     onSubmit: async ({ value }) => {
       try {
+        const activeKeys = assertVaultWriteSession()
         // The name is encrypted here; the API only ever sees the ciphertext.
         const { name } = parseDto(schema, value)
-        await mutation.mutateAsync({ encrypted_name: await encryptFolderName(keys, name) })
+        await mutation.mutateAsync({ encrypted_name: await encryptFolderName(activeKeys, name) })
         toast.success(`Folder ${isEdit ? 'updated' : 'created'} successfully`)
         onOpenChange(false)
         form.reset()

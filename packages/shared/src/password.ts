@@ -81,6 +81,8 @@ export type PasswordStrength = 'weak' | 'fair' | 'strong'
 // ponytail: no dictionary, so "Summer2024!" passes as fair. zxcvbn would
 // catch words, names and dates, at the cost of a few hundred kB in both apps.
 export function passwordBits(password: string): number {
+  if (typeof password !== 'string' || !password) return 0
+
   const pool =
     (/[a-z]/.test(password) ? 26 : 0) +
     (/[A-Z]/.test(password) ? 26 : 0) +
@@ -128,6 +130,7 @@ export function passwordStrength(password: string): PasswordStrength {
 
 /** What a character is, so a password can be shown with its kinds told apart. */
 export function characterKind(char: string): 'letter' | 'digit' | 'symbol' {
+  if (typeof char !== 'string') return 'symbol'
   if (/\d/.test(char)) return 'digit'
   if (/[a-zA-Z]/.test(char)) return 'letter'
   return 'symbol'
@@ -143,7 +146,10 @@ export interface PasswordHealth {
 
 /** Which logins have a weak password, and which share one. */
 export function passwordHealth(items: VaultItem[]): PasswordHealth {
-  const logins = items.filter((item) => item.type === 'login' && item.secret?.password)
+  const logins = items.filter(
+    (item) =>
+      item.type === 'login' && typeof item.secret?.password === 'string' && item.secret.password
+  )
   const byPassword = new Map<string, VaultItem[]>()
   for (const item of logins) {
     const password = item.secret!.password!

@@ -1,19 +1,29 @@
 // The background script locks the vault when the auto-lock alarm fires, wipes
 // a copied secret from the clipboard when its alarm fires, tells
 // the inline menu which tab it sits in, holds a login, a card or a contact
-// that was just submitted until the save prompt takes it, and says whether anyone is
-// signed in to answer a request for a passkey, and runs the popup's Google or
+// that was just submitted until the save prompt takes it, coordinates trusted
+// popup windows for WebAuthn passkey consent, and runs the popup's Google or
 // OIDC sign-in, whose window closes the popup. In Firefox it also does for the
 // inline menu what the menu's frame may not (src/inline/firefox.ts). It imports
 // nothing but WXT's wrapper and src/lib/autofill.ts, which imports nothing.
 // Keep the names in sync with src/lib/session.ts, src/lib/storage.ts,
-// src/lib/redirect-sign-in.ts,
+// src/lib/redirect-sign-in.ts, src/passkey/main.tsx,
 // src/lib/clipboard.ts and the contact fields with CONTACT_FIELDS in
 // packages/shared/src/constants/vault.ts.
 
 import { defineBackground } from 'wxt/utils/define-background'
 
 import { fillLogin, fillNewPassword } from '../lib/autofill'
+import {
+  beginPasskeyCeremony,
+  cancelPasskeyCeremony,
+  cleanupTabPasskeyCeremonies,
+  cleanupWindowPasskeyCeremonies,
+  expirePasskeyCeremony,
+  PASSKEY_PREFIX,
+  resolvePasskeyCeremony,
+  type PendingPasskeyCeremony,
+} from '../lib/passkey-ceremony'
 
 const AUTO_LOCK_ALARM = 'auto-lock'
 const CLEAR_CLIPBOARD_ALARM = 'clear-clipboard'
@@ -29,6 +39,7 @@ const PENDING_TTL_MS = 5 * 60_000
 /** The key a tab's pending login is stored under, and the name of its alarm. */
 const PENDING_PREFIX = 'pending:'
 const pendingKey = (tabId: number) => `${PENDING_PREFIX}${tabId}`
+
 const CONTACT_KEYS = [
   'firstName',
   'lastName',
@@ -72,10 +83,11 @@ async function wipeClipboard() {
   await chrome.offscreen.closeDocument().catch(() => undefined)
 }
 
-/** The origin of a URL, or null for what is not one. */
-const originOf = (value: unknown) => {
+/** The origin of an http(s) URL, or null for anything else. */
+const originOf = (value: unknown): string | null => {
   try {
-    return new URL(String(value)).origin
+    const parsed = new URL(String(value))
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : null
   } catch {
     return null
   }
@@ -83,6 +95,10 @@ const originOf = (value: unknown) => {
 
 /** What the inline menu may have run in its page, by name. */
 const FILLS = { fillLogin, fillNewPassword }
+const FILL_ARITY: Record<keyof typeof FILLS, number> = {
+  fillLogin: 3,
+  fillNewPassword: 2,
+}
 
 /**
  * Firefox gives the inline menu, an extension page framed in a web page, only
@@ -110,12 +126,18 @@ async function frameCall(tabId: number, api: string, args: unknown[]): Promise<u
       if (!String(args[0]).startsWith(chrome.runtime.getURL(''))) break
       return chrome.tabs.create({ url: String(args[0]) })
     case 'scripting.fill': {
-      const func = FILLS[args[0] as keyof typeof FILLS]
-      if (!func || !Array.isArray(args[1])) break
+      const name = args[0] as keyof typeof FILLS
+      const func = FILLS[name]
+      const fillArgs = args[1]
+      if (!func || !Array.isArray(fillArgs) || fillArgs.length !== FILL_ARITY[name]) break
+      const expectedOrigin = fillArgs[fillArgs.length - 1]
+      if (typeof expectedOrigin !== 'string' || !expectedOrigin || expectedOrigin === 'null') break
+      const liveTab = await chrome.tabs.get(tabId)
+      if (originOf(liveTab.url) !== expectedOrigin) break
       return chrome.scripting.executeScript({
         target: { tabId },
         func: func as (...args: unknown[]) => unknown,
-        args: args[1],
+        args: fillArgs,
       })
     }
   }
@@ -158,11 +180,21 @@ export default defineBackground({
       if (alarm.name.startsWith(PENDING_PREFIX)) {
         void chrome.storage.session.remove(alarm.name)
       }
+      // A passkey consent window left unattended past its TTL.
+      if (alarm.name.startsWith(PASSKEY_PREFIX)) {
+        void expirePasskeyCeremony(alarm.name)
+      }
     })
 
     chrome.tabs.onRemoved.addListener((tabId) => {
       void chrome.storage.session.remove(pendingKey(tabId))
       void chrome.alarms.clear(pendingKey(tabId))
+      void cleanupTabPasskeyCeremonies(tabId)
+    })
+
+    // Closing the trusted passkey popup window resolves the ceremony cleanly.
+    chrome.windows.onRemoved.addListener((windowId) => {
+      void cleanupWindowPasskeyCeremonies(windowId)
     })
 
     // The inline menu in Firefox hears of session changes through a port
@@ -182,6 +214,17 @@ export default defineBackground({
     })
 
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      // Trusted WebAuthn passkey popup resolving a ceremony.
+      if (
+        message?.type === 'passkey:resolve' &&
+        sender.id === chrome.runtime.id &&
+        sender.url?.startsWith(chrome.runtime.getURL('passkey.html'))
+      ) {
+        const ceremonyId = String(message.ceremonyId ?? '')
+        void resolvePasskeyCeremony(ceremonyId, message.answer).finally(() => sendResponse(true))
+        return true
+      }
+
       // The popup's Google or OIDC sign-in, from the popup alone (also when
       // open in a tab). The identity window takes focus and closes the popup,
       // so the flow runs here and its end is kept for the popup to read. A
@@ -227,7 +270,8 @@ export default defineBackground({
       // The rest comes from the content script, which runs in the top frame.
       if (sender.frameId !== 0 || !sender.url) return
       const key = pendingKey(tabId)
-      const url = new URL(sender.url).origin
+      const url = originOf(sender.url)
+      if (!url) return
 
       // Whether the page is Montara Pass itself, by the stored settings.
       const ownSite = (stored: Record<string, unknown>) => {
@@ -321,6 +365,23 @@ export default defineBackground({
             .get([TOKENS_KEY, SETTINGS_KEY])
             .then((stored) => sendResponse(!!stored[TOKENS_KEY] && !ownSite(stored)))
           return true
+        // Open a trusted extension popup window outside the page DOM to handle
+        // WebAuthn passkey consent.
+        case 'passkey:begin': {
+          const req = message.request as PendingPasskeyCeremony['request'] | undefined
+          void beginPasskeyCeremony(tabId, sender.url!, req, async () => {
+            const stored = await chrome.storage.local.get([TOKENS_KEY, SETTINGS_KEY])
+            return Boolean(stored[TOKENS_KEY]) && !ownSite(stored)
+          })
+            .then((started) => sendResponse({ started }))
+            .catch(() => sendResponse({ started: false }))
+          return true
+        }
+        case 'passkey:cancel': {
+          const requestId = typeof message.id === 'string' ? message.id : ''
+          void cancelPasskeyCeremony(tabId, requestId)
+          return
+        }
       }
     })
   },

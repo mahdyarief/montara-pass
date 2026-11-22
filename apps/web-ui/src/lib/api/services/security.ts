@@ -33,5 +33,6 @@ export const securityServices = {
     request<ApiListResponse<Models.IPBlock>>('GET', path, { params }),
   create: (body: IPBlockCreateRequest) =>
     request<ApiItemResponse<Models.IPBlock>>('POST', path, { body }),
-  remove: (id: string) => request<ApiItemResponse<Models.IPBlock>>('DELETE', `${path}/${id}`),
+  remove: (id: string) =>
+    request<ApiItemResponse<Models.IPBlock>>('DELETE', `${path}/${encodeURIComponent(id)}`),
 }

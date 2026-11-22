@@ -13,5 +13,6 @@
     "noUncheckedIndexedAccess": false,
     "verbatimModuleSyntax": false
   },
-  "include": ["src", "wxt.config.ts", ".wxt/wxt.d.ts"]
+  "include": ["src", "wxt.config.ts", ".wxt/wxt.d.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

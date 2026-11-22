@@ -3,7 +3,12 @@ import type { Models } from '@montara-pass/shared/api/models'
 import type { ApiListResponse } from '@montara-pass/shared/types/api'
 import type { VaultFolder, VaultItem } from '@montara-pass/shared/types/vault'
 
-import { decryptFolderName, decryptItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
+import {
+  decryptFolderName,
+  decryptItem,
+  type ItemSecret,
+  type VaultKeys,
+} from '@montara-pass/shared/crypto/vault'
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
 
 import { isNotFound } from '@/lib/api/api-error'
@@ -26,6 +31,35 @@ export function useVaultKeys(): VaultKeys {
 
 /** The name a folder shows when its name cannot be decrypted. */
 export const UNREADABLE_FOLDER = '(unreadable)'
+
+/**
+ * Decrypt a single item safely so a malformed or tampered item (e.g. a shared
+ * item failing `ItemSecretSchema` validation) degrades to `null` instead of
+ * breaking decryption of the rest of the vault.
+ */
+export async function safeDecryptItem(
+  keys: VaultKeys,
+  item: Models.Item
+): Promise<ItemSecret | null> {
+  try {
+    return await decryptItem(keys, item)
+  } catch {
+    return null
+  }
+}
+
+/** Decrypt a batch of items with per-item failure isolation. */
+export function decryptItems<T extends Models.Item>(
+  keys: VaultKeys,
+  items: readonly T[]
+): Promise<(T & { secret: ItemSecret | null })[]> {
+  return Promise.all(
+    items.map(async (item) => ({
+      ...item,
+      secret: await safeDecryptItem(keys, item),
+    }))
+  )
+}
 
 // The decrypted results below are cached by react-query, in memory only.
 // VaultGate clears that cache when the vault locks.
@@ -62,12 +96,7 @@ export function useItems(params: ItemListParams) {
     queryFn: async (): Promise<ApiListResponse<VaultItem>> => {
       const res = await services.items.list(params)
 
-      const data = await Promise.all(
-        res.data.map(async (item) => ({
-          ...item,
-          secret: await decryptItem(keys, item).catch(() => null),
-        }))
-      )
+      const data = await decryptItems(keys, res.data)
       return { ...res, data }
     },
   })
@@ -88,12 +117,7 @@ export function useInfiniteItems(params: Omit<ItemListParams, 'offset'>) {
     queryFn: async ({ pageParam }): Promise<ApiListResponse<VaultItem>> => {
       const res = await services.items.list({ ...params, offset: pageParam })
 
-      const data = await Promise.all(
-        res.data.map(async (item) => ({
-          ...item,
-          secret: await decryptItem(keys, item).catch(() => null),
-        }))
-      )
+      const data = await decryptItems(keys, res.data)
       return { ...res, data }
     },
     // The next page starts where the rows so far end, until the total is in.
@@ -115,12 +139,7 @@ export function useSharedItems() {
     queryKey: [ITEM_QUERY_KEY, 'sharing', 'decrypted'],
     queryFn: async () => {
       const res = await services.items.shared()
-      return Promise.all(
-        res.data.map(async (item) => ({
-          ...item,
-          secret: await decryptItem(keys, item).catch(() => null),
-        }))
-      )
+      return decryptItems(keys, res.data)
     },
   })
 }
@@ -143,7 +162,7 @@ export function useItem(
         const res = await services.items.get(id!)
         return {
           ...res.data,
-          secret: await decryptItem(keys, res.data).catch(() => null),
+          secret: await safeDecryptItem(keys, res.data),
         }
       } catch (error) {
         if (isNotFound(error)) return null
@@ -168,7 +187,7 @@ export function useItemsByIds(ids: readonly string[]) {
           const res = await services.items.get(id)
           return {
             ...res.data,
-            secret: await decryptItem(keys, res.data).catch(() => null),
+            secret: await safeDecryptItem(keys, res.data),
           }
         } catch {
           return null
@@ -219,12 +238,7 @@ export function useAllItems({ enabled = true }: { enabled?: boolean } = {}) {
         })
       )
 
-      const rows = await Promise.all(
-        [first.data, ...rest].flat().map(async (item) => ({
-          ...item,
-          secret: await decryptItem(keys, item).catch(() => null),
-        }))
-      )
+      const rows = await decryptItems(keys, [first.data, ...rest].flat())
       return rows.filter((row) => row.secret !== null)
     },
   })

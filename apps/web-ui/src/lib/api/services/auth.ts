@@ -89,7 +89,7 @@ export const authServices = {
    * API redirects only to origins in its CORS_ALLOWED_ORIGINS.
    */
   authorize: (provider: string, redirectTo: string) =>
-    request<AuthorizeData>('GET', `${AUTH_PATH}/oauth2/authorize/${provider}`, {
+    request<AuthorizeData>('GET', `${AUTH_PATH}/oauth2/authorize/${encodeURIComponent(provider)}`, {
       params: { redirect_to: redirectTo },
     }),
   /** A token pair for the session cookie a redirect sign-in set. */

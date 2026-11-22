@@ -13,6 +13,7 @@ import {
 import {
   cardFields,
   contactFields,
+  CURRENT_CIPHER_VERSION,
   encryptItemUpdate,
   encryptNewItem,
   keepUnedited,
@@ -25,10 +26,11 @@ import { toast } from 'sonner'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
 import { useAppForm } from '@/hooks/form'
-import { useFolders, useVaultKeys } from '@/hooks/use-vault'
+import { useFolders } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { parseDto } from '@/lib/api/dtos/parse'
 import { queries } from '@/lib/api/queries'
+import { assertVaultWriteSession } from '@/lib/stores/vault'
 
 /** Select value standing for "no folder": a select item cannot be empty. */
 const NO_FOLDER = 'none'
@@ -263,7 +265,6 @@ type AddItemFormProps = {
 }
 
 export function AddItemForm({ open, onOpenChange, folderId }: AddItemFormProps) {
-  const keys = useVaultKeys()
   const mutation = useMutation(queries.items.create())
 
   return (
@@ -286,10 +287,11 @@ export function AddItemForm({ open, onOpenChange, folderId }: AddItemFormProps) 
       }}
       loading={mutation.isPending}
       onSave={async (value) => {
+        const activeKeys = assertVaultWriteSession()
         await mutation.mutateAsync({
           type: value.type,
           folder_id: toFolderId(value),
-          ...(await encryptNewItem(keys, toSecret(value))),
+          ...(await encryptNewItem(activeKeys, toSecret(value), value.type)),
         })
         toast('Item created')
       }}
@@ -304,7 +306,6 @@ type EditItemFormProps = {
 }
 
 export function EditItemForm({ open, onOpenChange, record }: EditItemFormProps) {
-  const keys = useVaultKeys()
   const updateMutation = useMutation(queries.items.update(record.id))
   const placementMutation = useMutation(queries.items.setPlacement(record.id))
 
@@ -335,14 +336,18 @@ export function EditItemForm({ open, onOpenChange, record }: EditItemFormProps) 
       readOnly={readOnly}
       lockType
       onSave={async (value) => {
+        const activeKeys = assertVaultWriteSession()
         if (!readOnly) {
+          const cipherVersion = CURRENT_CIPHER_VERSION
           await updateMutation.mutateAsync({
             encrypted_data: await encryptItemUpdate(
-              keys,
+              activeKeys,
               record,
               // What this form sets is not carried over from the old secret.
-              keepUnedited(toSecret(value), secret && { ...secret, visible: undefined })
+              keepUnedited(toSecret(value), secret && { ...secret, visible: undefined }),
+              { cipherVersion, type: record.type }
             ),
+            cipher_version: cipherVersion,
             // The API refuses the write if someone else changed the item since.
             revision: record.revision,
           })

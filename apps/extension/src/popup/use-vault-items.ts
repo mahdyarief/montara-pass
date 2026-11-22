@@ -1,6 +1,7 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import {
+  CURRENT_CIPHER_VERSION,
   decryptFolderName,
   decryptItem,
   encryptItemUpdate,
@@ -68,7 +69,11 @@ export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
         const withIcon = { ...secret, icon: await fetchIcon(secret.url) }
         try {
           const saved = await updateItem(item.id, {
-            encrypted_data: await encryptItemUpdate(keys, item, withIcon),
+            encrypted_data: await encryptItemUpdate(keys, item, withIcon, {
+              cipherVersion: CURRENT_CIPHER_VERSION,
+              type: item.type,
+            }),
+            cipher_version: CURRENT_CIPHER_VERSION,
             revision: item.revision,
           })
           setItems(
@@ -127,11 +132,11 @@ export const SORT_LABEL: Record<Sort, string> = {
 export function searchAndSort(items: VaultItem[], search: string, sort: Sort) {
   const term = search.trim().toLowerCase()
   return items
-    .filter((item) => matchesSearch(item.secret, term))
+    .filter((item) => item.secret !== null && matchesSearch(item.secret, term))
     .sort((a, b) =>
       sort === 'updated'
         ? b.updated_at.localeCompare(a.updated_at)
-        : a.secret!.name.localeCompare(b.secret!.name)
+        : String(a.secret?.name ?? '').localeCompare(String(b.secret?.name ?? ''))
     )
 }
 

@@ -4,7 +4,11 @@
  *
  * @returns how many fields were filled
  */
-export function fillNewPassword(password: string): number {
+export function fillNewPassword(password: string, expectedOrigin: string): number {
+  if (!expectedOrigin || window.origin === 'null' || window.origin !== expectedOrigin) {
+    return 0
+  }
+
   const usable = (el: HTMLInputElement) => {
     const style = getComputedStyle(el)
     return (
@@ -45,8 +49,13 @@ export function fillNewPassword(password: string): number {
  */
 export function fillLogin(
   username: string,
-  password: string
+  password: string,
+  expectedOrigin: string
 ): { username: boolean; password: boolean } {
+  if (!expectedOrigin || window.origin === 'null' || window.origin !== expectedOrigin) {
+    return { username: false, password: false }
+  }
+
   const usable = (el: HTMLInputElement) => {
     const style = getComputedStyle(el)
     return (

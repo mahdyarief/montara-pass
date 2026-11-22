@@ -3,6 +3,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router'
 
 import EmptyState from '@/components/block/common/empty-state'
+import ErrorBoundary from '@/components/block/common/error-boundary'
+import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 
 /**
@@ -16,7 +18,9 @@ import { Toaster } from '@/components/ui/sonner'
  */
 const RootLayout = () => (
   <>
-    <Outlet />
+    <ErrorBoundary>
+      <Outlet />
+    </ErrorBoundary>
     <Toaster position="bottom-center" />
   </>
 )
@@ -27,6 +31,19 @@ interface RouterContext {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
+  errorComponent: ({ reset }) => (
+    <main className="bg-background flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="flex max-w-[44ch] flex-col gap-1">
+        <p className="text-[15px] font-semibold">Something went wrong</p>
+        <p className="text-muted-foreground text-[13px]">
+          The page ran into an unexpected error. Try again or reload the page.
+        </p>
+      </div>
+      <Button size="sm" onClick={reset}>
+        Try again
+      </Button>
+    </main>
+  ),
   notFoundComponent: () => (
     <main className="bg-background flex min-h-svh items-center justify-center p-6">
       <EmptyState

@@ -25,14 +25,6 @@ import { fillLogin, fillNewPassword } from '../lib/autofill'
 import { fetchIcon } from '../lib/icon'
 import { hostOf, originOf } from '../lib/origin'
 import {
-  assertPasskey,
-  createPasskey,
-  ES256,
-  parseRequest,
-  rpIdFor,
-  type PasskeyRequest,
-} from '../lib/passkey'
-import {
   SaveDetailsFormSchema,
   SaveLoginFormSchema,
   type SaveDetailsFormDto,
@@ -43,14 +35,18 @@ import {
   loadVault,
   pendingSave,
   storePendingLogin,
+  touchVault,
+  VAULT_SESSION_KEY,
   type Pending,
   type PendingCard,
   type PendingContact,
   type PendingLogin,
+  type StoredVaultSession,
 } from '../lib/session'
 import { fillsSite, matchesSite } from '../lib/site'
 import { getSettings, getTokens } from '../lib/storage'
 import { lastUsedLabel } from '../lib/usage'
+import { ErrorBoundary } from '../popup/error-boundary'
 import { useAppForm } from '../popup/form'
 import { CloseIcon, ExpandIcon, KeyIcon, RefreshIcon } from '../popup/icons'
 import { ItemTile } from '../popup/item-tile'
@@ -62,10 +58,10 @@ import { useVaultItems } from '../popup/use-vault-items'
 // that is picked. Opened as inline.html#save it is the save prompt instead: it
 // offers to keep the login, the card or the contact the page just submitted,
 // unless the vault has it.
-// Opened as inline.html#passkey it answers the page's request for a passkey:
-// it offers to make one, or to sign in with one the vault holds.
 // Opened as inline.html#offer it sits in the corner of a page that asks for a
 // login and lists the ones saved for it, without waiting for a field.
+// WebAuthn passkey consent runs in its own trusted popup window (passkey.html),
+// never inside this page-hosted frame.
 // Keep the message names in sync with src/entrypoints/content.ts.
 
 document.documentElement.dataset.view = 'inline'
@@ -80,13 +76,10 @@ const NEW = FLAGS.has('new')
  * until the menu asks to be shown, and goes away when it has no login to offer.
  */
 const AUTO = FLAGS.has('auto')
-/** The page asked navigator.credentials for a passkey (src/entrypoints/passkey-page.content.ts). */
-const PASSKEY = FLAGS.has('passkey')
 /** The page asks for a login: the ones saved for it are offered in its corner. */
 const OFFER = FLAGS.has('offer')
 function channelOf() {
   if (SAVE) return 'save'
-  if (PASSKEY) return 'passkey'
   if (OFFER) return 'offer'
   return 'inline'
 }
@@ -107,6 +100,46 @@ interface Page {
 // whatever was on screen a moment earlier.
 const SETTLE_MS = 300
 const openedAt = performance.now()
+
+// IntersectionObserver v2 (supported in Chromium) detects pointer-transparent
+// overlays and visual occlusion across cross-origin frames. On browsers without
+// IOv2 (`isVisible` absent or constructor throws), safely falls back to true
+// while content.ts enforces its hardened style/geometry/hit-test guard.
+interface IOv2Entry extends IntersectionObserverEntry {
+  isVisible?: boolean
+}
+
+let iov2Supported = false
+let iov2Visible = true
+
+function initFrameVisibilityObserver(): () => void {
+  if (typeof IntersectionObserver === 'undefined') return () => {}
+  try {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1] as IOv2Entry | undefined
+        if (!entry) return
+        if (typeof entry.isVisible === 'boolean') {
+          iov2Supported = true
+          iov2Visible = entry.isIntersecting && entry.intersectionRatio >= 0.95 && entry.isVisible
+        }
+      },
+      {
+        threshold: [0, 0.95, 1.0],
+        trackVisibility: true,
+        delay: 100,
+      } as IntersectionObserverInit
+    )
+    observer.observe(document.documentElement)
+    return () => observer.disconnect()
+  } catch {
+    iov2Supported = false
+    iov2Visible = true
+    return () => {}
+  }
+}
+
+const isFrameVisuallyClear = () => !iov2Supported || iov2Visible
 
 // The content script hears only the frames it made itself: it sends each a
 // token through the frame's own window, and every message carries it back. A
@@ -142,24 +175,27 @@ function Suggestion({ page }: { page: Page }) {
 
   const use = async (click: Event) => {
     if (!click.isTrusted || click.timeStamp - openedAt < SETTLE_MS) return
+    if (!isFrameVisuallyClear()) return
 
     // The page may have navigated, or hidden the menu, since it was drawn.
     const tab = await chrome.tabs.get(page.tabId)
-    if (!hostOf(tab.url) || hostOf(tab.url) !== hostOf(page.url)) return
+    const expectedOrigin = originOf(tab.url)
+    if (!expectedOrigin || expectedOrigin !== originOf(page.url)) return
     if ((await toPage(page, { type: 'inline:check' })) !== true) return
 
+    void touchVault()
     // Kept for the save prompt before it is filled: a password nobody has
     // seen must not be lost if the form goes out some way that is not noticed.
     // Sending the form replaces this with what it held, username included.
     await storePendingLogin(page.tabId, {
       username: '',
       password,
-      url: new URL(tab.url!).origin,
+      url: expectedOrigin,
     })
     await chrome.scripting.executeScript({
       target: { tabId: page.tabId },
       func: fillNewPassword,
-      args: [password],
+      args: [password, expectedOrigin],
     })
     void toPage(page, { type: 'inline:close' })
   }
@@ -244,16 +280,19 @@ function Logins({
     // The corner shows up unasked, so it counts from when it had a login to show.
     const since = OFFER ? shownAt.current : openedAt
     if (!click.isTrusted || click.timeStamp - since < SETTLE_MS || !item.secret) return
+    if (!isFrameVisuallyClear()) return
 
     // The page may have navigated, or hidden the menu, since it was drawn.
     const tab = await chrome.tabs.get(page.tabId)
-    if (!matchesSite(item.secret.url, tab.url)) return
+    const expectedOrigin = originOf(tab.url)
+    if (!expectedOrigin || !matchesSite(item.secret.url, tab.url)) return
     if ((await toPage(page, { type: `${CHANNEL}:check` })) !== true) return
 
+    void touchVault()
     await chrome.scripting.executeScript({
       target: { tabId: page.tabId },
       func: fillLogin,
-      args: [item.secret.username ?? '', item.secret.password ?? ''],
+      args: [item.secret.username ?? '', item.secret.password ?? '', expectedOrigin],
     })
     // The login is filled either way; an older server has no such route.
     await markItemUsed(item.id).catch(() => undefined)
@@ -338,23 +377,29 @@ function SaveLogin({ page, keys, expired, onLocked, login }: SaveProps & { login
     onSubmit: async ({ value }) => {
       // A second submit while the first is still asking the page: one save.
       if (saving.current) return
+      if (!isFrameVisuallyClear()) return
       saving.current = true
 
       try {
         if ((await toPage(page, { type: 'save:check' })) !== true) return
 
+        void touchVault()
         setError('')
         try {
           // The tab's own icon, when it still shows the site the login is for.
           const tab = await chrome.tabs.get(page.tabId)
           const hint = hostOf(tab.url) === hostOf(login.url) ? tab.favIconUrl : undefined
-          const encrypted = await encryptNewItem(keys, {
-            name: hostOf(login.url) ?? login.url,
-            username: value.username ?? '',
-            password: login.password,
-            url: login.url,
-            icon: await fetchIcon(login.url, hint),
-          })
+          const encrypted = await encryptNewItem(
+            keys,
+            {
+              name: hostOf(login.url) ?? login.url,
+              username: value.username ?? '',
+              password: login.password,
+              url: login.url,
+              icon: await fetchIcon(login.url, hint),
+            },
+            'login'
+          )
           await createItem({ type: 'login', ...encrypted })
           setSaved(true)
           await clearPending(page.tabId)
@@ -511,20 +556,24 @@ function SaveDetails({
     onSubmit: async ({ value }) => {
       // A second submit while the first is still asking the page: one save.
       if (saving.current) return
+      if (!isFrameVisuallyClear()) return
       saving.current = true
 
       try {
         if ((await toPage(page, { type: 'save:check' })) !== true) return
 
+        void touchVault()
         setError('')
         try {
+          const itemType = card ? 'card' : 'contact'
           const encrypted = await encryptNewItem(
             keys,
             card
               ? { name: value.name, card: toCard({ ...value.card, number: card.number }) }
-              : { name: value.name, contact: toContact(value.contact) }
+              : { name: value.name, contact: toContact(value.contact) },
+            itemType
           )
-          await createItem({ type: card ? 'card' : 'contact', ...encrypted })
+          await createItem({ type: itemType, ...encrypted })
           setSaved(true)
           await clearPending(page.tabId)
           setTimeout(() => void toPage(page, { type: 'save:close' }), 1200)
@@ -619,7 +668,6 @@ function SaveDetails({
   )
 }
 
-/** The save prompt: for the login, the card or the contact the page just submitted. */
 /** What a pending save is: a card, a contact, or a login. */
 function pendingNoun(pending: PendingLogin | PendingContact | PendingCard) {
   if ('card' in pending) return 'card'
@@ -684,285 +732,6 @@ function SavePrompt({
   )
 }
 
-/** Sign in with a passkey from the vault, or make one, once the vault is open. */
-function PasskeyChoice({
-  page,
-  keys,
-  request,
-  rpId,
-  origin,
-  finish,
-  onWorking,
-  onLocked,
-}: {
-  page: Page
-  keys: VaultKeys
-  request: PasskeyRequest
-  rpId: string
-  origin: string
-  finish: (answer?: object) => void
-  /** Told while a passkey is being saved or signed with, and when that is over. */
-  onWorking: (working: boolean) => void
-  onLocked: () => void
-}) {
-  const { items, error } = useVaultItems(keys, onLocked)
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState('')
-  const shownAt = useRef(Infinity)
-  const working = useRef(false)
-  const creating = request.kind === 'create'
-
-  // The passkeys that may sign in. For a new passkey, the ones the site says
-  // the account already has.
-  const matches = useMemo(
-    () =>
-      (items ?? [])
-        .filter((item) => {
-          const passkey = item.secret?.passkey
-          if (passkey?.rpId !== rpId) return false
-          // A site that names none takes any passkey made for it.
-          return (
-            (!creating && request.ids.length === 0) || request.ids.includes(passkey.credentialId)
-          )
-        })
-        .sort(byLastUsed),
-    [items, rpId, creating, request.ids]
-  )
-
-  // Nothing to offer: the vault could not be read, it holds no passkey for
-  // the site, or the account's passkey is here already and the new one is
-  // meant for some other place.
-  const nothing = !!error || (items !== null && matches.length > 0 === creating)
-  useEffect(() => {
-    if (nothing) finish()
-  }, [nothing, finish])
-
-  const ready = items !== null && !nothing
-  useEffect(() => {
-    if (ready) shownAt.current = performance.now()
-  }, [ready])
-
-  /** @param item the passkey to sign in with; none makes a new one */
-  const confirm = async (click: Event, item?: VaultItem) => {
-    if (!click.isTrusted || click.timeStamp - shownAt.current < SETTLE_MS) return
-    if (working.current) return
-    working.current = true
-    onWorking(true)
-
-    try {
-      // The page may have navigated, or hidden the prompt, since it was drawn.
-      const tab = await chrome.tabs.get(page.tabId)
-      if (originOf(tab.url) !== origin) return
-      if ((await toPage(page, { type: 'passkey:check' })) !== true) return
-
-      setBusy(true)
-      setFailure('')
-      const passkey = item?.secret?.passkey
-      if (passkey) {
-        const credential = await assertPasskey(passkey, request, origin)
-        // Signed in either way: the note of it gets a moment, since the answer
-        // takes this frame away, but a slow server does not hold up the page.
-        await Promise.race([
-          markItemUsed(item.id).catch(() => undefined),
-          new Promise((resolve) => setTimeout(resolve, 1500)),
-        ])
-        finish({ credential })
-      } else {
-        const made = await createPasskey(request, rpId, origin)
-        const encrypted = await encryptNewItem(keys, {
-          name: rpId,
-          username: request.user?.name,
-          url: origin,
-          icon: await fetchIcon(origin, tab.favIconUrl),
-          passkey: made.passkey,
-        })
-        // Kept before the site hears of it: a passkey registered and then
-        // lost would lock its owner out.
-        await createItem({ type: 'passkey', ...encrypted })
-        finish({ credential: made.credential })
-      }
-    } catch (err) {
-      if (err instanceof SignedOutError) {
-        onLocked()
-        return
-      }
-      setFailure(errorMessage(err, 'Could not use the passkey'))
-    } finally {
-      working.current = false
-      onWorking(false)
-      setBusy(false)
-    }
-  }
-
-  if (!ready) return null
-
-  // Asked for the autofill menu, the page is not waiting: it gets the
-  // browser's own back. Asked outright, it is told the user said no.
-  const decline = () => finish(request.conditional ? {} : { error: 'NotAllowedError' })
-
-  return (
-    <div className="inline">
-      <header className="inline-head">
-        <span>{creating ? 'Save a passkey?' : 'Sign in with a passkey'}</span>
-      </header>
-
-      {creating ? (
-        <p className="inline-note">
-          {request.user?.name}
-          <br />
-          <span className="muted">{rpId}</span>
-        </p>
-      ) : (
-        <div className="inline-list">
-          {matches.map((item) => (
-            <button
-              key={item.id}
-              className="card"
-              disabled={busy}
-              aria-label={[
-                `Sign in as ${item.secret!.username || item.secret!.name}`,
-                sharedLabel(item),
-              ]
-                .filter(Boolean)
-                .join(', ')}
-              onClick={(e) => void confirm(e.nativeEvent, item)}
-            >
-              <ItemTile item={item} />
-              <span className="item-text">
-                <span className="item-name">
-                  {item.secret!.username ? maskUsername(item.secret!.username) : item.secret!.name}
-                </span>
-                <span className="muted">
-                  {sharedLabel(item) ?? lastUsedLabel(item.last_used_at) ?? rpId}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {failure && <p className="inline-note error">{failure}</p>}
-
-      <div className="inline-note row">
-        {creating && (
-          <button disabled={busy} onClick={(e) => void confirm(e.nativeEvent)}>
-            {busy ? 'Saving…' : 'Save passkey'}
-          </button>
-        )}
-        {!request.conditional && (
-          <button className="link" disabled={busy} onClick={() => finish()}>
-            Use another device
-          </button>
-        )}
-        {/* Not while a passkey is being saved: the site would never hear of it. */}
-        <button className="link" disabled={busy} onClick={decline}>
-          {request.conditional ? 'Not now' : 'Cancel'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Answer the page's request for a passkey. Whatever cannot be answered here
- * is left to the browser, which asks the computer or a security key as if
- * Montara Pass were not installed.
- */
-function PasskeyPrompt({
-  page,
-  keys,
-  onLocked,
-  onUnlock,
-}: {
-  page: Page
-  keys: VaultKeys | null
-  onLocked: () => void
-  onUnlock: () => void
-}) {
-  const [request, setRequest] = useState<PasskeyRequest | null>(null)
-  const answered = useRef(false)
-  const working = useRef(false)
-  const onWorking = useCallback((value: boolean) => {
-    working.current = value
-  }, [])
-
-  useEffect(() => {
-    void toPage(page, { type: 'passkey:request' }).then((raw) => {
-      const parsed = parseRequest(raw)
-      // Not a request this can answer.
-      if (!parsed) void toPage(page, { type: 'passkey:done', id: (raw as PasskeyRequest)?.id })
-      setRequest(parsed)
-    })
-  }, [page])
-
-  /** @param answer a credential or an error; nothing leaves it to the browser */
-  const finish = useCallback(
-    (answer: object = {}) => {
-      if (!request || answered.current) return
-      answered.current = true
-      void toPage(page, { type: 'passkey:done', id: request.id, answer })
-    },
-    [page, request]
-  )
-
-  // The site is the page's own, as the browser names it, never as the page does.
-  const origin = originOf(page.url)
-  const rpId = request && rpIdFor(request.rpId, page.url)
-  const answerable =
-    !!request && !!origin && !!rpId && (request.kind === 'get' || request.algs.includes(ES256))
-  // Locked, the vault cannot say whether it holds a passkey for the site. A
-  // page that only asked for the autofill menu is not worth an Unlock for that.
-  const quiet = !answerable || (!keys && request.conditional)
-
-  useEffect(() => {
-    if (request && quiet) finish()
-  }, [request, quiet, finish])
-
-  useEffect(() => {
-    if (!request) return
-
-    const onKey = (e: KeyboardEvent) => {
-      // Not while a passkey is being saved, as with the buttons: the site
-      // would never hear of it.
-      if (e.key !== 'Escape' || working.current) return
-      finish(request.conditional ? {} : { error: 'NotAllowedError' })
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [request, finish])
-
-  if (!request || quiet || !origin || !rpId) return null
-
-  if (!keys) {
-    return (
-      <div className="inline-note stack">
-        <p className="muted">
-          Unlock Montara Pass to {request.kind === 'create' ? 'save' : 'sign in with'} a passkey.
-        </p>
-        <div className="row">
-          <button onClick={onUnlock}>Unlock</button>
-          <button className="link" onClick={() => finish()}>
-            Use another device
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <PasskeyChoice
-      page={page}
-      keys={keys}
-      request={request}
-      rpId={rpId}
-      origin={origin}
-      finish={finish}
-      onWorking={onWorking}
-      onLocked={onLocked}
-    />
-  )
-}
-
 function Inline() {
   const [page, setPage] = useState<Page | null>(null)
   // undefined while the session is being read.
@@ -972,6 +741,8 @@ function Inline() {
 
   // undefined while the settings are being read.
   const [suggesting, setSuggesting] = useState<boolean | undefined>(NEW ? undefined : false)
+
+  useEffect(() => initFrameVisibilityObserver(), [])
 
   // Not on Montara Pass itself: the password chosen there is the master
   // password, which the vault it unlocks cannot keep.
@@ -999,9 +770,17 @@ function Inline() {
     void chrome.runtime.sendMessage({ type: 'inline:context' }).then(setPage)
     readVault()
 
-    // Unlocking happens in the popup; the menu follows when it does.
-    chrome.storage.session.onChanged.addListener(readVault)
-    return () => chrome.storage.session.onChanged.removeListener(readVault)
+    // Unlocking or locking happens in the popup; the menu follows when it does.
+    // Ignore unrelated keys or pure expiresAt touches for the same account.
+    const onSessionChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+      const vaultChange = changes[VAULT_SESSION_KEY]
+      if (!vaultChange) return
+      const oldVal = vaultChange.oldValue as StoredVaultSession | undefined
+      const newVal = vaultChange.newValue as StoredVaultSession | undefined
+      if (!newVal || !oldVal || oldVal.sub !== newVal.sub) readVault()
+    }
+    chrome.storage.session.onChanged.addListener(onSessionChanged)
+    return () => chrome.storage.session.onChanged.removeListener(onSessionChanged)
   }, [readVault])
 
   // The frame is sized by the page, which cannot see inside it.
@@ -1020,8 +799,7 @@ function Inline() {
     if (!page) return
 
     const onKey = (e: KeyboardEvent) => {
-      // The passkey prompt answers the page itself.
-      if (e.key !== 'Escape' || PASSKEY) return
+      if (e.key !== 'Escape') return
       if (SAVE) void dismiss(page)
       else if (OFFER) void toPage(page, { type: 'offer:close' })
       else void toPage(page, { type: 'inline:close', refocus: true })
@@ -1057,17 +835,6 @@ function Inline() {
   }
 
   if (!page || keys === undefined || suggesting === undefined) return null
-
-  if (PASSKEY) {
-    return (
-      <PasskeyPrompt
-        page={page}
-        keys={keys}
-        onLocked={() => setKeys(null)}
-        onUnlock={() => void unlock()}
-      />
-    )
-  }
 
   // Locked, the corner has nothing to say: the menu under a field offers Unlock.
   if (OFFER) {
@@ -1121,6 +888,8 @@ function Inline() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Inline />
+    <ErrorBoundary>
+      <Inline />
+    </ErrorBoundary>
   </StrictMode>
 )

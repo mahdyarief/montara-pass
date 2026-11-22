@@ -1,17 +1,71 @@
 import type { ItemRotateKeyRequest, KDFRequest, UserKeysRequest } from '../api/dtos/vault/schema'
 import type { Models } from '../api/models'
 
-import { CARD_FIELDS, CONTACT_FIELDS, type CardField, type ContactField } from '../constants/vault'
+import { ItemSecretSchema } from '../vault-export'
 import {
+  derivePublicKeyFromPrivateKey,
   generateKeyPair,
   importPrivateKey,
   importPublicKey,
+  publicKeyFingerprint,
   unwrapWithPrivateKey,
   wrapForPublicKey,
 } from './asymmetric'
 import { fromBase64, randomBytes, toBase64, utf8Decode, utf8Encode } from './encoding'
 import { DEFAULT_KDF_PARAMS, deriveMasterKey, KDF_SALT_LENGTH, type KDFParams } from './kdf'
 import { AES_KEY_LENGTH, importAesKey, open, seal } from './symmetric'
+import {
+  cardEnding,
+  cardFields,
+  contactFields,
+  itemIcon,
+  keepUnedited,
+  matchesSearch,
+  toCard,
+  toContact,
+  type Card,
+  type Contact,
+  type ItemSecret,
+  type Passkey,
+} from './vault-secret'
+
+export {
+  cardEnding,
+  cardFields,
+  contactFields,
+  itemIcon,
+  keepUnedited,
+  matchesSearch,
+  publicKeyFingerprint,
+  toCard,
+  toContact,
+  type Card,
+  type Contact,
+  type ItemSecret,
+  type Passkey,
+}
+
+export const LEGACY_CIPHER_VERSION = 1
+export const CURRENT_CIPHER_VERSION = 2
+
+const PRIVATE_KEY_AAD = utf8Encode('montara-pass:private-key:v2')
+const FOLDER_NAME_AAD = utf8Encode('montara-pass:folder-name:v2')
+const LEGACY_FOLDER_MAX_BYTES = 400
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  let diff = 0
+  for (let i = 0; i < a.byteLength; i++) diff |= a[i] ^ b[i]
+  return diff === 0
+}
+
+function itemAad(type: string): Uint8Array<ArrayBuffer> {
+  if (typeof type !== 'string' || !type) {
+    throw new Error('Item type is required for cipher version 2.')
+  }
+  return utf8Encode(`item:v2:${type}`)
+}
 
 /*
  * The vault's key hierarchy, all of it on the client:
@@ -30,125 +84,6 @@ export interface VaultKeys {
   vaultKey: CryptoKey
   privateKey: CryptoKey
   publicKey: CryptoKey
-}
-
-/**
- * A passkey kept with a login. The extension makes it when a site asks for
- * one, and signs that site's challenges with it (apps/extension/src/lib/passkey.ts).
- */
-export interface Passkey {
-  /** The name the site knows the credential by, as base64url. */
-  credentialId: string
-  /** The relying party it was made for: the only one it signs for. */
-  rpId: string
-  /** The account id the site gave, as base64url. */
-  userHandle: string
-  /** The ES256 private key: PKCS#8, as base64url. */
-  privateKey: string
-}
-
-/** What an item holds once decrypted. `type` decides which fields are used. */
-export interface ItemSecret {
-  name: string
-  username?: string
-  password?: string
-  url?: string
-  notes?: string
-  /**
-   * The site's icon as a PNG data URL, put there by the extension when the
-   * login is saved. '' means the site was asked and has none.
-   */
-  icon?: string
-  /**
-   * False for a secure note that is shown blurred until it is revealed.
-   * Missing means visible.
-   */
-  visible?: boolean
-  /** The passkey for the site, when the extension made one. */
-  passkey?: Passkey
-  /** A contact's details; only the fields filled in are kept. */
-  contact?: Contact
-  /** A payment card's details; only the fields filled in are kept. */
-  card?: Card
-}
-
-export type Contact = Partial<Record<ContactField, string>>
-
-export type Card = Partial<Record<CardField, string>>
-
-/** Every field of a group, '' where it has none: what a form starts from. */
-function formFields<K extends string>(
-  fields: readonly { key: K }[],
-  values: Partial<Record<K, string>> | undefined
-): Record<K, string> {
-  return Object.fromEntries(fields.map(({ key }) => [key, values?.[key] ?? ''])) as Record<
-    K,
-    string
-  >
-}
-
-/** The filled fields of a group, or undefined when none is. */
-function filledFields<T extends Partial<Record<string, string>>>(
-  fields: T | undefined
-): T | undefined {
-  const filled = Object.entries(fields ?? {}).filter(([, value]) => value?.trim())
-  return filled.length ? (Object.fromEntries(filled) as T) : undefined
-}
-
-export const contactFields = (contact: Contact | undefined) => formFields(CONTACT_FIELDS, contact)
-
-export const toContact = (fields: Contact | undefined) => filledFields(fields)
-
-export const cardFields = (card: Card | undefined) => formFields(CARD_FIELDS, card)
-
-export const toCard = (fields: Card | undefined) => filledFields(fields)
-
-/** A card number as lists show it, its last four digits only; undefined without them. */
-export function cardEnding(number: unknown): string | undefined {
-  // Decrypted JSON is only typed, not checked: a field may not be a string.
-  const digits = typeof number === 'string' ? number.replace(/\D/g, '') : ''
-  return digits.length >= 4 ? `•••• ${digits.slice(-4)}` : undefined
-}
-
-/**
- * Whether a lowercased search term is in an item's name, username, website or
- * email: what a search looks in, in the web app and the extension alike.
- */
-export function matchesSearch(secret: ItemSecret | null | undefined, term: string): boolean {
-  // Decrypted JSON is only typed, not checked, and a shared item's was written
-  // by someone else: a field may not be a string.
-  return [secret?.name, secret?.username, secret?.url, secret?.contact?.email].some(
-    (value: unknown) => typeof value === 'string' && value.toLowerCase().includes(term)
-  )
-}
-
-/**
- * The icon to show for an item, or null. Only a PNG data URL is accepted: a
- * shared item comes from someone else, and an address there would make this
- * client call it.
- */
-export function itemIcon(secret: ItemSecret | null | undefined): string | null {
-  return secret?.icon?.startsWith('data:image/png;base64,') ? secret.icon : null
-}
-
-/**
- * What an edit carries over from the secret it replaces, because the form
- * that made it has no field for it: the icon saved for the site, unless the
- * site changed, whether a note is hidden, and the passkey, which names its
- * own site and would be lost for good.
- */
-export function keepUnedited(
-  next: ItemSecret,
-  previous: ItemSecret | null | undefined
-): ItemSecret {
-  return {
-    ...next,
-    ...(previous?.passkey ? { passkey: previous.passkey } : {}),
-    ...(previous?.icon !== undefined && next.url === previous.url ? { icon: previous.icon } : {}),
-    ...(previous?.visible !== undefined && next.visible === undefined
-      ? { visible: previous.visible }
-      : {}),
-  }
 }
 
 export class WrongMasterPasswordError extends Error {
@@ -208,7 +143,7 @@ export async function createUserKeys(
   ])
 
   const [encryptedPrivateKey, privateKey, publicKey] = await Promise.all([
-    seal(vaultKey, pair.privateKey),
+    seal(vaultKey, pair.privateKey, PRIVATE_KEY_AAD),
     importPrivateKey(pair.privateKey),
     importPublicKey(pair.publicKey),
   ])
@@ -245,17 +180,41 @@ export async function unlockVaultMaterial(
   return materialFromVaultKey(await unwrapVaultKey(masterPassword, keys), keys)
 }
 
+async function openPrivateKey(
+  vaultKey: CryptoKey,
+  encryptedPrivateKey: Uint8Array<ArrayBuffer>
+): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return await open(vaultKey, encryptedPrivateKey, PRIVATE_KEY_AAD)
+  } catch {
+    // Backwards compatibility for legacy v1 accounts whose private key was
+    // sealed without domain-separation AAD.
+    return open(vaultKey, encryptedPrivateKey)
+  }
+}
+
 async function materialFromVaultKey(
   vaultKeyRaw: Uint8Array<ArrayBuffer>,
   keys: Models.UserKeys
 ): Promise<VaultMaterial> {
   const vaultKey = await importAesKey(vaultKeyRaw)
-  const privateKeyRaw = await open(vaultKey, fromBase64(keys.encrypted_private_key))
+  const privateKeyRaw = await openPrivateKey(vaultKey, fromBase64(keys.encrypted_private_key))
+  const derivedPublicKey = await derivePublicKeyFromPrivateKey(privateKeyRaw)
+
+  let serverPublicKey: Uint8Array<ArrayBuffer>
+  try {
+    serverPublicKey = fromBase64(keys.public_key)
+  } catch {
+    throw new Error('Vault public key does not match the encrypted private key.')
+  }
+  if (!bytesEqual(derivedPublicKey, serverPublicKey)) {
+    throw new Error('Vault public key does not match the encrypted private key.')
+  }
 
   return {
     vaultKey: toBase64(vaultKeyRaw),
     privateKey: toBase64(privateKeyRaw),
-    publicKey: keys.public_key,
+    publicKey: toBase64(derivedPublicKey),
   }
 }
 
@@ -364,16 +323,52 @@ export async function changeMasterPassword(
 }
 
 export async function encryptFolderName(keys: VaultKeys, name: string): Promise<string> {
-  return toBase64(await seal(keys.vaultKey, utf8Encode(name)))
+  return toBase64(await seal(keys.vaultKey, utf8Encode(name), FOLDER_NAME_AAD))
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
 }
 
 export async function decryptFolderName(keys: VaultKeys, encryptedName: string): Promise<string> {
-  return utf8Decode(await open(keys.vaultKey, fromBase64(encryptedName)))
+  const bytes = fromBase64(encryptedName)
+  try {
+    return utf8Decode(await open(keys.vaultKey, bytes, FOLDER_NAME_AAD))
+  } catch {
+    // Backwards compatibility for legacy v1 folder names sealed without AAD.
+    // Reject binary or control-character payloads so a transplanted legacy v1
+    // encrypted_private_key (DER PKCS#8) cannot decrypt as a folder name.
+    const plaintext = await open(keys.vaultKey, bytes)
+    if (plaintext.byteLength > LEGACY_FOLDER_MAX_BYTES) {
+      throw new Error('Invalid folder name payload.')
+    }
+    const decoded = strictUtf8Decoder.decode(plaintext)
+    if (hasControlChar(decoded)) {
+      throw new Error('Invalid folder name payload.')
+    }
+    return decoded
+  }
 }
 
-async function sealSecret(itemKey: Uint8Array<ArrayBuffer>, secret: ItemSecret): Promise<string> {
+async function sealSecret(
+  itemKey: Uint8Array<ArrayBuffer>,
+  secret: ItemSecret,
+  cipherVersion: number,
+  itemType?: string
+): Promise<string> {
   const key = await importAesKey(itemKey)
-  return toBase64(await seal(key, utf8Encode(JSON.stringify(secret))))
+  const payload = utf8Encode(JSON.stringify(secret))
+  if (cipherVersion === CURRENT_CIPHER_VERSION) {
+    return toBase64(await seal(key, payload, itemAad(itemType ?? '')))
+  }
+  if (cipherVersion === LEGACY_CIPHER_VERSION) {
+    return toBase64(await seal(key, payload))
+  }
+  throw new Error(`Unsupported item cipher version: ${cipherVersion}`)
 }
 
 /** The raw item key of an item the user is a member of. */
@@ -384,29 +379,46 @@ function unwrapItemKey(keys: VaultKeys, item: Models.Item): Promise<Uint8Array<A
 /** Encrypt a new item under a fresh item key, wrapped for its owner. */
 export async function encryptNewItem(
   keys: VaultKeys,
-  secret: ItemSecret
-): Promise<{ encrypted_data: string; encrypted_item_key: string }> {
+  secret: ItemSecret,
+  type?: string
+): Promise<{ encrypted_data: string; encrypted_item_key: string; cipher_version: number }> {
+  const cipherVersion = type ? CURRENT_CIPHER_VERSION : LEGACY_CIPHER_VERSION
   const itemKey = randomBytes(AES_KEY_LENGTH)
   const [encryptedData, wrappedKey] = await Promise.all([
-    sealSecret(itemKey, secret),
+    sealSecret(itemKey, secret, cipherVersion, type),
     wrapForPublicKey(keys.publicKey, itemKey),
   ])
-  return { encrypted_data: encryptedData, encrypted_item_key: toBase64(wrappedKey) }
+  return {
+    encrypted_data: encryptedData,
+    encrypted_item_key: toBase64(wrappedKey),
+    cipher_version: cipherVersion,
+  }
 }
 
 /** Re-encrypt an edited item under its existing item key. */
 export async function encryptItemUpdate(
   keys: VaultKeys,
   item: Models.Item,
-  secret: ItemSecret
+  secret: ItemSecret,
+  options?: { cipherVersion?: number; type?: string }
 ): Promise<string> {
-  return sealSecret(await unwrapItemKey(keys, item), secret)
+  const cipherVersion = options?.cipherVersion ?? item.cipher_version
+  const itemType = options?.type ?? item.type
+  return sealSecret(await unwrapItemKey(keys, item), secret, cipherVersion, itemType)
 }
 
 export async function decryptItem(keys: VaultKeys, item: Models.Item): Promise<ItemSecret> {
+  const version = item.cipher_version
+  if (version !== LEGACY_CIPHER_VERSION && version !== CURRENT_CIPHER_VERSION) {
+    throw new Error(`Unsupported item cipher version: ${version}`)
+  }
   const key = await importAesKey(await unwrapItemKey(keys, item))
-  const plaintext = await open(key, fromBase64(item.encrypted_data))
-  return JSON.parse(utf8Decode(plaintext)) as ItemSecret
+  const sealed = fromBase64(item.encrypted_data)
+  const plaintext =
+    version === CURRENT_CIPHER_VERSION
+      ? await open(key, sealed, itemAad(item.type))
+      : await open(key, sealed)
+  return ItemSecretSchema.parse(JSON.parse(utf8Decode(plaintext)))
 }
 
 /** Wrap an item's key for the user it is being shared with. */
@@ -422,29 +434,68 @@ export async function wrapItemKeyFor(
   return toBase64(await wrapForPublicKey(publicKey, itemKey))
 }
 
+export interface LocalPublicKey {
+  user_id: string
+  publicKey: CryptoKey
+}
+
+function toLocalKeyMap(
+  localKeys?: LocalPublicKey | readonly LocalPublicKey[] | ReadonlyMap<string, CryptoKey>
+): Map<string, CryptoKey> {
+  if (!localKeys) return new Map()
+  if (localKeys instanceof Map) return new Map(localKeys)
+  if (Array.isArray(localKeys)) {
+    return new Map(localKeys.map((entry) => [entry.user_id, entry.publicKey]))
+  }
+  const single = localKeys as LocalPublicKey
+  return new Map([[single.user_id, single.publicKey]])
+}
+
 /**
  * Re-encrypt an item under a new item key for the members that are left
  * after someone was removed, who may still hold the old key.
+ *
+ * Callers may pass the owner's (or any pinned member's) locally verified
+ * `CryptoKey` via `localKeys`; when present for a `user_id`, it is used
+ * directly instead of importing a server-supplied public key, and any
+ * `localKeys` entry not already in `members` is also included.
  */
 export async function rotateItemKey(
   item: Models.Item,
   secret: ItemSecret,
-  members: Models.PublicKey[]
+  members: Models.PublicKey[],
+  localKeys?: LocalPublicKey | readonly LocalPublicKey[] | ReadonlyMap<string, CryptoKey>
 ): Promise<ItemRotateKeyRequest> {
   const itemKey = randomBytes(AES_KEY_LENGTH)
+  const verified = toLocalKeyMap(localKeys)
+  const seen = new Set<string>()
+  const targets: Array<{ user_id: string; key: Promise<CryptoKey> }> = []
+
+  for (const member of members) {
+    if (seen.has(member.user_id)) continue
+    seen.add(member.user_id)
+    const local = verified.get(member.user_id)
+    targets.push({
+      user_id: member.user_id,
+      key: local ? Promise.resolve(local) : importPublicKey(fromBase64(member.public_key)),
+    })
+  }
+  for (const [user_id, publicKey] of verified) {
+    if (seen.has(user_id)) continue
+    seen.add(user_id)
+    targets.push({ user_id, key: Promise.resolve(publicKey) })
+  }
 
   const memberKeys = await Promise.all(
-    members.map(async (member) => {
-      const publicKey = await importPublicKey(fromBase64(member.public_key))
-      return {
-        user_id: member.user_id,
-        encrypted_item_key: toBase64(await wrapForPublicKey(publicKey, itemKey)),
-      }
-    })
+    targets.map(async ({ user_id, key }) => ({
+      user_id,
+      encrypted_item_key: toBase64(await wrapForPublicKey(await key, itemKey)),
+    }))
   )
 
   return {
-    encrypted_data: await sealSecret(itemKey, secret),
+    cipher_version: CURRENT_CIPHER_VERSION,
+    encrypted_data: await sealSecret(itemKey, secret, CURRENT_CIPHER_VERSION, item.type),
     revision: item.revision,
     member_keys: memberKeys,
   }

@@ -8,7 +8,7 @@ import { SIGN_IN_PATH } from '@/lib/constants/auth'
 export const Route = createFileRoute('/(app)')({
   // Every admin page needs a signed-in super user; anyone else is signed out.
   beforeLoad: async ({ context: { queryClient } }) => {
-    requireSession()
+    requireSession(queryClient)
 
     const superUser = await queryClient.ensureQueryData({
       queryKey: SUPER_USER_QUERY_KEY,

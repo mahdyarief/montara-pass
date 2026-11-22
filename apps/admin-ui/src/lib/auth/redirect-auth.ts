@@ -10,6 +10,32 @@ import { startSession } from './email-auth'
  */
 const OIDC_PROVIDER = 'oidc'
 
+// Short-lived first-party flow-pending cookie scoped to the callback path.
+// Kept in a cookie rather than sessionStorage so it survives COOP: same-origin
+// across the IdP redirect.
+const OIDC_PENDING_COOKIE = 'adminOidcPending'
+const OIDC_PENDING_MAX_AGE = 600
+
+function secureCookieAttribute(): string {
+  return typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : ''
+}
+
+function setPendingOidcSignIn() {
+  if (typeof document === 'undefined') return
+  document.cookie = `${OIDC_PENDING_COOKIE}=1; Path=${REDIRECT_CALLBACK_PATH}; Max-Age=${OIDC_PENDING_MAX_AGE}; SameSite=Lax${secureCookieAttribute()}`
+}
+
+function hasPendingOidcSignIn(): boolean {
+  if (typeof document === 'undefined') return false
+  return new RegExp(`(?:^|;\\s*)${OIDC_PENDING_COOKIE}=1(?:;|$)`).test(document.cookie)
+}
+
+/** Clear the OIDC flow-pending cookie on the callback path. */
+export function clearPendingOidcSignIn() {
+  if (typeof document === 'undefined') return
+  document.cookie = `${OIDC_PENDING_COOKIE}=; Path=${REDIRECT_CALLBACK_PATH}; Max-Age=0; SameSite=Lax${secureCookieAttribute()}`
+}
+
 /**
  * Leave for the OIDC provider. The API sets its flow cookies and answers the
  * provider's URL; the browser comes back to REDIRECT_CALLBACK_PATH here,
@@ -29,6 +55,7 @@ export async function startOidcSignIn() {
   } catch (error) {
     throw new Error(axiosErrorMessage(error))
   }
+  setPendingOidcSignIn()
   window.location.assign(authURL)
 }
 
@@ -38,6 +65,12 @@ export async function startOidcSignIn() {
  * again, as with a password.
  */
 export async function completeOidcSignIn() {
+  const pending = hasPendingOidcSignIn()
+  clearPendingOidcSignIn()
+  if (!pending) {
+    throw new Error('No sign-in is in progress. Start from the sign-in page.')
+  }
+
   let tokens
   try {
     tokens = (await services.auth.token()).data

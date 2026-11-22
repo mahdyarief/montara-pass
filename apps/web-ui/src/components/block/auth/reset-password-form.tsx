@@ -2,22 +2,35 @@ import { ResetPasswordSchema } from '@montara-pass/shared/api/dtos/auth/schema'
 import { checked } from '@montara-pass/shared/react/form'
 import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
-import { Link, useSearch } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { useAppForm } from '@/hooks/form'
 import { resetPassword } from '@/lib/auth/email-auth'
+import { scrubResetToken } from '@/lib/auth/reset-token'
 import { FORGOT_PASSWORD_PATH, SIGN_IN_PATH } from '@/lib/constants/auth'
 
 import AuthShell, { authLink } from './auth-shell'
 
+export { scrubResetToken }
+
 /** Where the link in the reset email lands once the API has accepted it. */
 export default function ResetPasswordForm() {
-  const { token } = useSearch({ from: '/reset-password/' })
+  const { token: searchToken } = useSearch({ from: '/reset-password/' })
+  const navigate = useNavigate({ from: '/reset-password/' })
+  // Capture the reset token in component state on mount and immediately scrub
+  // it from the URL and browser history.
+  const [token, setToken] = useState(() => searchToken)
   // What the server said, as opposed to what the fields say about themselves.
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    scrubResetToken(searchToken, setToken, () => {
+      void navigate({ search: {}, replace: true })
+    })
+  }, [searchToken, navigate])
 
   const form = useAppForm({
     defaultValues: { password: '' },

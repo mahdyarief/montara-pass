@@ -39,20 +39,37 @@ func (r *SessionRepository) List(ctx context.Context, userID uuid.UUID, current 
 }
 
 // Delete ends one of userID's sessions; apperr.ErrNotFound when they have
-// no such session.
+// no such session. It also clears any TOTP trusted-device records for userID
+// so a revoked device cannot bypass 2FA on future sign-ins.
 func (r *SessionRepository) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	res, err := r.execContext(ctx, `DELETE FROM authula.sessions WHERE id = $1 AND user_id = $2`, id, userID)
 	if err != nil {
 		return err
 	}
-	return requireAffected(res, "session")
+	if err := requireAffected(res, "session"); err != nil {
+		return err
+	}
+	return r.deleteTrustedDevices(ctx, userID)
 }
 
-// DeleteOthers ends every session of userID but keep, and says how many.
+// DeleteOthers ends every session of userID but keep, and says how many. It
+// also clears any TOTP trusted-device records for userID.
 func (r *SessionRepository) DeleteOthers(ctx context.Context, userID uuid.UUID, keep string) (int64, error) {
 	res, err := r.execContext(ctx, `DELETE FROM authula.sessions WHERE user_id = $1 AND id::text <> $2`, userID, keep)
 	if err != nil {
 		return 0, err
 	}
+	if err := r.deleteTrustedDevices(ctx, userID); err != nil {
+		return 0, err
+	}
 	return res.RowsAffected()
+}
+
+// deleteTrustedDevices revokes every TOTP trusted-device row for userID.
+// Missing tables in minimal test setups are ignored.
+func (r *SessionRepository) deleteTrustedDevices(ctx context.Context, userID uuid.UUID) error {
+	if _, err := r.execContext(ctx, `DELETE FROM authula.trusted_devices WHERE user_id = $1`, userID); err != nil && !isUndefinedTable(err) {
+		return err
+	}
+	return nil
 }

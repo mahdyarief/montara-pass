@@ -155,6 +155,7 @@ export type FolderRequest = {
 
 export type ItemCreateRequest = {
   type: string
+  cipher_version?: number
   encrypted_data: string
   encrypted_item_key: string
   folder_id?: string | null
@@ -163,6 +164,7 @@ export type ItemCreateRequest = {
 
 export type ItemUpdateRequest = {
   type?: string
+  cipher_version?: number
   encrypted_data: string
   revision: number
 }
@@ -179,6 +181,7 @@ export type ItemShareRequest = {
 }
 
 export type ItemRotateKeyRequest = {
+  cipher_version?: number
   encrypted_data: string
   revision: number
   member_keys: { user_id: string; encrypted_item_key: string }[]

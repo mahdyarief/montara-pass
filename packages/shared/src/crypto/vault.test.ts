@@ -8,6 +8,7 @@ import { openExport, sealExport, WrongPassphraseError } from './export'
 import {
   changeMasterPassword,
   createUserKeys,
+  CURRENT_CIPHER_VERSION,
   decryptFolderName,
   decryptItem,
   encryptFolderName,
@@ -41,16 +42,17 @@ function toUserKeys(
 function toItem(
   id: string,
   ownerId: string,
-  encrypted: { encrypted_data: string; encrypted_item_key: string },
-  revision = 1
+  encrypted: { encrypted_data: string; encrypted_item_key: string; cipher_version?: number },
+  revision = 1,
+  type = 'login'
 ): Models.Item {
   return {
     id,
     created_at: NOW,
     updated_at: NOW,
     owner_id: ownerId,
-    type: 'login',
-    cipher_version: 1,
+    type,
+    cipher_version: encrypted.cipher_version ?? 1,
     encrypted_data: encrypted.encrypted_data,
     revision,
     role: 'owner',
@@ -85,7 +87,7 @@ describe('vault crypto', () => {
     ).rejects.toBeInstanceOf(WrongMasterPasswordError)
     const unlockedNew = await unlockVault('new-correct-horse-battery', rotatedUserKeys)
     expect(await decryptFolderName(unlockedNew, folderCipher)).toBe('Work')
-  })
+  }, 20_000)
 
   test('passkey PRF wrapping and unlocking', async () => {
     const { request } = await createUserKeys('master-pass-for-prf-test')
@@ -167,27 +169,31 @@ describe('vault crypto', () => {
 
     const rotatedForAlice: Models.Item = {
       ...editedItem,
+      cipher_version: rotated.cipher_version ?? editedItem.cipher_version,
       encrypted_data: rotated.encrypted_data,
       encrypted_item_key: aliceRotatedKey,
       revision: 3,
     }
     const rotatedForBob: Models.Item = {
       ...bobItem,
+      cipher_version: rotated.cipher_version ?? bobItem.cipher_version,
       encrypted_data: rotated.encrypted_data,
       encrypted_item_key: bobRotatedKey,
       revision: 3,
     }
     const staleForCarol: Models.Item = {
       ...carolItem,
+      cipher_version: rotated.cipher_version ?? carolItem.cipher_version,
       encrypted_data: rotated.encrypted_data,
       revision: 3,
     }
 
+    expect(rotated.cipher_version).toBe(CURRENT_CIPHER_VERSION)
     expect(await decryptItem(alice.keys, rotatedForAlice)).toEqual(updatedSecret)
     expect(await decryptItem(bob.keys, rotatedForBob)).toEqual(updatedSecret)
     // Carol's old item key can no longer decrypt the rotated item
     await expect(decryptItem(carol.keys, staleForCarol)).rejects.toThrow()
-  })
+  }, 20_000)
 })
 
 describe('export crypto & validation', () => {

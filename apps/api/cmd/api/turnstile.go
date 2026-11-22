@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	authula "github.com/Authula/authula"
+	authulamodels "github.com/Authula/authula/models"
 	"github.com/gofiber/fiber/v3"
 
 	"montara-pass/api/internal/lib/apperr"
@@ -33,15 +35,33 @@ var turnstileClient = &http.Client{Timeout: 10 * time.Second}
 
 // requireTurnstile answers 403 on a turnstileActions route unless its token
 // passes Cloudflare's siteverify for that action on one of hostnames. A
-// signed-in caller asking for a reset (Settings' Profile tab) is let through.
-// An empty secret turns the check off.
-func requireTurnstile(secret string, hostnames []string, m *middlewares.Middlewares) fiber.Handler {
+// signed-in caller with a verified email asking for a reset of their own
+// address (Settings' Profile tab) is let through. An empty secret turns the
+// check off.
+func requireTurnstile(secret string, hostnames []string, m *middlewares.Middlewares, auth *authula.Auth) fiber.Handler {
+	return requireTurnstileWithCaller(secret, hostnames, func(c fiber.Ctx) *authulamodels.User {
+		if m == nil || auth == nil {
+			return nil
+		}
+		userID := m.UserID(c)
+		if userID == "" {
+			return nil
+		}
+		u, err := auth.CoreServices().UserService.GetByID(c.Context(), userID)
+		if err != nil {
+			return nil
+		}
+		return u
+	})
+}
+
+func requireTurnstileWithCaller(secret string, hostnames []string, caller func(fiber.Ctx) *authulamodels.User) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		action, ok := turnstileActions[c.Path()]
+		action, ok := turnstileActions[strings.TrimSuffix(c.Path(), "/")]
 		if secret == "" || c.Method() != fiber.MethodPost || !ok {
 			return c.Next()
 		}
-		if action == "password-reset" && m.UserID(c) != "" {
+		if action == "password-reset" && canBypassPasswordResetTurnstile(c, caller) {
 			return c.Next()
 		}
 		if !turnstileValid(c.Context(), secret, c.Get(turnstileHeader), c.IP(), action, hostnames) {
@@ -49,6 +69,27 @@ func requireTurnstile(secret string, hostnames []string, m *middlewares.Middlewa
 		}
 		return c.Next()
 	}
+}
+
+// canBypassPasswordResetTurnstile reports whether the caller is signed in with
+// a verified email and is requesting a password reset for their own address.
+func canBypassPasswordResetTurnstile(c fiber.Ctx, caller func(fiber.Ctx) *authulamodels.User) bool {
+	if caller == nil {
+		return false
+	}
+	u := caller(c)
+	if u == nil || !u.EmailVerified {
+		return false
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.Unmarshal(c.Body(), &body); err != nil {
+		return false
+	}
+	target := strings.ToLower(strings.TrimSpace(body.Email))
+	own := strings.ToLower(strings.TrimSpace(u.Email))
+	return target != "" && target == own
 }
 
 // turnstileValid reports whether siteverify accepts token for action on one

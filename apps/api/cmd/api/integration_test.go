@@ -363,20 +363,19 @@ func TestIntegration(t *testing.T) {
 	}
 	shareGate(t, application, call, db, superEmail, superToken, userToken, user.ID)
 
-	// An address nobody has verified gets no session from signing up, and a
-	// sign-in with it reaches nothing: no vault of its own, and no public key
-	// for others to share with.
+	// An address nobody has verified gets no session from signing up or signing
+	// in, cannot reach the vault, and has no public key for others to share with.
 	const squatEmail, squatPass = "squatter@example.com", "squatter-password"
 	status, out := call(http.MethodPost, "/v1/auth/email-password/sign-up", "", map[string]string{"name": "Squatter", "email": squatEmail, "password": squatPass})
 	if status != http.StatusCreated || out["access_token"] != nil || cookies != "" {
 		t.Fatalf("sign up: %d %v cookies=%q, want 201 without a session", status, out, cookies)
 	}
-	squatToken := signIn(squatEmail, squatPass)["access_token"].(string)
-	if status, out := call(http.MethodGet, "/v1/keys", squatToken, nil); status != http.StatusForbidden {
-		t.Fatalf("keys with an unverified email: %d %v, want 403", status, out)
+	if status, out := call(http.MethodPost, "/v1/auth/email-password/sign-in", "", map[string]string{"email": squatEmail, "password": squatPass}); status != http.StatusForbidden || out["access_token"] != nil || cookies != "" {
+		t.Fatalf("unverified sign in: %d %v cookies=%q, want 403 without a session", status, out, cookies)
 	}
-	if status, out := call(http.MethodPost, "/v1/items", squatToken, map[string]any{}); status != http.StatusForbidden {
-		t.Fatalf("item with an unverified email: %d %v, want 403", status, out)
+	var squatSessions int
+	if err := db.QueryRow(`SELECT count(*) FROM authula.sessions s JOIN authula.users u ON u.id = s.user_id WHERE u.email = $1`, squatEmail).Scan(&squatSessions); err != nil || squatSessions != 0 {
+		t.Fatalf("sessions left for unverified user: %d (err %v)", squatSessions, err)
 	}
 	if status, out := call(http.MethodGet, "/v1/keys/public?email="+squatEmail, superToken, nil); status != http.StatusNotFound {
 		t.Fatalf("public key of an unverified email: %d %v, want 404", status, out)
@@ -659,22 +658,9 @@ func totpFlow(
 		t.Fatalf("a used backup code again: %d %v", status, out)
 	}
 
-	// Codes are counted per account: the tries above count too. A wrong code
-	// leaves the pending token alive, so one token serves.
-	pending, _ = signIn()["totp_token"].(string)
-	limited := false
-	for range totpRateLimit {
-		if status, _ := verify("verify", pending, "000000"); status == http.StatusTooManyRequests {
-			limited = true
-			break
-		}
-	}
-	if !limited {
-		t.Fatalf("%d wrong codes were not limited", totpRateLimit)
-	}
-
 	// Turning it off takes the password and a code: from the app, or an
-	// unused backup code.
+	// unused backup code. It shares the per-account totp rate-limit bucket
+	// with /totp/verify* (5 verify attempts above + 5 disable attempts here = 10).
 	disable := func(body map[string]any) (int, map[string]any) {
 		t.Helper()
 		return call(http.MethodPost, "/v1/auth/totp/disable", token, body)
@@ -692,6 +678,10 @@ func totpFlow(
 	}
 	if status, out := disable(map[string]any{"password": password, "code": codeFor(secret)}); status != http.StatusOK {
 		t.Fatalf("disable: %d %v", status, out)
+	}
+	// The 11th per-account TOTP attempt (across verify + disable) is rate-limited.
+	if status, _ := disable(map[string]any{"password": password, "code": "000000"}); status != http.StatusTooManyRequests {
+		t.Fatalf("disable past per-account totp limit: %d, want 429", status)
 	}
 	if enabled := totpEnabled(token); enabled != false {
 		t.Fatalf("totp_enabled after disabling: %v", enabled)

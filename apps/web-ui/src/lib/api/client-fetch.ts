@@ -7,11 +7,13 @@ import { env } from '@/config/env'
 
 import {
   clearAuthTokens,
+  getJwtSubject,
   getStoredAccessToken,
   getStoredRefreshToken,
   setAuthTokens,
 } from '../auth/token-storage'
 import { SIGN_IN_PATH } from '../constants/auth'
+import { broadcastVaultEvent, lockVaultLocally, useVaultStore } from '../stores/vault'
 
 const TIME_OUT = 60_000
 
@@ -84,7 +86,13 @@ async function refreshTokens() {
   const tokens = await request<TokenPair>('POST', `${AUTH_PATH}/token/refresh`, {
     body: { refresh_token: getStoredRefreshToken() },
   })
+  const nextSub = getJwtSubject(tokens.access_token)
+  const { keys, subject: prevSub } = useVaultStore.getState()
   setAuthTokens({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })
+  if (keys && prevSub !== null && nextSub !== prevSub) {
+    lockVaultLocally({ clearAllQueries: true })
+    broadcastVaultEvent({ type: 'account-switch', sub: nextSub })
+  }
 }
 
 /** A 401 on these is a wrong password, passkey or code, not a dead session. */
@@ -135,6 +143,8 @@ export async function request<T>(
     // The session is gone for good; the error still carries the API envelope.
     if (res.status === 401) {
       clearAuthTokens()
+      lockVaultLocally({ clearAllQueries: true })
+      broadcastVaultEvent({ type: 'sign-out' })
       if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
         window.location.assign(SIGN_IN_PATH)
       }

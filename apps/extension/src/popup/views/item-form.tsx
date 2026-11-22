@@ -7,6 +7,7 @@ import {
   type ItemType,
 } from '@montara-pass/shared/constants/vault'
 import {
+  CURRENT_CIPHER_VERSION,
   cardFields,
   contactFields,
   encryptItemUpdate,
@@ -91,13 +92,23 @@ export default function ItemForm({
           // What this form sets is not carried over from the old secret.
           item?.secret && { ...item.secret, visible: undefined }
         )
-        // A new login, a new site, or a site that had no icon last time.
-        if ((parsed.type === 'login' || parsed.type === 'passkey') && !secret.icon)
+        // Only auto-fetch icons for items the caller owns (or is creating)
+        // when no icon (not even '') has been recorded yet.
+        if (
+          (parsed.type === 'login' || parsed.type === 'passkey') &&
+          (!item || item.role === 'owner') &&
+          secret.icon === undefined
+        ) {
           secret.icon = await fetchIcon(secret.url)
+        }
 
         if (item) {
           await updateItem(item.id, {
-            encrypted_data: await encryptItemUpdate(keys, item, secret),
+            encrypted_data: await encryptItemUpdate(keys, item, secret, {
+              cipherVersion: CURRENT_CIPHER_VERSION,
+              type: item.type,
+            }),
+            cipher_version: CURRENT_CIPHER_VERSION,
             // The API refuses the write if someone else changed the item since.
             revision: item.revision,
           })
@@ -109,7 +120,7 @@ export default function ItemForm({
           const created = await createItem({
             type: parsed.type,
             folder_id: folderId,
-            ...(await encryptNewItem(keys, secret)),
+            ...(await encryptNewItem(keys, secret, parsed.type)),
           })
           onSaved(created.id)
         }

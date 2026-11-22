@@ -9,17 +9,28 @@ import { env } from '@/config/env'
 import { throwApiError } from '../api/api-error'
 import { services } from '../api/services'
 import { RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../constants/auth'
-import { useVaultStore } from '../stores/vault'
+import { broadcastVaultEvent, lockVaultLocally, useVaultStore } from '../stores/vault'
 import { clearSignInMethod, setSignInMethod } from './sign-in-method'
-import { clearAuthTokens, setAuthTokens } from './token-storage'
+import { clearAuthTokens, getJwtSubject, setAuthTokens } from './token-storage'
 
 export function storeSignIn(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
   if (!data.access_token) {
     throw new Error('Sign-in response did not include an access token')
   }
+  const nextSub = getJwtSubject(data.access_token)
+  const { keys, subject: prevSub } = useVaultStore.getState()
+  const accountChanged = prevSub === null || nextSub === null || prevSub !== nextSub
+
   setAuthTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
-  // Drop anything cached for a previous account (role, keys, decrypted vault).
-  getQueryClient().clear()
+  if (keys && accountChanged) {
+    lockVaultLocally({ clearAllQueries: true })
+  } else {
+    // Drop anything cached for a previous account (role, keys, decrypted vault).
+    getQueryClient().clear()
+  }
+  if (accountChanged) {
+    broadcastVaultEvent({ type: 'account-switch', sub: nextSub })
+  }
 }
 
 /**
@@ -148,8 +159,8 @@ export async function resetPassword(token: string, password: string) {
   }
   clearAuthTokens()
   clearSignInMethod()
-  useVaultStore.getState().lock()
-  getQueryClient().clear()
+  lockVaultLocally({ clearAllQueries: true })
+  broadcastVaultEvent({ type: 'sign-out' })
 }
 
 /**
@@ -165,7 +176,7 @@ export async function signOut() {
   } finally {
     clearAuthTokens()
     clearSignInMethod()
-    useVaultStore.getState().lock()
-    getQueryClient().clear()
+    lockVaultLocally({ clearAllQueries: true })
+    broadcastVaultEvent({ type: 'sign-out' })
   }
 }

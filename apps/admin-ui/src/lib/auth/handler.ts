@@ -1,3 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
+
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { redirect } from '@tanstack/react-router'
 
 import { HOME_PATH, SIGN_IN_PATH } from '../constants/auth'
@@ -8,8 +11,9 @@ import { hasStoredSession } from './token-storage'
 // API call, which sends the browser to sign-in.
 
 /** For routes that need a signed-in user: everyone else goes to sign-in. */
-export function requireSession() {
+export function requireSession(queryClient: QueryClient = getQueryClient()) {
   if (!hasStoredSession()) {
+    queryClient.clear()
     throw redirect({ to: SIGN_IN_PATH, replace: true })
   }
 }

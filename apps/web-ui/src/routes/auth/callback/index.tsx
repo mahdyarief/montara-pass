@@ -5,7 +5,7 @@ import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-ro
 
 import AuthShell, { authLink } from '@/components/block/auth/auth-shell'
 import TotpForm from '@/components/block/auth/totp-form'
-import { completeRedirectSignIn } from '@/lib/auth/redirect-auth'
+import { clearPendingRedirectSignIn, completeRedirectSignIn } from '@/lib/auth/redirect-auth'
 import { HOME_PATH, SIGN_IN_PATH } from '@/lib/constants/auth'
 
 interface CallbackSearch {
@@ -29,7 +29,10 @@ export const Route = createFileRoute('/auth/callback/')({
     totp: search.totp === 1 || search.totp === '1' ? true : undefined,
   }),
   beforeLoad: async ({ search }) => {
-    if (search.error || search.totp) return { failed: '' }
+    if (search.error || search.totp) {
+      clearPendingRedirectSignIn()
+      return { failed: '' }
+    }
     try {
       await completeRedirectSignIn()
     } catch (error) {

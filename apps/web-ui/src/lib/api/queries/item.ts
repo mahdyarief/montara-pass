@@ -10,9 +10,10 @@ import type {
 import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
+import { ITEM_QUERY_KEY } from '../query-keys'
 import { services } from '../services'
 
-export const ITEM_QUERY_KEY = 'items'
+export { ITEM_QUERY_KEY }
 
 export const LIST_ITEM_QUERY_KEY = (params?: ItemListParams) => {
   return [ITEM_QUERY_KEY, 'list', params]

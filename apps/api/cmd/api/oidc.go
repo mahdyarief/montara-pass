@@ -128,6 +128,14 @@ func (c *createdUsers) mark(u *authulamodels.User) error {
 	return nil
 }
 
+// has reports whether id was created within createdTTL without forgetting it.
+func (c *createdUsers) has(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.ids[id]
+	return ok && time.Since(at) <= createdTTL
+}
+
 // take reports whether id was created within createdTTL, and forgets it.
 func (c *createdUsers) take(id string) bool {
 	c.mu.Lock()

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -245,17 +247,74 @@ func totpTokenToCookie(reqCtx *authulamodels.RequestContext) error {
 	return nil
 }
 
+// stripTOTPTrustDevice removes any trust_device field (matched case-insensitively,
+// matching Go's encoding/json struct decoding) from TOTP verification bodies so
+// long-lived sliding totp_trusted cookies can never be minted.
+func stripTOTPTrustDevice(reqCtx *authulamodels.RequestContext) error {
+	if reqCtx.Request == nil || reqCtx.Request.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(reqCtx.Request.Body)
+	_ = reqCtx.Request.Body.Close()
+	if err != nil {
+		return err
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &body); err == nil && body != nil {
+		changed := false
+		for k := range body {
+			if strings.EqualFold(k, "trust_device") {
+				delete(body, k)
+				changed = true
+			}
+		}
+		if changed {
+			if rewritten, err := json.Marshal(body); err == nil {
+				raw = rewritten
+			}
+		}
+	}
+	reqCtx.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	reqCtx.Request.ContentLength = int64(len(raw))
+	return nil
+}
+
 // totpVerifyUser returns, for a request answering the TOTP step (with a code,
-// or with a passkey in its place), the user its pending token was issued
-// to, so attempts are counted per account however many tokens and IPs they
-// come from; "" for any other request.
-func totpVerifyUser(auth *authula.Auth) func(fiber.Ctx) string {
+// or with a passkey in its place) or disabling TOTP, the user the attempt
+// targets, so attempts are counted per account however many tokens and IPs
+// they come from; "" for any other request.
+func totpVerifyUser(auth *authula.Auth, m *middlewares.Middlewares) func(fiber.Ctx) string {
 	tokens := auth.ServiceRegistry.Get(authulamodels.ServiceToken.String()).(authulaservices.TokenService)
 	verifications := auth.ServiceRegistry.Get(authulamodels.ServiceVerification.String()).(authulaservices.VerificationService)
 
+	return totpRateLimitKey(
+		func(c fiber.Ctx) string {
+			if m == nil {
+				return ""
+			}
+			return m.UserID(c)
+		},
+		func(ctx context.Context, token string) string {
+			v, err := verifications.GetByToken(ctx, tokens.Hash(token))
+			if err != nil || v == nil || v.UserID == nil {
+				return ""
+			}
+			return *v.UserID
+		},
+	)
+}
+
+func totpRateLimitKey(signedInUser func(fiber.Ctx) string, pendingUser func(context.Context, string) string) func(fiber.Ctx) string {
 	return func(c fiber.Ctx) string {
-		if c.Method() != fiber.MethodPost || !(strings.HasPrefix(c.Path(), authBasePath+"/totp/verify") ||
-			strings.HasPrefix(c.Path(), authBasePath+passkeySecondFactorPath+"/")) {
+		if c.Method() != fiber.MethodPost {
+			return ""
+		}
+		path := c.Path()
+		if path == authBasePath+"/totp/disable" {
+			return signedInUser(c)
+		}
+		if !(strings.HasPrefix(path, authBasePath+"/totp/verify") ||
+			strings.HasPrefix(path, authBasePath+passkeySecondFactorPath+"/")) {
 			return ""
 		}
 		token := c.Get(totpTokenHeader)
@@ -265,11 +324,7 @@ func totpVerifyUser(auth *authula.Auth) func(fiber.Ctx) string {
 		if token == "" {
 			return ""
 		}
-		v, err := verifications.GetByToken(c.Context(), tokens.Hash(token))
-		if err != nil || v == nil || v.UserID == nil {
-			return ""
-		}
-		return *v.UserID
+		return pendingUser(c.Context(), token)
 	}
 }
 
@@ -307,6 +362,9 @@ func requirePassword(auth *authula.Auth, m *middlewares.Middlewares, passwordLog
 		if userID == "" {
 			return apperr.ErrUnauthorized
 		}
+		if err := requireVerifiedEmail(c.Context(), auth.CoreServices().UserService.GetByID, userID); err != nil {
+			return err
+		}
 
 		var body struct {
 			Password string `json:"password"`
@@ -327,6 +385,270 @@ func requirePassword(auth *authula.Auth, m *middlewares.Middlewares, passwordLog
 			}
 		}
 		return c.Next()
+	}
+}
+
+// requireVerifiedEmail refuses account-security mutations from sessions whose
+// email address has not been verified yet.
+func requireVerifiedEmail(ctx context.Context, getUser func(context.Context, string) (*authulamodels.User, error), userID string) error {
+	u, err := getUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return apperr.ErrUnauthorized
+	}
+	if !u.EmailVerified {
+		return apperr.New(apperr.KindForbidden, "email address must be verified first")
+	}
+	return nil
+}
+
+// isEmailPasswordSignIn matches POST /email-password/sign-in.
+func isEmailPasswordSignIn(reqCtx *authulamodels.RequestContext) bool {
+	return reqCtx.Method == http.MethodPost && reqCtx.Path == authBasePath+"/email-password/sign-in"
+}
+
+// refuseUnverifiedSignIn stops an email-password sign-in whose account has not
+// verified its email yet, deleting the session Authula created before any TOTP
+// intercept, cookie, or JWT is issued.
+func refuseUnverifiedSignIn(auth *authula.Auth) func(*authulamodels.RequestContext) error {
+	return refuseUnverifiedSignInWith(
+		func(ctx context.Context, id string) (*authulamodels.User, error) {
+			return auth.CoreServices().UserService.GetByID(ctx, id)
+		},
+		func(ctx context.Context, sessionID string) error {
+			return auth.CoreServices().SessionService.Delete(ctx, sessionID)
+		},
+	)
+}
+
+func refuseUnverifiedSignInWith(
+	getUser func(context.Context, string) (*authulamodels.User, error),
+	deleteSession func(context.Context, string) error,
+) func(*authulamodels.RequestContext) error {
+	return func(reqCtx *authulamodels.RequestContext) error {
+		if reqCtx.Handled || reqCtx.Actor == nil || reqCtx.Actor.Type != authulamodels.ActorUser {
+			return nil
+		}
+		ctx := reqCtx.Request.Context()
+		sessionID, _ := reqCtx.Values[authulamodels.ContextSessionID.String()].(string)
+
+		clearSignIn := func() {
+			delete(reqCtx.Values, authulamodels.ContextAuthSuccess.String())
+			delete(reqCtx.Values, authulamodels.ContextSessionID.String())
+			delete(reqCtx.Values, authulamodels.ContextSessionToken.String())
+			delete(reqCtx.Values, authulamodels.ContextAuthIdempotentSkipTokensMint.String())
+		}
+
+		u, err := getUser(ctx, reqCtx.Actor.ID)
+		if err != nil {
+			if sessionID != "" {
+				_ = deleteSession(ctx, sessionID)
+			}
+			clearSignIn()
+			reqCtx.SetJSONResponse(http.StatusInternalServerError, map[string]any{"message": "failed to verify account status"})
+			reqCtx.Handled = true
+			return err
+		}
+		if u != nil && u.EmailVerified {
+			return nil
+		}
+
+		var delErr error
+		if sessionID != "" {
+			delErr = deleteSession(ctx, sessionID)
+		}
+		clearSignIn()
+		reqCtx.SetJSONResponse(http.StatusForbidden, map[string]any{"message": "email address must be verified before signing in"})
+		reqCtx.Handled = true
+		return delErr
+	}
+}
+
+// isUndefinedTableErr reports whether an error came from a missing optional
+// Authula plugin table (for example, trusted_devices or totp in minimal tests).
+func isUndefinedTableErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "does not exist") || strings.Contains(msg, "no such table")
+}
+
+// deleteTOTPTrustedDevices removes all trusted-device bypass rows for userID.
+func deleteTOTPTrustedDevices(ctx context.Context, auth *authula.Auth, userID string) error {
+	if err := totprepository.NewTOTPRepository(auth.DB()).DeleteTrustedDevicesByUserID(ctx, userID); err != nil && !isUndefinedTableErr(err) {
+		return err
+	}
+	return nil
+}
+
+// scrubUnverifiedAccount invalidates any sessions, unverified email-password
+// credential, TOTP enrollment, and trusted-device rows left on an unverified
+// account before ownership is proven via OAuth2/OIDC or magic-link.
+// keepSessionID, when non-empty, is preserved (the session just created for
+// the rightful owner's OAuth2/OIDC callback).
+func scrubUnverifiedAccount(ctx context.Context, auth *authula.Auth, userID, keepSessionID string) (scrubbedEmail bool, err error) {
+	if keepSessionID == "" {
+		if err := auth.CoreServices().SessionService.DeleteAllByUserID(ctx, userID); err != nil {
+			return false, err
+		}
+	} else {
+		if _, err := auth.DB().ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id::text <> ?`, userID, keepSessionID); err != nil {
+			return false, err
+		}
+	}
+
+	res, err := auth.DB().ExecContext(ctx, `DELETE FROM accounts WHERE user_id = ? AND provider_id = ?`, userID, authulamodels.AuthProviderEmail.String())
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		scrubbedEmail = true
+	}
+
+	totpRepo := totprepository.NewTOTPRepository(auth.DB())
+	if err := totpRepo.DeleteByUserID(ctx, userID); err != nil && !isUndefinedTableErr(err) {
+		return scrubbedEmail, err
+	}
+	if err := deleteTOTPTrustedDevices(ctx, auth, userID); err != nil {
+		return scrubbedEmail, err
+	}
+	return scrubbedEmail, nil
+}
+
+func isMagicLinkVerify(reqCtx *authulamodels.RequestContext) bool {
+	return reqCtx.Method == http.MethodGet && reqCtx.Path == authBasePath+"/magic-link/verify"
+}
+
+func scrubUnverifiedMagicLink(auth *authula.Auth) func(*authulamodels.RequestContext) error {
+	return scrubUnverifiedMagicLinkWith(
+		func(ctx context.Context, rawToken string) (*authulamodels.Verification, error) {
+			services := auth.CoreServices()
+			v, err := services.VerificationService.GetByToken(ctx, services.TokenService.Hash(rawToken))
+			if err != nil || v == nil || services.VerificationService.IsExpired(v) {
+				return nil, err
+			}
+			return v, nil
+		},
+		func(ctx context.Context, id string) (*authulamodels.User, error) {
+			return auth.CoreServices().UserService.GetByID(ctx, id)
+		},
+		func(ctx context.Context, userID string) error {
+			_, err := scrubUnverifiedAccount(ctx, auth, userID, "")
+			return err
+		},
+	)
+}
+
+func scrubUnverifiedMagicLinkWith(
+	lookupVerification func(context.Context, string) (*authulamodels.Verification, error),
+	getUser func(context.Context, string) (*authulamodels.User, error),
+	scrub func(context.Context, string) error,
+) func(*authulamodels.RequestContext) error {
+	return func(reqCtx *authulamodels.RequestContext) error {
+		token := strings.TrimSpace(reqCtx.Request.URL.Query().Get("token"))
+		if token == "" {
+			return nil
+		}
+		ctx := reqCtx.Request.Context()
+		v, err := lookupVerification(ctx, token)
+		if err != nil {
+			reqCtx.SetJSONResponse(http.StatusInternalServerError, map[string]any{"message": "failed to verify magic link"})
+			reqCtx.Handled = true
+			return err
+		}
+		if v == nil || v.UserID == nil || v.Type != authulamodels.TypeMagicLinkSignInRequest {
+			return nil
+		}
+		u, err := getUser(ctx, *v.UserID)
+		if err != nil {
+			reqCtx.SetJSONResponse(http.StatusInternalServerError, map[string]any{"message": "failed to verify magic link"})
+			reqCtx.Handled = true
+			return err
+		}
+		if u == nil || u.EmailVerified {
+			return nil
+		}
+		if err := scrub(ctx, u.ID); err != nil {
+			reqCtx.SetJSONResponse(http.StatusInternalServerError, map[string]any{"message": "failed to verify magic link"})
+			reqCtx.Handled = true
+			return err
+		}
+		return nil
+	}
+}
+
+func isSuccessfulOAuth2Callback(reqCtx *authulamodels.RequestContext) bool {
+	ok, _ := reqCtx.Values[authulamodels.ContextAuthSuccess.String()].(bool)
+	return ok && reqCtx.Actor != nil && reqCtx.Actor.Type == authulamodels.ActorUser && isRedirectCallback(reqCtx)
+}
+
+func scrubUnverifiedOAuth2(auth *authula.Auth, created, linkedOAuth *createdUsers) func(*authulamodels.RequestContext) error {
+	return scrubUnverifiedOAuth2With(
+		created.has,
+		linkedOAuth.take,
+		func(ctx context.Context, id string) (*authulamodels.User, error) {
+			return auth.CoreServices().UserService.GetByID(ctx, id)
+		},
+		func(ctx context.Context, userID, keepSessionID string) (bool, error) {
+			return scrubUnverifiedAccount(ctx, auth, userID, keepSessionID)
+		},
+		func(ctx context.Context, userID string) error {
+			return auth.CoreServices().UserService.UpdateFields(ctx, userID, map[string]any{"email_verified": true})
+		},
+		func(ctx context.Context, sessionID string) error {
+			return auth.CoreServices().SessionService.Delete(ctx, sessionID)
+		},
+	)
+}
+
+func scrubUnverifiedOAuth2With(
+	isNew func(string) bool,
+	takeFreshLink func(string) bool,
+	getUser func(context.Context, string) (*authulamodels.User, error),
+	scrub func(context.Context, string, string) (bool, error),
+	markVerified func(context.Context, string) error,
+	deleteSession func(context.Context, string) error,
+) func(*authulamodels.RequestContext) error {
+	return func(reqCtx *authulamodels.RequestContext) error {
+		if reqCtx.Handled || reqCtx.Actor == nil || reqCtx.Actor.Type != authulamodels.ActorUser {
+			return nil
+		}
+		ctx := reqCtx.Request.Context()
+		keepSessionID, _ := reqCtx.Values[authulamodels.ContextSessionID.String()].(string)
+
+		failClosed := func(err error) error {
+			if keepSessionID != "" {
+				_ = deleteSession(ctx, keepSessionID)
+			}
+			refuseOIDCSignIn(reqCtx)
+			return err
+		}
+
+		u, err := getUser(ctx, reqCtx.Actor.ID)
+		if err != nil {
+			return failClosed(err)
+		}
+		freshLink := takeFreshLink(reqCtx.Actor.ID)
+		if u == nil || u.EmailVerified || isNew(u.ID) {
+			return nil
+		}
+
+		scrubbedEmail, err := scrub(ctx, u.ID, keepSessionID)
+		if err != nil {
+			return failClosed(err)
+		}
+		// Authula only links a new OAuth2/OIDC account to an existing email
+		// row when the provider asserted email_verified=true, so mark the
+		// claimed row verified once any unverified squatter state is removed.
+		if scrubbedEmail || freshLink {
+			if err := markVerified(ctx, u.ID); err != nil {
+				return failClosed(err)
+			}
+		}
+		return nil
 	}
 }
 
@@ -558,8 +880,20 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 	sessionHooks := &authulamodels.ServiceHooks[authulamodels.Session]{}
 	sessionHooks.RegisterAfterCreate(signedIn)
 
-	// created tells the OIDC gate whether a sign-in just made its user.
+	// created tells the OIDC gate whether a sign-in just made its user;
+	// linkedOAuth tracks freshly linked OAuth2/OIDC provider accounts so
+	// unverified pre-existing accounts claimed via OAuth2 can be scrubbed
+	// and marked verified.
 	created := newCreatedUsers()
+	linkedOAuth := newCreatedUsers()
+	accountHooks := &authulamodels.ServiceHooks[authulamodels.Account]{}
+	accountHooks.RegisterAfterCreate(func(a *authulamodels.Account) error {
+		if a.ProviderID != authulamodels.AuthProviderEmail.String() &&
+			a.ProviderID != authulamodels.AuthProviderMagicLink.String() {
+			return linkedOAuth.mark(&authulamodels.User{ID: a.UserID})
+		}
+		return nil
+	})
 	userHooks := &authulamodels.ServiceHooks[authulamodels.User]{}
 	userHooks.RegisterAfterCreate(mirror)
 	userHooks.RegisterAfterCreate(created.mark)
@@ -632,7 +966,7 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 			},
 		}),
 		authulaconfig.WithRouteMappings(authRouteMappings),
-		authulaconfig.WithCoreServiceHooks(&authulamodels.CoreServiceHooksConfig{Users: userHooks, Sessions: sessionHooks}),
+		authulaconfig.WithCoreServiceHooks(&authulamodels.CoreServiceHooksConfig{Users: userHooks, Accounts: accountHooks, Sessions: sessionHooks}),
 	)
 
 	googleEnabled := cfg.Auth.GoogleClientID != ""
@@ -710,7 +1044,10 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 				ServiceHooks: &emailpasswordplugintypes.EmailPasswordServiceHooksConfig{
 					PasswordChange: &emailpasswordplugintypes.PasswordChangeServiceHooksConfig{
 						BeforeChangePassword: func(ctx context.Context, u *authulamodels.User, _ string) error {
-							return auth.CoreServices().SessionService.DeleteAllByUserID(ctx, u.ID)
+							if err := auth.CoreServices().SessionService.DeleteAllByUserID(ctx, u.ID); err != nil {
+								return err
+							}
+							return deleteTOTPTrustedDevices(ctx, auth, u.ID)
 						},
 					},
 				},
@@ -775,6 +1112,48 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 		Stage:   authulamodels.HookBefore,
 		Matcher: isTOTPVerify,
 		Handler: totpTokenToCookie,
+	})
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookBefore,
+		Matcher: isTOTPVerify,
+		Handler: stripTOTPTrustDevice,
+	})
+	// Block unverified email-password sign-ins before TOTP intercept (5),
+	// session cookie (10), or JWT minting (15).
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookAfter,
+		Matcher: isEmailPasswordSignIn,
+		Handler: refuseUnverifiedSignIn(auth),
+		Order:   4,
+	})
+	// Scrub pre-existing unverified sessions/password/TOTP before magic-link
+	// flips email_verified=true or OAuth2/OIDC hands control to adminGate (4)
+	// and totp.intercept (5).
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookBefore,
+		Matcher: isMagicLinkVerify,
+		Handler: scrubUnverifiedMagicLink(auth),
+		Order:   1,
+	})
+	auth.RegisterHook(authulamodels.Hook{
+		Stage:   authulamodels.HookAfter,
+		Matcher: isSuccessfulOAuth2Callback,
+		Handler: scrubUnverifiedOAuth2(auth, created, linkedOAuth),
+		Order:   3,
+	})
+	// Ensure any trusted-device rows are cleared when TOTP is disabled.
+	auth.RegisterHook(authulamodels.Hook{
+		Stage: authulamodels.HookAfter,
+		Matcher: func(reqCtx *authulamodels.RequestContext) bool {
+			return reqCtx.Method == http.MethodPost && reqCtx.Path == authBasePath+"/totp/disable"
+		},
+		Handler: func(reqCtx *authulamodels.RequestContext) error {
+			if reqCtx.Actor == nil || reqCtx.ResponseStatus >= http.StatusBadRequest {
+				return nil
+			}
+			return deleteTOTPTrustedDevices(reqCtx.Request.Context(), auth, reqCtx.Actor.ID)
+		},
+		Order: 20,
 	})
 	// Right after the TOTP intercept (5), before the session cookie (10).
 	auth.RegisterHook(authulamodels.Hook{

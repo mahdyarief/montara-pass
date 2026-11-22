@@ -5,8 +5,16 @@ import { errorMessage } from '@montara-pass/shared/string'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { getUserKeys, SignedOutError, signOut } from '../lib/api'
-import { loadVault, lockVault } from '../lib/session'
-import { getSettings, getTokens } from '../lib/storage'
+import {
+  jwtSub,
+  loadVault,
+  lockVault,
+  touchVault,
+  VAULT_SESSION_KEY,
+  type StoredVaultSession,
+} from '../lib/session'
+import { getSettings, getTokens, TOKENS_KEY } from '../lib/storage'
+import { ErrorBoundary } from './error-boundary'
 import { isFullScreen } from './layout'
 import SignIn from './views/sign-in'
 
@@ -17,6 +25,9 @@ const FullVault = lazy(() => import('./views/full-vault'))
 const Items = lazy(() => import('./views/items'))
 const Settings = lazy(() => import('./views/settings'))
 const Unlock = lazy(() => import('./views/unlock'))
+
+/** Throttle user-activity auto-lock extensions inside an open popup/full tab. */
+const TOUCH_INTERVAL_MS = 60_000
 
 type Stage =
   | { name: 'loading' }
@@ -55,9 +66,11 @@ async function resolveStage(): Promise<Stage> {
  */
 export default function App() {
   return (
-    <Suspense fallback={<Loading />}>
-      <Stages />
-    </Suspense>
+    <ErrorBoundary>
+      <Suspense fallback={<Loading />}>
+        <Stages />
+      </Suspense>
+    </ErrorBoundary>
   )
 }
 
@@ -85,6 +98,17 @@ function Stages() {
   const [stage, setStage] = useState<Stage>({ name: 'loading' })
   const [showSettings, setShowSettings] = useState(false)
   const vaultRef = useRef<HTMLDivElement>(null)
+  const stageNameRef = useRef(stage.name)
+  useEffect(() => {
+    stageNameRef.current = stage.name
+  }, [stage.name])
+
+  // Called from event handlers and storage listeners: show the loading screen
+  // (immediately dropping decrypted keys from React state), then re-resolve.
+  const boot = useCallback(() => {
+    setStage({ name: 'loading' })
+    void resolveStage().then(setStage)
+  }, [])
 
   // The initial stage is already 'loading'; state is only set once the async
   // lookup resolves, and dropped if the popup unmounts first.
@@ -98,11 +122,80 @@ function Stages() {
     }
   }, [])
 
-  // Called from event handlers: show the loading screen, then re-resolve.
-  const boot = () => {
-    setStage({ name: 'loading' })
-    void resolveStage().then(setStage)
-  }
+  // React immediately when the vault locks/changes or tokens are cleared/switched
+  // in another popup, tab, or background auto-lock alarm (critical for full-screen tabs).
+  useEffect(() => {
+    const onSessionChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+      const vaultChange = changes[VAULT_SESSION_KEY]
+      if (!vaultChange) return
+
+      const oldVal = vaultChange.oldValue as StoredVaultSession | undefined
+      const newVal = vaultChange.newValue as StoredVaultSession | undefined
+
+      if (!newVal) {
+        // Vault was locked (auto-lock alarm, manual lock, or session revocation).
+        if (stageNameRef.current === 'unlocked') boot()
+        return
+      }
+      if (oldVal?.sub && newVal.sub !== oldVal.sub) {
+        // Different account unlocked in another view.
+        setShowSettings(false)
+        boot()
+        return
+      }
+      if (!oldVal && stageNameRef.current === 'locked') {
+        // Unlocked in another view while this tab was on the unlock screen.
+        boot()
+      }
+    }
+
+    const onLocalChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+      const tokenChange = changes[TOKENS_KEY]
+      if (!tokenChange) return
+
+      const oldVal = tokenChange.oldValue as { accessToken?: string } | undefined
+      const newVal = tokenChange.newValue as { accessToken?: string } | undefined
+
+      if (!newVal) {
+        setShowSettings(false)
+        setStage({ name: 'signed-out' })
+        return
+      }
+      if (jwtSub(oldVal?.accessToken) !== jwtSub(newVal.accessToken)) {
+        setShowSettings(false)
+        boot()
+      }
+    }
+
+    chrome.storage.session.onChanged.addListener(onSessionChanged)
+    chrome.storage.local.onChanged.addListener(onLocalChanged)
+    return () => {
+      chrome.storage.session.onChanged.removeListener(onSessionChanged)
+      chrome.storage.local.onChanged.removeListener(onLocalChanged)
+    }
+  }, [boot])
+
+  // Explicitly extend auto-lock when the user actively uses the popup or
+  // full-screen vault tab (never from passive background reads).
+  useEffect(() => {
+    if (stage.name !== 'unlocked') return
+
+    let lastTouch = Date.now()
+    void touchVault()
+
+    const onActivity = () => {
+      const now = Date.now()
+      if (now - lastTouch < TOUCH_INTERVAL_MS) return
+      lastTouch = now
+      void touchVault()
+    }
+    window.addEventListener('pointerdown', onActivity, { passive: true })
+    window.addEventListener('keydown', onActivity, { passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', onActivity)
+      window.removeEventListener('keydown', onActivity)
+    }
+  }, [stage.name])
 
   // Stable: the vault views reload whenever this callback changes.
   const handleSignedOut = useCallback(() => setStage({ name: 'signed-out' }), [])

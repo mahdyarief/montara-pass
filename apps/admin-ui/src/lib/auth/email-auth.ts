@@ -2,6 +2,8 @@ import type { SignInDto } from '@montara-pass/shared/api/dtos/auth/schema'
 import type { SignInData } from '@montara-pass/shared/api/models/user'
 import type { AxiosError } from 'axios'
 
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
+
 import { axiosErrorMessage } from '../api/axios-error'
 import { services } from '../api/services'
 import { clearAuthTokens, setAuthTokens } from './token-storage'
@@ -87,6 +89,7 @@ export async function confirmTotp(totpToken: string, code: string) {
  * super user is signed out again.
  */
 export async function startSession(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
+  getQueryClient().clear()
   if (!data.access_token) {
     throw new Error('The server did not start a session. Try signing in again.')
   }
@@ -110,5 +113,6 @@ export async function signOut() {
     // Ignore: there is no session left to end.
   } finally {
     clearAuthTokens()
+    getQueryClient().clear()
   }
 }

@@ -874,6 +874,12 @@ a.icon-button {
   overflow: visible;
 }
 
+:root[data-view='passkey'] body {
+  width: auto;
+  height: 100vh;
+  background: var(--panel);
+}
+
 .inline {
   display: flex;
   flex-direction: column;

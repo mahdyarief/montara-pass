@@ -14,10 +14,14 @@ export function importAesKey(raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
 
 export async function seal(
   key: CryptoKey,
-  plaintext: Uint8Array<ArrayBuffer>
+  plaintext: Uint8Array<ArrayBuffer>,
+  aad?: Uint8Array<ArrayBuffer>
 ): Promise<Uint8Array<ArrayBuffer>> {
   const nonce = randomBytes(NONCE_LENGTH)
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plaintext)
+  const params: AesGcmParams = aad
+    ? { name: 'AES-GCM', iv: nonce, additionalData: aad }
+    : { name: 'AES-GCM', iv: nonce }
+  const ciphertext = await crypto.subtle.encrypt(params, key, plaintext)
 
   const sealed = new Uint8Array(NONCE_LENGTH + ciphertext.byteLength)
   sealed.set(nonce)
@@ -26,15 +30,19 @@ export async function seal(
 }
 
 /**
- * Open a sealed value. Rejects when the key is wrong or the value was
- * tampered with: GCM authenticates what it decrypts.
+ * Open a sealed value. Rejects when the key is wrong, the AAD does not match,
+ * or the value was tampered with: GCM authenticates what it decrypts.
  */
 export async function open(
   key: CryptoKey,
-  sealed: Uint8Array<ArrayBuffer>
+  sealed: Uint8Array<ArrayBuffer>,
+  aad?: Uint8Array<ArrayBuffer>
 ): Promise<Uint8Array<ArrayBuffer>> {
   const nonce = sealed.subarray(0, NONCE_LENGTH)
   const ciphertext = sealed.subarray(NONCE_LENGTH)
-  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, ciphertext)
+  const params: AesGcmParams = aad
+    ? { name: 'AES-GCM', iv: nonce, additionalData: aad }
+    : { name: 'AES-GCM', iv: nonce }
+  const plaintext = await crypto.subtle.decrypt(params, key, ciphertext)
   return new Uint8Array(plaintext)
 }

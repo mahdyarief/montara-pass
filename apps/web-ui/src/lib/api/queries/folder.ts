@@ -3,10 +3,10 @@ import type { FolderRequest } from '@montara-pass/shared/api/dtos/vault/schema'
 import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { mutationOptions } from '@tanstack/react-query'
 
+import { FOLDER_QUERY_KEY, ITEM_QUERY_KEY } from '../query-keys'
 import { services } from '../services'
-import { ITEM_QUERY_KEY } from './item'
 
-export const FOLDER_QUERY_KEY = 'folders'
+export { FOLDER_QUERY_KEY }
 
 const create = () => {
   const qc = getQueryClient()

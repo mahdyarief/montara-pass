@@ -1,6 +1,7 @@
 package dtos
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 
@@ -21,14 +22,16 @@ const (
 )
 
 // Bounds of the Argon2id parameters a client may store. The lower ones match
-// the CHECK constraints; the upper ones only keep the values sane.
+// the CHECK constraints; the upper ones and combined work factor cap client
+// CPU/memory cost (aligned with packages/shared).
 const (
 	minKDFMemoryKiB   = 19456
-	maxKDFMemoryKiB   = 4 * 1024 * 1024
+	maxKDFMemoryKiB   = 262144
 	minKDFIterations  = 2
-	maxKDFIterations  = 100
+	maxKDFIterations  = 20
 	minKDFParallelism = 1
-	maxKDFParallelism = 64
+	maxKDFParallelism = 16
+	maxKDFWorkFactor  = maxKDFMemoryKiB * 10
 )
 
 const (
@@ -56,6 +59,19 @@ func kdfRules(v *validator.MapValidator) {
 	v.Field("kdf_iterations").Required().Int(minKDFIterations, maxKDFIterations)
 	v.Field("kdf_parallelism").Required().Int(minKDFParallelism, maxKDFParallelism)
 	v.Field("encrypted_vault_key").Required().Base64(maxVaultKeyLen)
+	v.Check("kdf_memory_kib", func(dict map[string]interface{}) (string, bool) {
+		mem, ok1 := dict["kdf_memory_kib"].(float64)
+		iter, ok2 := dict["kdf_iterations"].(float64)
+		if !ok1 || !ok2 ||
+			mem < minKDFMemoryKiB || mem > maxKDFMemoryKiB ||
+			iter < minKDFIterations || iter > maxKDFIterations {
+			return "", true
+		}
+		if mem*iter > float64(maxKDFWorkFactor) {
+			return fmt.Sprintf("kdf_memory_kib * kdf_iterations must be at most %d", maxKDFWorkFactor), false
+		}
+		return "", true
+	})
 }
 
 // KDFBody is the part of a key set that changes with the master password.

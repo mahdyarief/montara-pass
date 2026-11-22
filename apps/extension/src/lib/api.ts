@@ -11,7 +11,7 @@ import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 import z from 'zod'
 
 import { serverAllowed } from './origin'
-import { clearAllPending } from './session'
+import { clearAllPending, hasMismatchedVault, jwtSub, lockVault } from './session'
 import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
 
 // A small fetch client for the routes the popup needs. The web app uses axios
@@ -93,6 +93,8 @@ async function refreshAccessToken(): Promise<string> {
   })
   if (!res.ok) {
     await clearTokens()
+    await lockVault()
+    await clearAllPending()
     throw new SignedOutError()
   }
 
@@ -120,6 +122,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
     if (res.status === 401) {
       await clearTokens()
+      await lockVault()
+      await clearAllPending()
       throw new SignedOutError()
     }
   }
@@ -137,9 +141,20 @@ export async function saveSignIn(
   if (!data.access_token || !data.refresh_token) {
     throw new ApiError('Sign-in response did not include tokens', 200)
   }
+  const nextSub = jwtSub(data.access_token)
+  const existing = await getTokens()
+  const prevSub = jwtSub(existing?.accessToken)
+  const accountChanged =
+    (await hasMismatchedVault(nextSub)) || (prevSub !== null && prevSub !== nextSub)
+
+  if (accountChanged) {
+    await lockVault()
+    await clearAllPending()
+  } else if (prevSub === null) {
+    // Fresh sign-in: a save held for whoever was signed in before is not this account's.
+    await clearAllPending()
+  }
   await saveTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
-  // A save held for whoever was signed in before is not this account's.
-  await clearAllPending()
 }
 
 /**
@@ -288,6 +303,7 @@ export async function signOut(): Promise<void> {
     // Ignore: there is no session left to end.
   } finally {
     await clearTokens()
+    await lockVault()
     await clearAllPending()
   }
 }

@@ -13,6 +13,7 @@ import type {
   ApiListResponse,
 } from '@montara-pass/shared/types/api'
 
+import { assertVaultWriteSession } from '../../stores/vault'
 import { request } from '../client-fetch'
 
 const path = '/v1/items'
@@ -21,31 +22,73 @@ const path = '/v1/items'
 export const itemServices = {
   list: (params?: ItemListParams) => request<ApiListResponse<Models.Item>>('GET', path, { params }),
   counts: () => request<ApiItemResponse<Models.ItemCounts>>('GET', `${path}/counts`),
-  get: (id: string) => request<ApiItemResponse<Models.Item>>('GET', `${path}/${id}`),
-  store: (body: ItemCreateRequest) => request<ApiItemResponse<Models.Item>>('POST', path, { body }),
+  get: (id: string) =>
+    request<ApiItemResponse<Models.Item>>('GET', `${path}/${encodeURIComponent(id)}`),
+  store: (body: ItemCreateRequest) => {
+    assertVaultWriteSession()
+    return request<ApiItemResponse<Models.Item>>('POST', path, { body })
+  },
   /** Up to 100 new items at once, from an export (see shared vault-import.ts). */
-  import: (items: ItemCreateRequest[], idempotencyKey: string) =>
-    request<ApiItemResponse<{ count: number }>>('POST', `${path}/import`, {
+  import: (items: ItemCreateRequest[], idempotencyKey: string) => {
+    assertVaultWriteSession()
+    return request<ApiItemResponse<{ count: number }>>('POST', `${path}/import`, {
       body: { items },
       headers: { 'Idempotency-Key': idempotencyKey },
-    }),
-  update: (id: string, body: ItemUpdateRequest) =>
-    request<ApiItemResponse<Models.Item>>('PUT', `${path}/${id}`, { body }),
-  delete: (id: string) => request<ApiDeleteResponse>('DELETE', `${path}/${id}`),
-  restore: (id: string) => request<ApiDeleteResponse>('PUT', `${path}/${id}/restore`),
-  forceDelete: (id: string) => request<ApiDeleteResponse>('DELETE', `${path}/${id}/force`),
-  setPlacement: (id: string, body: ItemPlacementRequest) =>
-    request<ApiItemResponse<Models.Item>>('PUT', `${path}/${id}/placement`, { body }),
-  rotateKey: (id: string, body: ItemRotateKeyRequest) =>
-    request<ApiItemResponse<Models.Item>>('PUT', `${path}/${id}/key`, { body }),
+    })
+  },
+  update: (id: string, body: ItemUpdateRequest) => {
+    assertVaultWriteSession()
+    return request<ApiItemResponse<Models.Item>>('PUT', `${path}/${encodeURIComponent(id)}`, {
+      body,
+    })
+  },
+  delete: (id: string) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>('DELETE', `${path}/${encodeURIComponent(id)}`)
+  },
+  restore: (id: string) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>('PUT', `${path}/${encodeURIComponent(id)}/restore`)
+  },
+  forceDelete: (id: string) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>('DELETE', `${path}/${encodeURIComponent(id)}/force`)
+  },
+  setPlacement: (id: string, body: ItemPlacementRequest) => {
+    assertVaultWriteSession()
+    return request<ApiItemResponse<Models.Item>>(
+      'PUT',
+      `${path}/${encodeURIComponent(id)}/placement`,
+      { body }
+    )
+  },
+  rotateKey: (id: string, body: ItemRotateKeyRequest) => {
+    assertVaultWriteSession()
+    return request<ApiItemResponse<Models.Item>>('PUT', `${path}/${encodeURIComponent(id)}/key`, {
+      body,
+    })
+  },
   /** Every shared item, either way, with its members (Cloud Edition). */
   shared: () => request<ApiListResponse<Models.SharedItem>>('GET', '/v1/sharing'),
   members: (id: string) =>
-    request<ApiListResponse<Models.ItemMember>>('GET', `${path}/${id}/members`),
-  share: (id: string, body: ItemShareRequest) =>
-    request<ApiDeleteResponse>('POST', `${path}/${id}/members`, { body }),
-  setMemberRole: (id: string, userId: string, role: string) =>
-    request<ApiDeleteResponse>('PUT', `${path}/${id}/members/${userId}`, { body: { role } }),
-  removeMember: (id: string, userId: string) =>
-    request<ApiDeleteResponse>('DELETE', `${path}/${id}/members/${userId}`),
+    request<ApiListResponse<Models.ItemMember>>('GET', `${path}/${encodeURIComponent(id)}/members`),
+  share: (id: string, body: ItemShareRequest) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>('POST', `${path}/${encodeURIComponent(id)}/members`, { body })
+  },
+  setMemberRole: (id: string, userId: string, role: string) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>(
+      'PUT',
+      `${path}/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
+      { body: { role } }
+    )
+  },
+  removeMember: (id: string, userId: string) => {
+    assertVaultWriteSession()
+    return request<ApiDeleteResponse>(
+      'DELETE',
+      `${path}/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`
+    )
+  },
 }

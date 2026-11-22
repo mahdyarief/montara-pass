@@ -4,7 +4,7 @@ import { createFileRoute, Link, redirect, useLocation, useNavigate } from '@tans
 
 import AuthCard, { textLink } from '@/components/block/auth/auth-card'
 import TotpForm from '@/components/block/auth/totp-form'
-import { completeOidcSignIn } from '@/lib/auth/redirect-auth'
+import { clearPendingOidcSignIn, completeOidcSignIn } from '@/lib/auth/redirect-auth'
 import { HOME_PATH } from '@/lib/constants/auth'
 
 /**
@@ -30,7 +30,10 @@ function callbackSearch(search: Record<string, unknown>) {
 export const Route = createFileRoute('/auth/callback/')({
   beforeLoad: async ({ location }) => {
     const { error, totp } = callbackSearch(location.search as Record<string, unknown>)
-    if (error || totp) return { failed: '' }
+    if (error || totp) {
+      clearPendingOidcSignIn()
+      return { failed: '' }
+    }
     try {
       await completeOidcSignIn()
     } catch (error) {

@@ -23,16 +23,25 @@ export const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
  */
 export function itemSubtitle(item: VaultItem) {
   if (item.type === 'login' || item.type === 'passkey') {
-    return item.secret?.username ? maskUsername(item.secret.username) : 'No username'
+    return typeof item.secret?.username === 'string' && item.secret.username
+      ? maskUsername(item.secret.username)
+      : 'No username'
   }
   if (!item.secret) return ''
-  if (item.type === 'contact' && item.secret.contact?.email) return item.secret.contact.email
+  if (
+    item.type === 'contact' &&
+    typeof item.secret.contact?.email === 'string' &&
+    item.secret.contact.email
+  ) {
+    return item.secret.contact.email
+  }
   if (item.type === 'card') return cardEnding(item.secret.card?.number) ?? ITEM_TYPE_LABEL.card
   return ITEM_TYPE_LABEL[item.type]
 }
 
 /** A card field as shown: a hidden one is masked, a hidden number down to its last four digits. */
 export function cardFieldText(key: string, value: string, masked: boolean): string {
+  if (typeof value !== 'string') return masked ? MASK : ''
   if (!masked) return value
   if (key === 'number') return cardEnding(value) ?? MASK
   return MASK

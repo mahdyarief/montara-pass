@@ -18,8 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appUrl: import.meta.env.VITE_DEFAULT_APP_URL,
 }
 
-const SETTINGS_KEY = 'settings'
-const TOKENS_KEY = 'tokens'
+export const SETTINGS_KEY = 'settings'
+export const TOKENS_KEY = 'tokens'
 /** Set by the background script: the version waiting to be installed. */
 export const UPDATE_KEY = 'update'
 

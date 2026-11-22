@@ -60,7 +60,10 @@ export async function importVault(
   api: ImportApi
 ): Promise<number> {
   const encrypted = await Promise.all(
-    file.items.map(async (item) => ({ item, sealed: await encryptNewItem(keys, item.secret) }))
+    file.items.map(async (item) => ({
+      item,
+      sealed: await encryptNewItem(keys, item.secret, item.type),
+    }))
   )
   for (const { item, sealed } of encrypted) {
     if (

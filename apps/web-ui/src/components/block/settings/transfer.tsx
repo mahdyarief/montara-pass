@@ -22,12 +22,13 @@ import SimpleAlertDialog from '@/components/block/common/simple-alert-dialog'
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
 import { Button } from '@/components/ui/button'
 import { useAppForm } from '@/hooks/form'
-import { UNREADABLE_FOLDER, useAllItems, useFolders, useVaultKeys } from '@/hooks/use-vault'
+import { UNREADABLE_FOLDER, useAllItems, useFolders } from '@/hooks/use-vault'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 import { FOLDER_QUERY_KEY } from '@/lib/api/queries/folder'
 import { ITEM_QUERY_KEY } from '@/lib/api/queries/item'
 import { services } from '@/lib/api/services'
+import { assertVaultWriteSession } from '@/lib/stores/vault'
 
 import { ListCard, SettingsSection } from './list'
 
@@ -38,7 +39,6 @@ import { ListCard, SettingsSection } from './list'
  * under new keys.
  */
 export default function Transfer() {
-  const keys = useVaultKeys()
   const qc = useQueryClient()
   const { data: userKeys } = useQuery(queries.keys.get())
   const { data: folders, refetch: refetchFolders } = useFolders()
@@ -101,7 +101,8 @@ export default function Transfer() {
     if (!pending) return
     setImporting(true)
     try {
-      const count = await importVault(keys, pending, {
+      const activeKeys = assertVaultWriteSession()
+      const count = await importVault(activeKeys, pending, {
         // Read again: one made since the list loaded would be made twice.
         listFolders: async () => {
           const { data, error } = await refetchFolders()

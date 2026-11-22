@@ -112,14 +112,20 @@ refuses(
 const envelope = {
   format: 'montara-pass',
   version: 1,
-  kdf: { salt: 'c2FsdA==', memory_kib: 65536, iterations: 3, parallelism: 1 },
+  kdf: { salt: 'MDEyMzQ1Njc4OWFiY2RlZg==', memory_kib: 65536, iterations: 3, parallelism: 1 },
   data: 'AAAA',
 }
 assert.deepEqual(parseEnvelope(JSON.stringify(envelope)), envelope)
 const kdf = (rest: object) => JSON.stringify({ ...envelope, kdf: { ...envelope.kdf, ...rest } })
 assert.throws(() => parseEnvelope(kdf({ memory_kib: 4 * 1024 * 1024 })), /at kdf\.memory_kib/)
+assert.throws(() => parseEnvelope(kdf({ memory_kib: 262145 })), /at kdf\.memory_kib/)
 assert.throws(() => parseEnvelope(kdf({ iterations: 1 })), /at kdf\.iterations/)
+assert.throws(() => parseEnvelope(kdf({ iterations: 21 })), /at kdf\.iterations/)
+assert.throws(() => parseEnvelope(kdf({ parallelism: 17 })), /at kdf\.parallelism/)
+assert.throws(() => parseEnvelope(kdf({ memory_kib: 262144, iterations: 11 })), /at kdf/)
 assert.throws(() => parseEnvelope(kdf({ salt: 'not base64!' })), /at kdf\.salt/)
+assert.throws(() => parseEnvelope(kdf({ salt: 'c2FsdA==' })), /at kdf\.salt/)
+assert.throws(() => parseEnvelope(kdf({ salt: 'A'.repeat(92) })), /at kdf\.salt/)
 // A plain export is not an envelope.
 assert.throws(() => parseEnvelope(JSON.stringify(file)), /at kdf/)
 

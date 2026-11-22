@@ -24,5 +24,6 @@ export const passkeyServices = {
     }),
   registerFinish: (body: PasskeyRegisterRequest) =>
     request<ApiItemResponse<Models.AccountPasskey>>('POST', `${path}/register/finish`, { body }),
-  remove: (id: string) => request<ApiItemResponse<unknown>>('DELETE', `${path}/${id}`),
+  remove: (id: string) =>
+    request<ApiItemResponse<unknown>>('DELETE', `${path}/${encodeURIComponent(id)}`),
 }

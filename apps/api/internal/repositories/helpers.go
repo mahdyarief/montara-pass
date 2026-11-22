@@ -25,12 +25,24 @@ func translateNotFound(table string, err error) error {
 const (
 	pgForeignKeyViolation = "23503"
 	pgUniqueViolation     = "23505"
+	pgUndefinedTable      = "42P01"
 )
 
 // hasPgCode reports whether err is a Postgres error with the given SQLSTATE.
 func hasPgCode(err error, code string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
+// isUndefinedTable reports whether err indicates a missing relation (for
+// example, optional Authula plugin tables absent in minimal test databases).
+func isUndefinedTable(err error) bool {
+	if err == nil {
+		return false
+	}
+	return hasPgCode(err, pgUndefinedTable) ||
+		strings.Contains(err.Error(), "does not exist") ||
+		strings.Contains(err.Error(), "no such table")
 }
 
 // escapeLikePattern escapes ILIKE wildcards (%, _) so a search term matches

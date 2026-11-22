@@ -75,9 +75,10 @@ func failedAttempt(c fiber.Ctx, status int) bool {
 	case http.StatusTooManyRequests:
 		return true
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return slices.Contains(guessPaths, c.Path()) || strings.HasPrefix(c.Path(), authBasePath+"/magic-link/") ||
+		path := strings.TrimSuffix(c.Path(), "/")
+		return slices.Contains(guessPaths, path) || strings.HasPrefix(path, authBasePath+"/magic-link/") ||
 			// A wrong account password on a master password change.
-			(c.Method() == fiber.MethodPut && strings.TrimSuffix(c.Path(), "/") == v1Prefix+"/keys")
+			(c.Method() == fiber.MethodPut && path == v1Prefix+"/keys")
 	}
 	return false
 }
@@ -142,9 +143,9 @@ func routes(r *fiber.App, app *app.Application) {
 	r.Use(authBasePath,
 		middlewares.RateLimit("auth", authRateLimit, exemptLoopback, exemptIPs, store),
 		middlewares.RateLimitEmail("auth-email", authEmailRateLimit, store),
-		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth), store),
+		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth, m), store),
 		requirePassword(app.Auth, m, app.Config.PasswordLogin()),
-		requireTurnstile(app.Config.Auth.TurnstileSecret, splitCSV(app.Config.Auth.TurnstileHostnames), m),
+		requireTurnstile(app.Config.Auth.TurnstileSecret, splitCSV(app.Config.Auth.TurnstileHostnames), m, app.Auth),
 		fiberadapter.New(fiberadapter.Config{Handler: app.Auth.Handler()}),
 	)
 
