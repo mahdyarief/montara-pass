@@ -6,6 +6,7 @@ import type { Activity, ActivityUser } from './api/models/activity'
 /** An item the vault no longer holds, or never let the reader see, by its type. */
 const SOME_ITEM: Record<string, string> = {
   login: 'a login',
+  passkey: 'a passkey',
   secure_note: 'a secure note',
   card: 'a card',
   contact: 'a contact',

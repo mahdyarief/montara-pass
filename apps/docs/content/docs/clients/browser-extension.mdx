@@ -15,7 +15,7 @@ browsers and Firefox 140 or newer (142 on Android). It uses the same
 ## Build and load
 
 ```sh
-pnpm build:extension   # writes apps/extension/dist/chrome and dist/firefox
+bun run build:extension   # writes apps/extension/dist/chrome and dist/firefox
 ```
 
 - **Chrome**: open `chrome://extensions`, enable Developer mode, choose
@@ -28,11 +28,10 @@ as a service worker, Firefox as an event page with an add-on id.
 
 ## Pointing it at a server
 
-`pnpm build:extension` builds for `https://app.montarapass.com`. To use
+`bun run build:extension` builds for `https://api.montarapass.com`. To use
 another server, turn on **Settings → Self-hosted** and enter its **Server
-URL**, such as `https://pass.example.com/api`. Only the origin is kept: the
-extension adds `/api/v1/…` itself, and links to the web app on the same
-origin.
+URL**, such as `https://api.example.com`. Only the origin is kept: the
+extension adds `/v1/…` itself, and links to the web app on its own origin.
 
 The server must use https: the account password, the session tokens and
 TOTP codes cross the network, so a released build refuses an `http://`
@@ -41,17 +40,31 @@ while signed in signs out of the old one first: its session is ended there,
 and its tokens and the unlocked vault keys are forgotten before the new
 address is saved, so they never reach the new server.
 
-`pnpm --filter @montara-pass/extension watch` runs [WXT](https://wxt.dev)'s
+`bun run --filter @montara-pass/extension watch` runs [WXT](https://wxt.dev)'s
 development mode: it opens Chrome with the extension loaded and reloads it on
 each change (`watch:firefox` does the same in Firefox). In development mode
 the API and the web app run on separate ports. That build points at
-`http://localhost:8080` and `http://localhost:5173`, and its settings show
+`http://localhost:8080` and `http://localhost:3000`, and its settings show
 both as **API server** and **Web app**. `apps/extension/.env` overrides the
 defaults of either build (`VITE_DEFAULT_API_URL` and `VITE_DEFAULT_APP_URL`).
 
 The API accepts extension origins without a CORS entry.
 
 ## The popup
+
+**Continue with Google** and **Continue with** the OIDC provider's name
+appear when the server offers them (`GET /v1/auth/sign-in-options`).
+With `DISABLE_PASSWORD_LOGIN` the password form is hidden, as in the
+web app. The sign-in opens in the browser's identity window
+(`identity.launchWebAuthFlow`). That window closes the popup, so the
+background script runs the flow. Open the popup again once the provider is
+done: it is signed in, or it asks for the TOTP code. The provider's redirect
+URI is the API's own callback, so nothing new is registered with Google or
+the OIDC provider. The server lets in only the extensions in `EXTENSION_IDS`
+(by default the published Firefox add-ons). Add the Chrome Web Store ID there,
+and the ID `chrome://extensions` shows for an unpacked build. Safari and Firefox for Android have no identity window and
+show no such buttons. A redirect sign-in never unlocks the vault: the popup
+asks for the master password, or a passkey that can unlock it.
 
 **Sign in with a passkey** signs in with a passkey on the account, made in
 the web app under **Account → Passkeys**. Where that passkey can unlock the
@@ -84,8 +97,9 @@ same Markdown editor as in the web app, loaded when one is opened.
 The owner of an item can **Share** it from here: the item's key is wrapped
 for the other user in the browser, as in the web app. Changing someone's
 access or taking it away is done in the web app, which re-encrypts the item
-for the people who are left. Folders, favorites and the trash are managed
-there too.
+for the people who are left. Folders, favorites, the trash and importing or
+exporting the vault are managed there too; the extension's Settings link to
+it.
 
 The side menu also holds a **Password generator** and **Password health**,
 the same two tools as in the [web app](/clients/web-app#pages). Health
@@ -224,7 +238,7 @@ icon is remembered as such and keeps the keyhole. Logins shared by someone
 else are left alone.
 
 Filling a login, from the popup or the inline menu, calls
-[`PUT /api/v1/items/:id/used`](/api-reference/items#mark-as-used). The
+[`PUT /v1/items/:id/used`](/api-reference/items#mark-as-used). The
 time is shown as "Last used …", and the inline menu lists the account used
 last first. It is stored per member, so it follows the user to their other
 browsers and is not shown to the people a login is shared with. A server
@@ -248,6 +262,7 @@ without the route is ignored: the login is filled all the same.
 | `activeTab`, `scripting` | Fill the page the user is looking at, on click |
 | `alarms` | The auto-lock timer, and the one that wipes the clipboard |
 | `clipboardWrite` | Copy buttons, and wiping what they copied |
+| `identity` | Sign in with Google or OIDC in the browser's identity window |
 | `offscreen` (Chrome only) | Wipe the clipboard: Chrome's service worker has none, so it borrows an offscreen page. Firefox's event page wipes it itself. |
 | Host permission for every site | Run the inline menu's content script, and call a self-hosted server at any address |
 

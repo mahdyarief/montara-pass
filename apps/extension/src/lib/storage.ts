@@ -2,7 +2,7 @@
 // and the session tokens. Nothing here can decrypt the vault.
 
 interface Settings {
-  /** Origin of the Go API (apps/server). */
+  /** Origin of the Go API (apps/api). */
   apiUrl: string
   /** Origin of the web app, for the links the popup cannot handle itself. */
   appUrl: string
@@ -18,8 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appUrl: import.meta.env.VITE_DEFAULT_APP_URL,
 }
 
-const SETTINGS_KEY = 'settings'
-const TOKENS_KEY = 'tokens'
+export const SETTINGS_KEY = 'settings'
+export const TOKENS_KEY = 'tokens'
 /** Set by the background script: the version waiting to be installed. */
 export const UPDATE_KEY = 'update'
 

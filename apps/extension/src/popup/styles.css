@@ -874,6 +874,12 @@ a.icon-button {
   overflow: visible;
 }
 
+:root[data-view='passkey'] body {
+  width: auto;
+  height: 100vh;
+  background: var(--panel);
+}
+
 .inline {
   display: flex;
   flex-direction: column;
@@ -1032,7 +1038,6 @@ a.icon-button {
 
 .auth-submit {
   height: 48px;
-  margin-top: 6px;
   border-radius: 12px;
   font-size: 15px;
   transition:
@@ -1040,13 +1045,32 @@ a.icon-button {
     scale 120ms ease-out;
 }
 
-.auth-submit:hover:not(:disabled) {
+/* Brighten and press are the filled button's physics; outlines get the
+   shared hover tone from .secondary. */
+.auth-submit:hover:not(:disabled):not(.secondary) {
   filter: brightness(1.1);
 }
 
-.auth-submit:active:not(:disabled) {
+.auth-submit:active:not(:disabled):not(.secondary) {
   filter: brightness(0.95);
   scale: 0.99;
+}
+
+/* The passkey is this device; the buttons under the line are providers. */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--border);
 }
 
 .auth-foot {

@@ -29,7 +29,7 @@ favorite flag.
 ## List
 
 ```http
-GET /api/v1/items?folder_id=&type=&trashed=&offset=&limit=
+GET /v1/items?folder_id=&type=&trashed=&offset=&limit=
 ```
 
 | Parameter | Meaning |
@@ -44,13 +44,13 @@ There is no search and no sort: the server cannot read what it stores.
 ## Get
 
 ```http
-GET /api/v1/items/:id
+GET /v1/items/:id
 ```
 
 ## Create
 
 ```http
-POST /api/v1/items
+POST /v1/items
 ```
 
 | Field | Rule |
@@ -64,10 +64,27 @@ POST /api/v1/items
 
 The caller becomes the owner. Answers `201` with the item.
 
+## Import
+
+```http
+POST /v1/items/import
+```
+
+| Field | Rule |
+| --- | --- |
+| `items` | Required, 1 to 100 entries, each with the fields and rules of [Create](#create) |
+
+Creates every item for the caller, the owner of each, in one transaction: a
+refused entry, or a `folder_id` that is not the caller's, creates none.
+Answers `201` with `{ "count": n }`; an entry that breaks a rule answers `400`
+naming its index (`items[3]`). The body is capped at 4 MB, so a batch of
+large items is smaller than 100. A missing `cipher_version` defaults to `1`. The web app sends an export file in
+batches of this size (see [Import and export](/clients/web-app#import-and-export)).
+
 ## Update the content
 
 ```http
-PUT /api/v1/items/:id
+PUT /v1/items/:id
 ```
 
 ```json
@@ -82,7 +99,7 @@ sent too and keep their value when left out.
 ## Set folder and favorite
 
 ```http
-PUT /api/v1/items/:id/placement
+PUT /v1/items/:id/placement
 ```
 
 ```json
@@ -95,7 +112,7 @@ missing `folder_id` unfiles the item.
 ## Mark as used
 
 ```http
-PUT /api/v1/items/:id/used
+PUT /v1/items/:id/used
 ```
 
 Sets the caller's `last_used_at` to now and answers with the item. Any member
@@ -107,16 +124,16 @@ calls it after filling a login into a page.
 
 | Method and path | Purpose |
 | --- | --- |
-| `DELETE /api/v1/items/:id` | Move to the trash, hiding the item from every member |
-| `PUT /api/v1/items/:id/restore` | Bring it back |
-| `DELETE /api/v1/items/:id/force` | Delete permanently |
+| `DELETE /v1/items/:id` | Move to the trash, hiding the item from every member |
+| `PUT /v1/items/:id/restore` | Bring it back |
+| `DELETE /v1/items/:id/force` | Delete permanently |
 
 Owner only.
 
 ## Rotate the item key
 
 ```http
-PUT /api/v1/items/:id/key
+PUT /v1/items/:id/key
 ```
 
 ```json

@@ -9,29 +9,42 @@
 // around them can neither read nor script, and the menu fills the form itself.
 // A login the user typed into the page is passed on to the background script.
 // A request for a passkey comes from src/entrypoints/passkey-page.content.ts
-// and is answered by a third frame (inline.html#passkey); the answer passes
-// through here on its way back to the page that asked.
+// and is coordinated by the background script in a trusted popup window
+// (passkey.html) outside the page DOM; the answer passes through here on its
+// way back to the page that asked.
 // It also notices a payment card, or a contact (a name with an address or a
 // phone), being sent, and frames the same prompt for it. Like the background
 // script it imports nothing but WXT's wrapper, apart from
-// src/lib/card-capture.ts and src/lib/contact-capture.ts, which import
-// nothing themselves.
-// Keep the message names in sync with src/inline/main.tsx and
-// src/entrypoints/passkey-page.content.ts.
+// src/lib/card-capture.ts, src/lib/contact-capture.ts, and
+// src/lib/visibility.ts, which import nothing themselves.
+// Keep the message names in sync with src/inline/main.tsx,
+// src/entrypoints/background.ts and src/entrypoints/passkey-page.content.ts.
 
 import { defineContentScript } from 'wxt/utils/define-content-script'
 
 import { cardFrom } from '../lib/card-capture'
 import { contactFrom } from '../lib/contact-capture'
+import {
+  isRectStable,
+  isRectUnclipped,
+  isStyleUnredressed,
+  samplePoints,
+  type RectLike,
+} from '../lib/visibility'
 
 export default defineContentScript({
   matches: ['http://*/*', 'https://*/*'],
   runAt: 'document_idle',
   main() {
+    // Reject CSP-sandboxed / opaque-origin documents (window.origin === 'null')
+    // even when window.location.origin still reflects the host URL.
+    if (window.origin === 'null') return
+
     const FRAME_URL = chrome.runtime.getURL('inline.html')
-    const ORIGIN = window.location.origin
+    const ORIGIN = window.origin
     const BADGE = 24
     const MAX_HEIGHT = 320
+    const MIN_RECT_STABLE_MS = 150
 
     let field: HTMLInputElement | null = null
     let frame: HTMLIFrameElement | null = null
@@ -43,10 +56,8 @@ export default defineContentScript({
     let offerFrame: HTMLIFrameElement | null = null
     /** The offer was made on this page, taken or not: it is made once. */
     let offered = false
-    /** The request the page is waiting on, as it sent it: the prompt reads it. */
+    /** The passkey request the page is waiting on, answered by passkey.html via background. */
     let passkey: { id: string } | null = null
-    let passkeyFrame: HTMLIFrameElement | null = null
-    let passkeyTimer = 0
 
     // A popover sits in the top layer, above whatever the page stacks. The
     // styles are inline and important, so a page stylesheet cannot restyle it.
@@ -149,6 +160,29 @@ export default defineContentScript({
 
     const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max))
 
+    const snapshotRect = (el: Element): RectLike => {
+      const r = el.getBoundingClientRect()
+      return {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      }
+    }
+
+    /** Last observed geometry for each frame, so last-moment jumps fail click checks. */
+    const frameRects = new WeakMap<HTMLIFrameElement, { rect: RectLike; stableSince: number }>()
+
+    const recordRect = (target: HTMLIFrameElement | null) => {
+      if (!target || !target.isConnected) return
+      const rect = snapshotRect(target)
+      const prev = frameRects.get(target)
+      if (prev && isRectStable(prev.rect, rect)) return
+      frameRects.set(target, { rect, stableSince: performance.now() })
+    }
+
     const place = () => {
       if (!field) return
 
@@ -172,6 +206,7 @@ export default defineContentScript({
         frame.style.height = `${frameHeight}px`
         frame.style.left = `${clamp(rect.left, 8, window.innerWidth - width - 8)}px`
         frame.style.top = `${fitsBelow || !fitsAbove ? below : rect.top - 6 - frameHeight}px`
+        recordRect(frame)
       }
     }
 
@@ -226,7 +261,7 @@ export default defineContentScript({
 
     /** Take the host out of the page once nothing in it is left to show. */
     const release = () => {
-      const nothingShown = !field && !saveFrame && !passkeyFrame && !offerFrame
+      const nothingShown = !field && !saveFrame && !offerFrame
       if (nothingShown) host.remove()
     }
 
@@ -255,31 +290,64 @@ export default defineContentScript({
       place()
     }
 
-    /**
-     * Whether a frame is really what the user is looking at. A page can fade
-     * the host out or cover it, and so borrow a click meant for something else.
-     */
-    // ponytail: an overlay with pointer-events: none above the top layer is not
-    // seen by elementFromPoint; IntersectionObserver v2 inside the frame closes
-    // that gap once Firefox ships it.
-    const isVisible = (frame: HTMLIFrameElement | null) => {
-      if (!frame || !host.isConnected) return false
+    const readStyle = (el: Element) => {
+      const style = getComputedStyle(el)
+      return {
+        opacity: style.opacity,
+        visibility: style.visibility,
+        display: style.display,
+        filter: style.filter,
+        clipPath: style.clipPath,
+        maskImage: style.maskImage,
+        webkitMaskImage: style.getPropertyValue('-webkit-mask-image') || 'none',
+        mixBlendMode: style.mixBlendMode,
+        transform: style.transform,
+        pointerEvents: style.pointerEvents,
+      }
+    }
 
-      for (const el of [host, document.documentElement]) {
-        const style = getComputedStyle(el)
-        if (
-          Number(style.opacity) < 1 ||
-          style.visibility !== 'visible' ||
-          style.filter !== 'none'
-        ) {
-          return false
-        }
+    /**
+     * Synchronous visibility check: verifies the frame, host, and all DOM
+     * ancestors have unredressed CSS, the rect is unclipped and stable, and
+     * center + four corners all hit `host`.
+     */
+    const checkVisibleNow = (target: HTMLIFrameElement | null): boolean => {
+      if (!target || !target.isConnected || !host.isConnected) return false
+
+      if (!isStyleUnredressed(readStyle(target), true)) return false
+
+      for (let el: Element | null = host; el; el = el.parentElement) {
+        if (!isStyleUnredressed(readStyle(el), el === host)) return false
       }
 
-      const rect = frame.getBoundingClientRect()
-      return (
-        document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === host
-      )
+      const rect = snapshotRect(target)
+      if (!isRectUnclipped(rect, { width: window.innerWidth, height: window.innerHeight })) {
+        return false
+      }
+
+      const recorded = frameRects.get(target)
+      if (
+        !recorded ||
+        !isRectStable(recorded.rect, rect) ||
+        performance.now() - recorded.stableSince < MIN_RECT_STABLE_MS
+      ) {
+        return false
+      }
+
+      return samplePoints(rect).every(([x, y]) => document.elementFromPoint(x, y) === host)
+    }
+
+    /**
+     * Whether a frame is genuinely visible and stable across an animation frame
+     * so a page cannot fade, clip, mask, transform, cover, or shift it right
+     * before a user click.
+     */
+    const isVisible = async (target: HTMLIFrameElement | null): Promise<boolean> => {
+      if (!checkVisibleNow(target)) return false
+      const before = snapshotRect(target!)
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      if (!checkVisibleNow(target)) return false
+      return isRectStable(before, snapshotRect(target!))
     }
 
     const toBackground = (message: object): Promise<unknown> =>
@@ -352,18 +420,14 @@ export default defineContentScript({
     }
 
     /**
-     * Answer the page's request for a passkey, if one is waiting, and take the
-     * prompt away. An empty answer leaves the request to the browser.
+     * Answer the page's request for a passkey, if one is waiting.
+     * An empty answer leaves the request to the browser.
      */
     const closePasskey = (answer: object = {}) => {
-      clearTimeout(passkeyTimer)
       if (passkey) {
         window.postMessage({ montaraPass: 'passkey:answer', id: passkey.id, ...answer }, ORIGIN)
       }
       passkey = null
-      passkeyFrame?.remove()
-      passkeyFrame = null
-      release()
     }
 
     /** A message from passkey-page.content.ts, which anything in the page can send as well. */
@@ -375,51 +439,38 @@ export default defineContentScript({
       if (typeof message.id !== 'string') return
 
       if (message.montaraPass === 'passkey:cancel' && passkey?.id === message.id) {
-        // The page no longer waits for an answer.
+        const cancelledId = passkey.id
         passkey = null
-        closePasskey()
+        void toBackground({ type: 'passkey:cancel', id: cancelledId })
+        return
       }
       if (message.montaraPass !== 'passkey:ask') return
 
       const request = { ...message, id: message.id }
       // Whether a site can keep a passkey here at all, rather than a request for one.
       const asking = message.kind === 'available'
-      if (!asking) {
-        // One at a time: an older request goes to the browser.
-        closePasskey()
-        passkey = request
-      }
-
-      let available = false
-      try {
-        available = (await chrome.runtime.sendMessage({ type: 'passkey:available' })) === true
-      } catch {
-        // The extension was updated or removed under a page that is still open.
-      }
-
       if (asking) {
+        const available = (await toBackground({ type: 'passkey:available' })) === true
         window.postMessage({ montaraPass: 'passkey:answer', id: request.id, available }, ORIGIN)
         return
       }
+
+      // One at a time: an older request goes back to the browser and its popup closes.
+      if (passkey) {
+        const prevId = passkey.id
+        closePasskey()
+        void toBackground({ type: 'passkey:cancel', id: prevId })
+      }
+      passkey = request
+
+      // Hand off to background.ts, which opens a trusted extension popup window
+      // (passkey.html) outside the untrusted page DOM.
+      const res = (await toBackground({ type: 'passkey:begin', request })) as
+        | { started?: boolean }
+        | undefined
       // Called off, or replaced, in the meantime.
       if (passkey !== request) return
-      // Nobody is signed in: there is no vault to keep a passkey in.
-      if (!available) return closePasskey()
-
-      passkeyFrame = document.createElement('iframe')
-      greet(passkeyFrame)
-      passkeyFrame.src = `${FRAME_URL}#passkey`
-      passkeyFrame.title = 'Montara Pass: passkey'
-      // Out of sight until the prompt reports a height, as the save prompt is:
-      // it has nothing to show for a site the vault holds no passkey for. On
-      // the left, clear of the save prompt.
-      passkeyFrame.style.cssText =
-        'top: 16px; left: 16px; width: min(340px, calc(100vw - 32px)); height: 120px; opacity: 0; pointer-events: none'
-      shadow.append(passkeyFrame)
-      raise()
-      // A prompt that does not come up, because the vault is slow to load or
-      // the frame never did, must not leave the page waiting.
-      passkeyTimer = window.setTimeout(closePasskey, 5000)
+      if (!res?.started) closePasskey()
     }
 
     /** The form around what sent it: the form itself, a button or a field in it. */
@@ -618,6 +669,16 @@ export default defineContentScript({
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (sender.id !== chrome.runtime.id) return
 
+      // Passkey answer from background.ts (never from a tab/iframe).
+      if (message?.type === 'passkey:answer' && !sender.tab) {
+        if (passkey?.id === message.id) {
+          closePasskey(
+            typeof message.answer === 'object' && message.answer !== null ? message.answer : {}
+          )
+        }
+        return
+      }
+
       // Only the frames made here are heard, each on its own channel: a copy
       // the page hid under something else would otherwise have its click
       // vouched for by the one in plain sight.
@@ -625,7 +686,6 @@ export default defineContentScript({
       const speaker = new Map([
         ['inline', frame],
         ['save', saveFrame],
-        ['passkey', passkeyFrame],
         ['offer', offerFrame],
       ]).get(channel)
       if (!speaker || typeof message.token !== 'string' || tokens.get(speaker) !== message.token) {
@@ -634,12 +694,12 @@ export default defineContentScript({
 
       switch (message?.type) {
         case 'inline:check':
-          sendResponse(isVisible(frame))
-          break
+          void isVisible(frame).then(sendResponse)
+          return true
         // Asked again here: the login may have run out under an open prompt.
         case 'save:check':
-          void toBackground({ type: 'save:pending' }).then((pending) =>
-            sendResponse(pending === true && isVisible(saveFrame))
+          void Promise.all([toBackground({ type: 'save:pending' }), isVisible(saveFrame)]).then(
+            ([pending, visible]) => sendResponse(pending === true && visible)
           )
           // The answer comes later.
           return true
@@ -648,19 +708,21 @@ export default defineContentScript({
             saveFrame.style.height = `${clamp(Number(message.height), 40, window.innerHeight - 32)}px`
             saveFrame.style.opacity = '1'
             saveFrame.style.pointerEvents = 'auto'
+            recordRect(saveFrame)
           }
           break
         case 'save:close':
           closeSave()
           break
         case 'offer:check':
-          sendResponse(isVisible(offerFrame))
-          break
+          void isVisible(offerFrame).then(sendResponse)
+          return true
         case 'offer:resize':
           if (offerFrame && message.height > 0) {
             offerFrame.style.height = `${clamp(Number(message.height), 40, Math.min(MAX_HEIGHT, window.innerHeight - 32))}px`
             offerFrame.style.opacity = '1'
             offerFrame.style.pointerEvents = 'auto'
+            recordRect(offerFrame)
             // The same logins, opened unasked under the field, would say it twice.
             if (frame?.src.split('#')[1]?.includes('auto')) close()
           }
@@ -668,31 +730,15 @@ export default defineContentScript({
         case 'offer:close':
           closeOffer()
           break
-        case 'passkey:request':
-          sendResponse(passkey)
-          break
-        case 'passkey:check':
-          sendResponse(isVisible(passkeyFrame))
-          break
-        case 'passkey:resize':
-          if (passkeyFrame && message.height > 0) {
-            // On screen: from here on the user is the one to answer.
-            clearTimeout(passkeyTimer)
-            passkeyFrame.style.height = `${clamp(Number(message.height), 40, window.innerHeight - 32)}px`
-            passkeyFrame.style.opacity = '1'
-            passkeyFrame.style.pointerEvents = 'auto'
-          }
-          break
-        // The prompt's answer: a credential, an error, or nothing to offer.
-        case 'passkey:done':
-          if (passkey?.id === message.id) closePasskey(message.answer)
-          break
         case 'inline:resize':
           frameHeight = clamp(Number(message.height) || 0, 40, MAX_HEIGHT)
           place()
           break
         case 'inline:show':
-          if (frame) frame.style.opacity = frame.style.pointerEvents = ''
+          if (frame) {
+            frame.style.opacity = frame.style.pointerEvents = ''
+            recordRect(frame)
+          }
           break
         // Nothing to offer after all: the badge stays for whoever wants to look.
         case 'inline:quiet':
@@ -719,15 +765,12 @@ export default defineContentScript({
       setTimeout(offerLogins, 1500)
     })
 
-    // A page without an origin of its own has no passkeys either.
-    if (ORIGIN !== 'null') {
-      window.addEventListener('message', (e) => {
-        if (e.source === window && typeof e.data === 'object' && e.data !== null) {
-          void onPageMessage(e.data)
-        }
-      })
-      // passkey-page.content.ts holds its requests until it hears this.
-      window.postMessage({ montaraPass: 'passkey:ready' }, ORIGIN)
-    }
+    window.addEventListener('message', (e) => {
+      if (e.source === window && typeof e.data === 'object' && e.data !== null) {
+        void onPageMessage(e.data)
+      }
+    })
+    // passkey-page.content.ts holds its requests until it hears this.
+    window.postMessage({ montaraPass: 'passkey:ready' }, ORIGIN)
   },
 })

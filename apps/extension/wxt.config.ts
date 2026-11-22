@@ -109,6 +109,8 @@ export default defineConfig({
       'scripting',
       'alarms',
       'clipboardWrite',
+      // Google and OIDC sign-in open in the browser's identity window.
+      'identity',
       ...(browser === 'chrome' ? ['offscreen'] : []),
     ],
     // Every site: the inline menu looks for login fields on each page, and
@@ -144,24 +146,25 @@ export default defineConfig({
   }),
   vite: ({ mode }) => {
     const env = loadEnv(mode, import.meta.dirname, 'VITE_')
-    // `pnpm watch` runs in development mode, against the local servers.
+    // `bun run watch` runs in development mode, against the local servers.
     const dev = mode === 'development'
 
     return {
       plugins: [tailwindcss(), dropFlaggedCode()],
       resolve: {
         // The sidebar comes from the web app, whose packages would otherwise
-        // bring a second React.
-        dedupe: ['react', 'react-dom'],
+        // bring a second React; packages/shared's form and query contexts
+        // must be the extension's own copy too.
+        dedupe: ['react', 'react-dom', '@tanstack/react-form', '@tanstack/react-query'],
       },
       define: {
         'import.meta.env.VITE_DEFAULT_API_URL': JSON.stringify(
           env.VITE_DEFAULT_API_URL ||
-            (dev ? 'http://localhost:8080' : 'https://app.montarapass.com')
+            (dev ? 'http://localhost:8080' : 'https://api.montarapass.com')
         ),
         'import.meta.env.VITE_DEFAULT_APP_URL': JSON.stringify(
           env.VITE_DEFAULT_APP_URL ||
-            (dev ? 'http://localhost:5173' : 'https://app.montarapass.com')
+            (dev ? 'http://localhost:3000' : 'https://app.montarapass.com')
         ),
       },
     }
@@ -171,7 +174,7 @@ export default defineConfig({
       // The sidebar and notes editor UI are the web app's own. The crypto and
       // the API models come from @montara-pass/shared. WXT points `@` at src,
       // so it is pointed back here.
-      wxt.config.alias['@'] = path.resolve(import.meta.dirname, '../app/src')
+      wxt.config.alias['@'] = path.resolve(import.meta.dirname, '../web-ui/src')
     },
     'build:manifestGenerated'(_, manifest) {
       // WXT adds every icon in public/icons to what is set here, 256 too.

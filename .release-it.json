@@ -26,6 +26,6 @@
     }
   },
   "hooks": {
-    "after:bump": ["node scripts/sync-versions.mjs"]
+    "after:bump": ["bun run sync-versions"]
   }
 }

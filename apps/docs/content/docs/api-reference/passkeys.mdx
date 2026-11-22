@@ -33,7 +33,7 @@ is finished once, within five minutes.
 ## List
 
 ```http
-GET /api/v1/passkeys
+GET /v1/passkeys
 ```
 
 The account's passkeys, with the sealed vault key for unlocking.
@@ -41,15 +41,16 @@ The account's passkeys, with the sealed vault key for unlocking.
 ## Register
 
 ```http
-POST /api/v1/passkeys/register/begin
+POST /v1/passkeys/register/begin
 { "password": "account password" }
 ```
 
-Answers `{ "ceremony", "options" }`, `403` for a wrong password. At most 10
+Answers `{ "ceremony", "options" }`, `403` for a wrong password. An account
+without a password sends none and passes within 10 minutes of signing in. At most 10
 passkeys per account.
 
 ```http
-POST /api/v1/passkeys/register/finish
+POST /v1/passkeys/register/finish
 { "ceremony", "name", "credential", "encrypted_vault_key" }
 ```
 
@@ -60,19 +61,19 @@ without PRF: the passkey then signs in only.
 ## Remove
 
 ```http
-DELETE /api/v1/passkeys/:id
+DELETE /v1/passkeys/:id
 ```
 
 ## Sign in
 
 ```http
-POST /api/v1/auth/passkey/options
+POST /v1/auth/passkey/options
 ```
 
 Answers `{ "ceremony", "options" }` for a discoverable passkey.
 
 ```http
-POST /api/v1/auth/passkey/sign-in
+POST /v1/auth/passkey/sign-in
 { "ceremony", "credential" }
 ```
 

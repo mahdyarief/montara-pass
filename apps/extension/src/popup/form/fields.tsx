@@ -1,4 +1,5 @@
 import { generatePassword } from '@montara-pass/shared/password'
+import { useFieldContext, useFormContext } from '@montara-pass/shared/react/form-context'
 import { useStore } from '@tanstack/react-form'
 import { OTPInput, REGEXP_ONLY_DIGITS, type SlotProps } from 'input-otp'
 import {
@@ -12,7 +13,6 @@ import {
 } from 'react'
 
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from '../icons'
-import { useFieldContext, useFormContext } from './context'
 
 // The fields and form parts every form of the extension is put together from.
 // Each one reads its field from the context form.AppField provides, so a view

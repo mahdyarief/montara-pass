@@ -3,7 +3,7 @@ import type { ISO8601DateString } from '../../types/time'
 /** Base64 of bytes the client encrypted or wrapped; the server cannot read it. */
 export type Base64 = string
 
-/** A user's key set (apps/server internal/models/vault.go). */
+/** A user's key set (apps/api internal/models/vault.go). */
 export interface UserKeys {
   user_id: string
   created_at: ISO8601DateString
@@ -55,7 +55,7 @@ export interface Item {
   last_used_at?: ISO8601DateString | null
 }
 
-/** A shared item with everyone who can open it (GET /api/v1/sharing). */
+/** A shared item with everyone who can open it (GET /v1/sharing). */
 export interface SharedItem extends Item {
   members: ItemMember[]
 }
@@ -66,4 +66,13 @@ export interface ItemMember {
   email: string
   role: ItemRole
   created_at: ISO8601DateString
+}
+
+/** Vault item counts for sidebar filters and folders (GET /v1/items/counts). */
+export interface ItemCounts {
+  all: number
+  favorites: number
+  trashed: number
+  by_type: Record<string, number>
+  by_folder: Record<string, number>
 }

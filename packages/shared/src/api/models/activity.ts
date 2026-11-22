@@ -1,6 +1,6 @@
 import type { ISO8601DateString } from '../../types/time'
 
-// The activity log (apps/server internal/models/activity.go): who signed in,
+// The activity log (apps/api internal/models/activity.go): who signed in,
 // and who created, changed, shared or removed an item. An item comes by id
 // and type only: the server cannot read its name.
 

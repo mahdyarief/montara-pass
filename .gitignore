@@ -10,8 +10,9 @@ dist/
 graft/
 .omc
 .delta/
+.zcode/
 
-# Impeccable session artifacts; see apps/web/.gitignore for the same rule.
+# Impeccable session artifacts; see apps/main-web/.gitignore for the same rule.
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/review/

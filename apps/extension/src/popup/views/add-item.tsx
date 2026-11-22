@@ -1,4 +1,5 @@
 import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useState } from 'react'
 
@@ -6,7 +7,7 @@ import { createItem, SignedOutError } from '../../lib/api'
 import { fetchIcon } from '../../lib/icon'
 import { hostOf } from '../../lib/origin'
 import { AddLoginFormSchema, type AddLoginFormDto } from '../../lib/schemas'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { ArrowLeftIcon } from '../icons'
 
 interface AddItemProps {
@@ -43,13 +44,17 @@ export default function AddItem({ keys, tab, onSaved, onCancel, onSignedOut }: A
         const { name, url, username, password } = AddLoginFormSchema.parse(value)
         // The tab's own icon, when the login is for the site it shows.
         const hint = hostOf(url) === host ? tab?.favIconUrl : undefined
-        const encrypted = await encryptNewItem(keys, {
-          name,
-          username,
-          password,
-          url,
-          icon: await fetchIcon(url, hint),
-        })
+        const encrypted = await encryptNewItem(
+          keys,
+          {
+            name,
+            username,
+            password,
+            url,
+            icon: await fetchIcon(url, hint),
+          },
+          'login'
+        )
         await createItem({ type: 'login', ...encrypted })
         onSaved()
       } catch (err) {
@@ -74,7 +79,7 @@ export default function AddItem({ keys, tab, onSaved, onCancel, onSignedOut }: A
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          void submit(e.currentTarget, form)
+          void submitForm(e.currentTarget, form)
         }}
       >
         <header>

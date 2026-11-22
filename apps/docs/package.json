@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3001",
+    "dev": "vite dev --port 5174",
     "build": "vite build",
-    "preview": "vite preview --port 3001",
+    "preview": "vite preview --port 5174",
     "deploy": "cf deploy",
     "postinstall": "fumadocs-mdx",
     "typecheck": "tsc --noEmit"

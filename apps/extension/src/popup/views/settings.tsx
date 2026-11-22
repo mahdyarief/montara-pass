@@ -1,16 +1,19 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
+import { hasAccountPassword } from '@montara-pass/shared/auth/reauth'
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import { formatDate } from '@montara-pass/shared/date'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 
 import { getBilling, getProfile, signOut } from '../../lib/api'
 import { originOf } from '../../lib/origin'
 import { ServerFormSchema } from '../../lib/schemas'
-import { AUTO_LOCK_MINUTES, lockVault } from '../../lib/session'
+import { lockVault } from '../../lib/session'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../../lib/storage'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from '../icons'
 import TwoFactor from './two-factor'
 
@@ -24,7 +27,7 @@ interface SettingsProps {
 }
 
 /**
- * `pnpm watch`: dev mode can be switched on, for an API and a web app that
+ * `bun run watch`: dev mode can be switched on, for an API and a web app that
  * run apart, each with its own URL. A released build never offers it.
  */
 const DEV = import.meta.env.MODE === 'development'
@@ -76,6 +79,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
   const [email, setEmail] = useState('')
   // Whether signing in asks for an authenticator code; undefined while loading.
   const [totpEnabled, setTotpEnabled] = useState<boolean>()
+  const [hasPassword, setHasPassword] = useState(true)
   // undefined while loading; null where the server has no billing.
   const [billing, setBilling] = useState<Models.BillingOverview | null>()
   // What the browser said about reaching the server, as opposed to the fields.
@@ -143,6 +147,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       .then((profile) => {
         setEmail(profile.user.email)
         setTotpEnabled(profile.totp_enabled ?? false)
+        setHasPassword(hasAccountPassword(profile))
       })
       .catch(() => {})
     if (!COMMUNITY) {
@@ -214,6 +219,21 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
               <ExternalLinkIcon />
             </a>
 
+            {/* With folders, in the web app: an import may make folders, and a
+                file picker opened from the popup closes it. */}
+            <a
+              className="set-row"
+              href={`${saved.appUrl}/settings#settings-transfer`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span className="set-text">
+                Import & export
+                <span className="muted">Move the vault to or from a file, in the web app</span>
+              </span>
+              <ExternalLinkIcon />
+            </a>
+
             {billing !== null && !COMMUNITY && (
               <a
                 className="set-row"
@@ -235,7 +255,9 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       <section className="set-section" aria-labelledby="set-security">
         <h2 id="set-security">Security</h2>
         <div className="set-card">
-          {signedIn && <TwoFactor enabled={totpEnabled} onChange={setTotpEnabled} />}
+          {signedIn && (
+            <TwoFactor enabled={totpEnabled} hasPassword={hasPassword} onChange={setTotpEnabled} />
+          )}
           <div className="set-row">
             <span className="set-text">
               Auto-lock
@@ -254,7 +276,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
           onSubmit={(e) => {
             e.preventDefault()
             ask()
-            void submit(e.currentTarget, form)
+            void submitForm(e.currentTarget, form)
           }}
         >
           <label className="set-row toggle" htmlFor="set-self-hosted">
@@ -305,22 +327,20 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
                     {selfHosted ? 'The address of your server' : 'The Montara Pass server'}
                   </span>
                 </span>
-                {/* The API lives under /api of the server; only the origin is kept. */}
+                {/* Only the origin is kept; the API's routes are under /v1. */}
                 {selfHosted ? (
                   <form.AppField
                     name="apiUrl"
                     children={(field) => (
                       <field.Input
                         id="set-api"
-                        placeholder={
-                          DEV ? 'http://localhost:8080' : 'https://vault.example.com/api'
-                        }
+                        placeholder={DEV ? 'http://localhost:8080' : 'https://api.example.com'}
                       />
                     )}
                   />
                 ) : (
                   // The server every release knows: shown, not asked for.
-                  <input id="set-api" value={`${DEFAULT_SETTINGS.apiUrl}/api`} disabled readOnly />
+                  <input id="set-api" value={DEFAULT_SETTINGS.apiUrl} disabled readOnly />
                 )}
               </label>
             </>

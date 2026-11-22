@@ -1,9 +1,9 @@
 import type { ISO8601DateString } from '../../types/time'
 
-// Billing, Cloud Edition only (apps/server internal/models/billing.go).
+// Billing, Cloud Edition only (apps/api internal/models/billing.go).
 // Amounts are in the currency's minor unit; see formatPrice.
 
-/** The provider a plan's checkout is opened at (apps/server models/billing.go). */
+/** The provider a plan's checkout is opened at (apps/api models/billing.go). */
 export type PlanProvider = 'lemonsqueezy' | 'borderpay'
 
 export interface Plan {
@@ -66,12 +66,12 @@ export interface Purchase {
   created_at: ISO8601DateString
 }
 
-/** Body of GET /api/v1/billing/portal: a signed link that expires soon. */
+/** Body of GET /v1/billing/portal: a signed link that expires soon. */
 export interface BillingPortal {
   url: string
 }
 
-/** Body of GET /api/v1/billing. */
+/** Body of GET /v1/billing. */
 export interface BillingOverview {
   subscription: Subscription | null
   purchases: Purchase[]

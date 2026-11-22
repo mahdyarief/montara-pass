@@ -41,14 +41,16 @@ jobs:
           # previous tag to compute the bump and the release notes.
           fetch-depth: 0
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # The version in package.json's packageManager.
+          bun-version-file: package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Configure git
         run: |
@@ -56,15 +58,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Bump version and changelog
         id: bump
         run: |
           if [ "${{ inputs.increment }}" = "auto" ]; then
-            pnpm release:prepare
+            bun run release:prepare
           else
-            pnpm release:prepare --increment "${{ inputs.increment }}"
+            bun run release:prepare --increment "${{ inputs.increment }}"
           fi
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 

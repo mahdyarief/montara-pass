@@ -18,7 +18,7 @@ export const MIN_PASSWORD_LENGTH = 8
 export const MAX_PASSWORD_LENGTH = 64
 
 export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = {
-  length: 20,
+  length: 25,
   uppercase: true,
   lowercase: true,
   digits: true,
@@ -81,6 +81,8 @@ export type PasswordStrength = 'weak' | 'fair' | 'strong'
 // ponytail: no dictionary, so "Summer2024!" passes as fair. zxcvbn would
 // catch words, names and dates, at the cost of a few hundred kB in both apps.
 export function passwordBits(password: string): number {
+  if (typeof password !== 'string' || !password) return 0
+
   const pool =
     (/[a-z]/.test(password) ? 26 : 0) +
     (/[A-Z]/.test(password) ? 26 : 0) +
@@ -128,6 +130,7 @@ export function passwordStrength(password: string): PasswordStrength {
 
 /** What a character is, so a password can be shown with its kinds told apart. */
 export function characterKind(char: string): 'letter' | 'digit' | 'symbol' {
+  if (typeof char !== 'string') return 'symbol'
   if (/\d/.test(char)) return 'digit'
   if (/[a-zA-Z]/.test(char)) return 'letter'
   return 'symbol'
@@ -143,7 +146,10 @@ export interface PasswordHealth {
 
 /** Which logins have a weak password, and which share one. */
 export function passwordHealth(items: VaultItem[]): PasswordHealth {
-  const logins = items.filter((item) => item.type === 'login' && item.secret?.password)
+  const logins = items.filter(
+    (item) =>
+      item.type === 'login' && typeof item.secret?.password === 'string' && item.secret.password
+  )
   const byPassword = new Map<string, VaultItem[]>()
   for (const item of logins) {
     const password = item.secret!.password!
@@ -158,3 +164,31 @@ export function passwordHealth(items: VaultItem[]): PasswordHealth {
       .sort((a, b) => b.length - a.length),
   }
 }
+
+/**
+ * The reused-password groups split in two columns, each about as tall as the
+ * other: a group counts its rows plus one for its head.
+ */
+export function halves(groups: VaultItem[][]): [VaultItem[][], VaultItem[][]] {
+  const halfway = groups.reduce((sum, group) => sum + group.length + 1, 0) / 2
+  const left: VaultItem[][] = []
+  let rows = 0
+  for (const group of groups) {
+    if (rows >= halfway) break
+    left.push(group)
+    rows += group.length + 1
+  }
+  return [left, groups.slice(left.length)]
+}
+
+/** How a strength is named, and how many of the four bars it fills. */
+export const STRENGTH = {
+  weak: { label: 'Weak', bars: 1 },
+  fair: { label: 'Fair', bars: 3 },
+  strong: { label: 'Strong', bars: 4 },
+} as const satisfies Record<PasswordStrength, { label: string; bars: number }>
+
+/** However long a new password, its characters are all on their way in by now. */
+export const DRAW_MS = 280
+/** The longest one character of a new password waits for the one before it. */
+export const DRAW_STEP_MS = 14

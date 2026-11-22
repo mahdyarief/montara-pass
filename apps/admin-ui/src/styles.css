@@ -1,0 +1,397 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* The theme is the browser's: there is no switch, and no class to set. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* The roles of DESIGN.md, built from the brand palette: Midnight Navy
+   #101D3A, Electric Blue #145CFF and Arctic Cyan #42C8FF. Components name a
+   role, never a color. */
+:root {
+  color-scheme: light dark;
+  --bg: #eef2fb;
+  --panel: #ffffff;
+  --card: #f1f5fd;
+  --field: #ffffff;
+  --hover: #e4ebfa;
+  --border: #d3dcef;
+  /* The edge of something to type in: 3:1 against every surface it sits on. */
+  --field-border: #7483a8;
+  --fg: #101d3a;
+  --muted: #51607f;
+  --primary: #145cff;
+  --primary-fg: #ffffff;
+  --focus: #145cff;
+  --accent: #42c8ff;
+  --accent-fg: #101d3a;
+  --avatar: #101d3a;
+  --avatar-fg: #ffffff;
+  --danger: #b42318;
+  --danger-fg: #ffffff;
+  --warn: #ad4f08;
+  --warn-bg: #ffedd5;
+  --info: #0369a1;
+  --info-bg: #e0f2fe;
+  --neutral-bg: #e4e9f4;
+  --good: #15803d;
+  --good-bg: #dcfce7;
+  --shadow-float: 0 8px 24px rgb(16 29 58 / 0.16);
+  /* A dialog has the blurred page behind it to stand out from, so its own
+     shadow is the quieter of the two. */
+  --shadow-dialog: 0 4px 16px rgb(16 29 58 / 0.1);
+  /* What is laid over the page while a dialog asks its question. */
+  --veil: rgb(16 29 58 / 0.28);
+
+  /* One multiplier for the type ramp: a 4K panel at 100% writes the same
+     character smaller than a 1080p one, so the ramp steps with the display
+     rather than the text staying put. Set here, read by every role below. */
+  --type-step: 1;
+
+  /* Controls and cell rhythm carry the same step as the type: a 32px button
+     beside 18px text reads as a button for a smaller window. */
+  --control-h: calc(32px * var(--type-step));
+  --control-h-sm: calc(26px * var(--type-step));
+  --icon-btn: calc(32px * var(--type-step));
+  --icon-btn-sm: calc(24px * var(--type-step));
+  --cell-y: calc(8px * var(--type-step));
+  --cell-x: calc(6px * var(--type-step));
+  --field-h: calc(40px * var(--type-step));
+  --search-w: calc(260px * var(--type-step));
+  --topbar-h: calc(56px * var(--type-step));
+  /* The vertical rhythm of a page: the gap between its blocks, and the
+     padding around the column. */
+  --section-gap: calc(26px * var(--type-step));
+  --page-x: calc(28px * var(--type-step));
+
+  /* The column the page's content is laid in. Each display class gets its
+     own measure: HD fills the sheet, and each step up adds what the extra
+     width can carry without stretching a row past a comfortable read. */
+  --page-max: 1200px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070d1c;
+    --panel: #101d3a;
+    --card: #1a2b52;
+    --field: #0b152c;
+    --hover: #1e3160;
+    --border: #2b3d68;
+    --field-border: #667aab;
+    --fg: #ffffff;
+    --muted: #a9b6d3;
+    --focus: #42c8ff;
+    --avatar: #145cff;
+    --danger: #ff9a91;
+    --danger-fg: #101d3a;
+    --warn: #ffa05c;
+    --warn-bg: #3a2a1f;
+    --info: #74dcff;
+    --info-bg: #122c3d;
+    --neutral-bg: #242c44;
+    --good: #7ee2b8;
+    --good-bg: #14352a;
+    --shadow-float: 0 8px 24px rgb(0 0 0 / 0.6);
+    --shadow-dialog: 0 4px 16px rgb(0 0 0 / 0.32);
+    --veil: rgb(7 13 28 / 0.5);
+  }
+}
+
+/* HD (1366–1599) keeps the base ramp and column. Each step below is the one
+   people actually run the admin at, and takes the next size up. */
+@media (min-width: 1600px) {
+  /* Full HD (1920). */
+  :root {
+    --type-step: 1.07;
+    --page-max: 1440px;
+  }
+}
+
+@media (min-width: 2100px) {
+  /* 2K (2560). */
+  :root {
+    --type-step: 1.15;
+    --page-max: 1720px;
+  }
+}
+
+@media (min-width: 3100px) {
+  /* 4K (3840): the same physical character, not the same CSS pixel. */
+  :root {
+    --type-step: 1.3;
+    --page-max: 2080px;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The roles of DESIGN.md as utilities: text-label, text-meta, text-body,
+     text-body-lg, text-title, text-headline, text-display. Every one steps
+     with --type-step, so the whole ramp grows together. Named "meta" rather
+     than "secondary" because --color-secondary is already a surface. */
+  /* A chip's word: a status, a plan, a column's head. One step under a label,
+     because a capitalised monospace word beside 12px text reads as a heading. */
+  --text-micro: calc(10px * var(--type-step));
+  --text-micro--line-height: calc(14px * var(--type-step));
+  --text-label: calc(12px * var(--type-step));
+  --text-label--line-height: calc(16px * var(--type-step));
+  --text-meta: calc(13px * var(--type-step));
+  --text-meta--line-height: calc(19px * var(--type-step));
+  --text-body: calc(14px * var(--type-step));
+  --text-body--line-height: calc(20px * var(--type-step));
+  --text-body-lg: calc(15px * var(--type-step));
+  --text-body-lg--line-height: calc(22px * var(--type-step));
+  --text-title: calc(20px * var(--type-step));
+  --text-title--line-height: calc(26px * var(--type-step));
+  --text-headline: calc(22px * var(--type-step));
+  --text-headline--line-height: calc(28px * var(--type-step));
+  --text-display: calc(26px * var(--type-step));
+  --text-display--line-height: calc(32px * var(--type-step));
+
+  /* The UI primitives are written against Tailwind's own names; they step
+     too, so a menu or a field does not stay at 12px inside a 4K window. */
+  --text-xs: calc(12px * var(--type-step));
+  --text-sm: calc(14px * var(--type-step));
+  --text-base: calc(15px * var(--type-step));
+  --text-lg: calc(17px * var(--type-step));
+  --text-xl: calc(20px * var(--type-step));
+  --text-2xl: calc(24px * var(--type-step));
+
+  /* The three steps of depth, and what sits on them. */
+  --color-background: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-foreground: var(--fg);
+  --color-border: var(--border);
+  --color-field-border: var(--field-border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-fg);
+  --color-focus: var(--focus);
+  --color-cyan: var(--accent);
+  --color-cyan-foreground: var(--accent-fg);
+  --color-avatar: var(--avatar);
+  --color-avatar-foreground: var(--avatar-fg);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-good: var(--good);
+  --color-good-bg: var(--good-bg);
+
+  /* The names the ui/ primitives were written against, as the same roles. */
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--fg);
+  --color-secondary: var(--card);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--card);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--fg);
+  --color-skeleton: var(--hover);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-fg);
+  --color-input: var(--field-border);
+  --color-ring: var(--focus);
+
+  /* The shadcn sidebar's names: it sits on the page itself, muted at rest,
+     lit with the hover tone. */
+  --color-sidebar: var(--bg);
+  --color-sidebar-foreground: var(--muted);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-fg);
+  --color-sidebar-accent: var(--hover);
+  --color-sidebar-accent-foreground: var(--fg);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--focus);
+
+  /* Corners grow with the size of the thing. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-control: 10px;
+  --radius-row: 12px;
+  --radius-card: 14px;
+  --radius-sheet: 16px;
+
+  /* Only what floats over the page and goes away has a shadow. */
+  --shadow-float: var(--shadow-float);
+  --shadow-dialog: var(--shadow-dialog);
+  --color-veil: var(--veil);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    /* Every list that scrolls: a thin bar in the theme's own color. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    margin: 0;
+    min-height: 100vh;
+    font-size: calc(14px * var(--type-step));
+    line-height: 1.45;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 40%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* A text field shows focus on its own box, not as a second ring around it. */
+  input:not([type='checkbox'], [type='radio'], [type='range']):focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--focus);
+  }
+}
+
+/* The sidebar folds, slides and resizes without moving for those who ask. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot^='sidebar'],
+  [data-sidebar] {
+    transition: none !important;
+  }
+}
+
+/* A field's box: the edge that holds 3:1, and the focus drawn on it. */
+@utility field-box {
+  border: 1px solid var(--field-border);
+  transition:
+    border-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+
+  &:hover {
+    border-color: var(--muted);
+  }
+
+  &:focus-within,
+  &:focus-visible {
+    border-color: var(--focus);
+    box-shadow: 0 0 0 1px var(--focus);
+  }
+
+  &:has([aria-invalid='true']),
+  &[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* A checkbox drawn as a switch: a pill with a white thumb, the primary color
+   when on. Still the browser's own checkbox underneath. */
+@utility switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 26%, transparent);
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--primary-fg);
+    transition: translate 120ms ease-out;
+  }
+
+  &:checked {
+    background: var(--primary);
+  }
+
+  &:checked::before {
+    translate: 16px 0;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &::before {
+      transition: none;
+    }
+  }
+}
+
+@keyframes ch-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The caret of a code's empty box: input-otp draws it, its input is invisible. */
+@keyframes caret-blink {
+  0%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  50% {
+    opacity: 0;
+  }
+}
+
+/* A page arriving on the sheet: it settles into place rather than cutting in.
+   Short, because it happens on every move; the page it replaces just goes. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@utility page-in {
+  animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Still seen to change, without moving. */
+  @media (prefers-reduced-motion: reduce) {
+    animation: ch-fade 120ms ease-out;
+  }
+}
+
+/* What was waited for taking the place of its skeleton. */
+@utility fade-in {
+  animation: ch-fade 180ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

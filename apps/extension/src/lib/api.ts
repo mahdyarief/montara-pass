@@ -7,17 +7,17 @@ import type {
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { isTotpCode, TOTP_CODE_REQUIRED, TOTP_TOKEN_HEADER } from '@montara-pass/shared/auth/totp'
+import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 import z from 'zod'
 
 import { serverAllowed } from './origin'
-import { clearAllPending } from './session'
+import { clearAllPending, hasMismatchedVault, jwtSub, lockVault } from './session'
 import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
 
 // A small fetch client for the routes the popup needs. The web app uses axios
-// (apps/app/lib/api); the popup is kept dependency-free, but speaks to the
+// (apps/web-ui/lib/api); the popup is kept dependency-free, but speaks to the
 // same API with the same bearer token and the same refresh-on-401 rule.
 
-const AUTH_PATH = '/api/v1/auth'
 const PAGE_SIZE = 100
 
 export class ApiError extends Error {
@@ -93,6 +93,8 @@ async function refreshAccessToken(): Promise<string> {
   })
   if (!res.ok) {
     await clearTokens()
+    await lockVault()
+    await clearAllPending()
     throw new SignedOutError()
   }
 
@@ -120,6 +122,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
     if (res.status === 401) {
       await clearTokens()
+      await lockVault()
+      await clearAllPending()
       throw new SignedOutError()
     }
   }
@@ -131,13 +135,26 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 type Envelope<T> = { data: T }
 type ListEnvelope<T> = { data: T[]; metadata: { total?: number } }
 
-async function saveSignIn(data: Models.SignInData): Promise<void> {
+export async function saveSignIn(
+  data: Pick<Models.SignInData, 'access_token' | 'refresh_token'>
+): Promise<void> {
   if (!data.access_token || !data.refresh_token) {
     throw new ApiError('Sign-in response did not include tokens', 200)
   }
+  const nextSub = jwtSub(data.access_token)
+  const existing = await getTokens()
+  const prevSub = jwtSub(existing?.accessToken)
+  const accountChanged =
+    (await hasMismatchedVault(nextSub)) || (prevSub !== null && prevSub !== nextSub)
+
+  if (accountChanged) {
+    await lockVault()
+    await clearAllPending()
+  } else if (prevSub === null) {
+    // Fresh sign-in: a save held for whoever was signed in before is not this account's.
+    await clearAllPending()
+  }
   await saveTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
-  // A save held for whoever was signed in before is not this account's.
-  await clearAllPending()
 }
 
 /**
@@ -156,6 +173,13 @@ export async function signIn(email: string, password: string): Promise<{ totpTok
 
   await saveSignIn(data)
   return {}
+}
+
+/** Which sign-ins the server offers, so the popup shows only the ones that work. */
+export async function signInOptions(): Promise<Models.SignInOptions> {
+  const res = await send(`${AUTH_PATH}/sign-in-options`, { method: 'GET' })
+  if (!res.ok) throw await errorFrom(res)
+  return (await res.json()) as Models.SignInOptions
 }
 
 /** Begins a passkey sign-in: a challenge any passkey on the account can sign. */
@@ -187,7 +211,37 @@ export async function passkeySignIn(
 
 /** The passkeys on the account; they are added in the web app. */
 export async function listPasskeys(): Promise<Models.AccountPasskey[]> {
-  return (await request<Envelope<Models.AccountPasskey[]>>('/api/v1/passkeys')).data
+  return (await request<Envelope<Models.AccountPasskey[]>>('/v1/passkeys')).data
+}
+
+/** Begins answering the TOTP step with a passkey instead: 404 when the account has none. */
+export async function passkeySecondFactorOptions(
+  totpToken: string
+): Promise<Models.PasskeyCeremony> {
+  const res = await send(`${AUTH_PATH}/passkey/second-factor/options`, {
+    method: 'POST',
+    headers: { [TOTP_TOKEN_HEADER]: totpToken },
+  })
+  if (!res.ok) throw await errorFrom(res)
+  return (await res.json()) as Models.PasskeyCeremony
+}
+
+/** Finishes the TOTP step with a passkey and stores the tokens. */
+export async function passkeySecondFactorVerify(
+  totpToken: string,
+  ceremony: string,
+  credential: unknown
+): Promise<Models.PasskeySignInData['passkey']> {
+  const res = await send(`${AUTH_PATH}/passkey/second-factor/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ ceremony, credential }),
+    headers: { [TOTP_TOKEN_HEADER]: totpToken },
+  })
+  if (!res.ok) throw await errorFrom(res)
+
+  const data = (await res.json()) as Models.PasskeySignInData
+  await saveSignIn(data)
+  return data.passkey
 }
 
 /**
@@ -249,6 +303,7 @@ export async function signOut(): Promise<void> {
     // Ignore: there is no session left to end.
   } finally {
     await clearTokens()
+    await lockVault()
     await clearAllPending()
   }
 }
@@ -260,7 +315,7 @@ export async function getProfile(): Promise<Models.Profile> {
 /** The user's key set, or null when they have not created a vault yet. */
 export async function getUserKeys(): Promise<Models.UserKeys | null> {
   try {
-    const res = await request<Envelope<Models.UserKeys>>('/api/v1/keys')
+    const res = await request<Envelope<Models.UserKeys>>('/v1/keys')
     return res.data
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null
@@ -287,7 +342,7 @@ const BillingOverviewShape = z.looseObject({
  */
 export async function getBilling(): Promise<Models.BillingOverview | null> {
   try {
-    const res = await request<Envelope<Models.BillingOverview>>('/api/v1/billing')
+    const res = await request<Envelope<Models.BillingOverview>>('/v1/billing')
     if (!BillingOverviewShape.safeParse(res?.data).success) {
       throw new Error('The server sent billing in a form this extension cannot read.')
     }
@@ -307,7 +362,7 @@ export async function listPlans(): Promise<{ plans: Models.Plan[]; region?: 'USD
   try {
     const res = await request<
       Envelope<Models.Plan[]> & { metadata?: { currency?: 'USD' | 'IDR' } }
-    >('/api/v1/plans')
+    >('/v1/plans')
     return { plans: res.data, region: res.metadata?.currency }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return { plans: [] }
@@ -317,7 +372,7 @@ export async function listPlans(): Promise<{ plans: Models.Plan[]; region?: 'USD
 
 /** Starts a subscription to a recurring plan; it answers with where to pay. */
 export async function subscribe(planId: string): Promise<Models.Subscription> {
-  const res = await request<Envelope<Models.Subscription>>('/api/v1/billing/subscriptions', {
+  const res = await request<Envelope<Models.Subscription>>('/v1/billing/subscriptions', {
     method: 'POST',
     body: JSON.stringify({ plan_id: planId }),
   })
@@ -326,7 +381,7 @@ export async function subscribe(planId: string): Promise<Models.Subscription> {
 
 /** Starts the purchase of a one-time plan; it answers with where to pay. */
 export async function buy(planId: string): Promise<Models.Purchase> {
-  const res = await request<Envelope<Models.Purchase>>('/api/v1/billing/purchases', {
+  const res = await request<Envelope<Models.Purchase>>('/v1/billing/purchases', {
     method: 'POST',
     body: JSON.stringify({ plan_id: planId }),
   })
@@ -335,7 +390,7 @@ export async function buy(planId: string): Promise<Models.Purchase> {
 
 /** A freshly signed link to the customer portal, where a subscription is cancelled. */
 export async function getBillingPortal(): Promise<Models.BillingPortal> {
-  const res = await request<Envelope<Models.BillingPortal>>('/api/v1/billing/portal')
+  const res = await request<Envelope<Models.BillingPortal>>('/v1/billing/portal')
   return res.data
 }
 
@@ -358,7 +413,7 @@ export async function listActivity(
   offset: number
 ): Promise<{ rows: Models.Activity[]; total: number }> {
   const page = await request<ListEnvelope<Models.Activity>>(
-    `/api/v1/activity?limit=${PAGE_SIZE}&offset=${offset}`
+    `/v1/activity?limit=${PAGE_SIZE}&offset=${offset}`
   )
   return { rows: page.data, total: page.metadata.total ?? page.data.length }
 }
@@ -380,22 +435,22 @@ export async function listItemsPage(
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') query.set(key, String(value))
   }
-  const page = await request<ListEnvelope<Models.Item>>(`/api/v1/items?${query}`)
+  const page = await request<ListEnvelope<Models.Item>>(`/v1/items?${query}`)
   return { rows: page.data, total: page.metadata.total ?? page.data.length }
 }
 
 /** Every live item of the vault. */
 export function listItems(): Promise<Models.Item[]> {
-  return listAll('/api/v1/items')
+  return listAll('/v1/items')
 }
 
 /** The user's folders; their names are still encrypted. */
 export function listFolders(): Promise<Models.Folder[]> {
-  return listAll('/api/v1/folders')
+  return listAll('/v1/folders')
 }
 
 export async function createItem(body: ItemCreateRequest): Promise<Models.Item> {
-  const res = await request<Envelope<Models.Item>>('/api/v1/items', {
+  const res = await request<Envelope<Models.Item>>('/v1/items', {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -404,7 +459,7 @@ export async function createItem(body: ItemCreateRequest): Promise<Models.Item> 
 
 /** Rewrites an item's content; the API refuses a revision that is no longer current. */
 export async function updateItem(id: string, body: ItemUpdateRequest): Promise<Models.Item> {
-  const res = await request<Envelope<Models.Item>>(`/api/v1/items/${id}`, {
+  const res = await request<Envelope<Models.Item>>(`/v1/items/${id}`, {
     method: 'PUT',
     body: JSON.stringify(body),
   })
@@ -413,34 +468,34 @@ export async function updateItem(id: string, body: ItemUpdateRequest): Promise<M
 
 /** Every shared item, either way, with everyone who can open it (Cloud Edition). */
 export async function listShared(): Promise<Models.SharedItem[]> {
-  return (await request<Envelope<Models.SharedItem[]>>('/api/v1/sharing')).data
+  return (await request<Envelope<Models.SharedItem[]>>('/v1/sharing')).data
 }
 
 /** The devices signed in to the account, the most recently active first. */
 export async function listSessions(): Promise<Models.Device[]> {
-  return (await request<Envelope<Models.Device[]>>('/api/v1/sessions')).data
+  return (await request<Envelope<Models.Device[]>>('/v1/sessions')).data
 }
 
 /** Signs one of the other devices out. The current one signs out the usual way. */
 export async function revokeSession(id: string): Promise<void> {
-  await request(`/api/v1/sessions/${id}`, { method: 'DELETE' })
+  await request(`/v1/sessions/${id}`, { method: 'DELETE' })
 }
 
 /** Moves an item the caller owns to the trash; the web app restores it. */
 export async function trashItem(id: string): Promise<void> {
-  await request(`/api/v1/items/${id}`, { method: 'DELETE' })
+  await request(`/v1/items/${id}`, { method: 'DELETE' })
 }
 
 /** Records that the caller filled the item into a page just now. */
 export async function markItemUsed(id: string): Promise<void> {
-  await request(`/api/v1/items/${id}/used`, { method: 'PUT' })
+  await request(`/v1/items/${id}/used`, { method: 'PUT' })
 }
 
 /** The public key of the user with that email, or null when they have no vault. */
 export async function getPublicKey(email: string): Promise<Models.PublicKey | null> {
   try {
     const query = new URLSearchParams({ email })
-    const res = await request<Envelope<Models.PublicKey>>(`/api/v1/keys/public?${query}`)
+    const res = await request<Envelope<Models.PublicKey>>(`/v1/keys/public?${query}`)
     return res.data
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null
@@ -450,16 +505,16 @@ export async function getPublicKey(email: string): Promise<Models.PublicKey | nu
 
 /** Everyone an item is shared with, the owner included. */
 export async function listItemMembers(id: string): Promise<Models.ItemMember[]> {
-  const res = await request<Envelope<Models.ItemMember[]>>(`/api/v1/items/${id}/members`)
+  const res = await request<Envelope<Models.ItemMember[]>>(`/v1/items/${id}/members`)
   return res.data
 }
 
 /** Gives another user the item, with its key wrapped for them. */
 export async function shareItem(id: string, body: ItemShareRequest): Promise<void> {
-  await request(`/api/v1/items/${id}/members`, { method: 'POST', body: JSON.stringify(body) })
+  await request(`/v1/items/${id}/members`, { method: 'POST', body: JSON.stringify(body) })
 }
 
 /** Sets the caller's own folder and favorite flag for an item. */
 export async function setItemPlacement(id: string, body: ItemPlacementRequest): Promise<void> {
-  await request(`/api/v1/items/${id}/placement`, { method: 'PUT', body: JSON.stringify(body) })
+  await request(`/v1/items/${id}/placement`, { method: 'PUT', body: JSON.stringify(body) })
 }

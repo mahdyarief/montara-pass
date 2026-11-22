@@ -6,21 +6,21 @@ description: The parts of Montara Pass and how they talk to each other.
 ## Components
 
 ```
- browser ── /            ──►┐
-            /vault, …       │  static files of the web app (apps/app)
-                            ├─ server (apps/server) ──► PostgreSQL 18
- browser ── /api/v1/…   ──►│  the API
- extension ─ /api/v1/…  ──►┘
+ browser ── /            ──► web-ui (nginx, apps/web-ui)  static files of the web app
+            /vault, …           │
+ browser ── /v1/…   ──►     ├─ /api ──► api (apps/api) ──► PostgreSQL 18
+ extension ─ /v1/…  ──►     ┘
+ super user ─ admin domain ──► admin-ui (nginx) ─ /api ──► api
 ```
 
-One process answers on one origin. Every endpoint starts with `/api`; any
-other path is a file of the web app, or `index.html` for a route that exists
-only in the browser. In development the Vite dev server plays the first role
-and proxies `/api` to the Go server.
+The API answers on its own origin (e.g. `api.example.com`); the web app's and
+the admin panel's nginx each serve only their bundle, `index.html` for a
+route that exists only in the browser, and the browser calls the API
+cross-origin — development included. Each
+app is its own image; see [Docker](/getting-started/docker).
 
 - The **API** authenticates users and stores what clients send. It validates
-  sizes and shapes, enforces who may touch which item, and never decrypts. In
-  production the same process also serves the web app's static files.
+  sizes and shapes, enforces who may touch which item, and never decrypts.
 - The **web app** is the full client: it creates the vault, manages folders,
   items, sharing and the trash.
 - The **extension** reads the same vault and fills logins into pages. It
@@ -43,11 +43,11 @@ into something readable.
 
 ## Server layout
 
-`apps/server` follows the [gofi](https://github.com/masb0ymas/gofi) structure:
+`apps/api` follows the [gofi](https://github.com/masb0ymas/gofi) structure:
 
 | Path | Role |
 | --- | --- |
-| `cmd/api` | The HTTP server: flags, database, Authula, the routes under `/api` and the static web app |
+| `cmd/api` | The HTTP server: flags, database, Authula and the routes under `/v1` |
 | `cmd/migrate` | The migration CLI |
 | `internal/handlers` | One handler per resource; reads the request, calls a repository |
 | `internal/repositories` | SQL, one repository per table group |
@@ -56,12 +56,9 @@ into something readable.
 | `internal/models` | Row types |
 | `migrations` | SQL files, embedded in the binary |
 
-The web app is served from `./public`, relative to the working directory. When
-that folder is missing, as under `go run`, the server serves the API only.
-
 ## Web app layout
 
-Everything lives under `apps/app/src`.
+Everything lives under `apps/web-ui/src`.
 
 | Path | Role |
 | --- | --- |
@@ -71,13 +68,19 @@ Everything lives under `apps/app/src`.
 | `components/{ui,block,layout}` | Primitives, feature blocks and page chrome |
 | `config/env.ts` | The `VITE_*` variables, validated once |
 
-The code both clients need lives in `packages/shared` (`@montara-pass/shared`):
+The code the clients share lives in `packages/shared` (`@montara-pass/shared`),
+used by the web app, the admin panel and the extension. A file that one app
+needs stays in that app; one that two need moves here:
 
 | Path | Role |
 | --- | --- |
 | `crypto` | Key derivation, AES-GCM, RSA-OAEP and the vault operations built on them |
 | `api/models`, `api/dtos` | The API models and their zod schemas |
 | `auth/totp`, `password`, `validation`, `constants` | TOTP, password generation and health, shared validation and constants |
+| `auth/token-storage` | The token cookies, under each app's own names (`createTokenStorage`) |
+| `item`, `plan`, `vault-export`, `vault-import` | How an item reads and saves, billing constants, the export file |
+| `types/api`, `cn` | The API's response envelopes; Tailwind class merging |
+| `react/*` | Form contexts, `checked`, `submitForm`, `useFieldErrors`, `useIsMobile`, the query client. `react`, `@tanstack/react-form` and `@tanstack/react-query` are peer dependencies: each app pins the same versions and dedupes them, or the contexts would not be the app's |
 
 The extension still borrows a few UI components from the web app through its
-`@/` alias, which points at `apps/app/src`.
+`@/` alias, which points at `apps/web-ui/src`.

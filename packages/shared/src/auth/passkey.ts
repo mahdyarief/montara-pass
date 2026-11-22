@@ -1,7 +1,7 @@
 import { fromBase64, randomBytes, toBase64, utf8Encode } from '../crypto/encoding'
 
 /*
- * Passkeys on the Montara Pass account (apps/server cmd/api/passkey.go and
+ * Passkeys on the Montara Pass account (apps/api cmd/api/passkey.go and
  * internal/handlers/passkey.go): the browser side of signing in with one,
  * registering one, and asking one for its PRF output, which unlocks the vault
  * (crypto/vault.ts). The server sends WebAuthn options as JSON, binary fields

@@ -5,9 +5,12 @@
 #   - a semver tag (v1.2.3) publishes 1.2.3, 1.2 and latest
 #   - a manual run publishes the short commit SHA, plus any tag you pass in
 #
-# Images, named <product>/<edition>:
-#   ghcr.io/<owner>/montara-pass/cloud      the Go API serving the web app (apps/server + apps/app), Cloud Edition
-#   ghcr.io/<owner>/montara-pass/community  the same, Community Edition: no sign-up, no sharing
+# Images, one per app (deploy/docker-compose.yml runs them together):
+#   ghcr.io/<owner>/montara-pass/api                 the Go API (apps/api/deploy), Cloud Edition
+#   ghcr.io/<owner>/montara-pass/api-community       the same, Community Edition: no sign-up, no sharing
+#   ghcr.io/<owner>/montara-pass/web-ui              the web app on nginx, proxying /api (apps/web-ui/deploy)
+#   ghcr.io/<owner>/montara-pass/web-ui-community    the same, Community Edition
+#   ghcr.io/<owner>/montara-pass/admin-ui            the admin panel on nginx, proxying /api (apps/admin-ui/deploy)
 
 name: Release
 
@@ -43,13 +46,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both install from the workspace lockfile, so they build from the root.
-          - image: montara-pass/cloud
-            file: apps/server/Dockerfile
+          # The API is its own Go module and builds from apps/api; the UIs
+          # install from the workspace lockfile, so they build from the root.
+          - image: montara-pass/api
+            context: apps/api
+            file: apps/api/deploy/Dockerfile
             edition: cloud
-          - image: montara-pass/community
-            file: apps/server/Dockerfile
+          - image: montara-pass/api-community
+            context: apps/api
+            file: apps/api/deploy/Dockerfile
             edition: community
+          - image: montara-pass/web-ui
+            context: .
+            file: apps/web-ui/deploy/Dockerfile
+            edition: cloud
+          - image: montara-pass/web-ui-community
+            context: .
+            file: apps/web-ui/deploy/Dockerfile
+            edition: community
+          - image: montara-pass/admin-ui
+            context: .
+            file: apps/admin-ui/deploy/Dockerfile
+            edition: cloud
+            app-name: Montara Pass Admin
 
     steps:
       - name: Checkout
@@ -80,21 +99,24 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           platforms: ${{ env.PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Vite bakes the VITE_* values into the web app inside the server
-          # image, APP_VERSION goes into the Go binary and EDITION into both.
-          # VITE_API_URL stays empty for the usual setup, where
-          # the server serves the app itself: set the repo Variable only when
-          # the API lives on another origin than the UI.
+          # APP_VERSION goes into the Go binary, EDITION into the API and the
+          # web app alike, and the VITE_* values into the UI bundles; each
+          # image reads only the arguments it declares. The browser calls the
+          # API on its own origin, so the production images need the repo
+          # Variable VITE_API_URL set to it (e.g. https://api.montarapass.com);
+          # empty builds a bundle that calls same-origin /api.
           build-args: |
-            VITE_APP_NAME=${{ vars.VITE_APP_NAME || 'Montara Pass' }}
+            VITE_APP_NAME=${{ matrix.app-name || vars.VITE_APP_NAME || 'Montara Pass' }}
             VITE_API_URL=${{ vars.VITE_API_URL || '' }}
+            # The widget is bound to the Cloud domains; self-hosted images get none.
+            VITE_TURNSTILE_SITE_KEY=${{ matrix.edition != 'community' && vars.VITE_TURNSTILE_SITE_KEY || '' }}
             APP_VERSION=${{ github.ref_name }}
-            EDITION=${{ matrix.edition || 'cloud' }}
+            EDITION=${{ matrix.edition }}
           push: true
           # One cache scope per image, or the builds evict each other.
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -112,22 +134,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # The version in package.json's packageManager.
+          bun-version-file: package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter @montara-pass/web...
+        run: bun install --frozen-lockfile --filter @montara-pass/main-web
 
       # vinext-cloudflare builds, then deploys the Worker described in
-      # apps/web/cloudflare.config.ts with the cf CLI.
+      # apps/main-web/cloudflare.config.ts with the cf CLI.
       - name: Build & Deploy
-        run: pnpm deploy:web
+        run: bun run deploy:main-web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -142,22 +166,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # The version in package.json's packageManager.
+          bun-version-file: package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter @montara-pass/docs...
+        run: bun install --frozen-lockfile --filter @montara-pass/docs
 
       # cf builds the TanStack Start Worker with Vite, then deploys it as
       # described in apps/docs/cloudflare.config.ts.
       - name: Build & Deploy
-        run: pnpm deploy:docs
+        run: bun run deploy:docs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

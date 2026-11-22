@@ -36,21 +36,42 @@ export const SetupVaultFormSchema = z
     path: ['confirm_password'],
   })
 
-export const ChangeMasterPasswordFormSchema = z
+/**
+ * Changing the master password. The server asks for the account password too:
+ * an access token alone must not be enough to replace the one wrapped copy of
+ * the vault key. An account without one (Google or OIDC only) gives none.
+ */
+export const changeMasterPasswordFormSchema = (hasAccountPassword = true) =>
+  z
+    .object({
+      account_password: hasAccountPassword ? requiredString('account password') : z.string(),
+      current_password: requiredString('current master password'),
+      master_password: masterPassword('new master password'),
+      confirm_password: requiredString('confirmation'),
+    })
+    .refine((value) => value.master_password === value.confirm_password, {
+      message: 'The confirmation does not match the new master password.',
+      path: ['confirm_password'],
+    })
+
+export type ChangeMasterPasswordFormDto = z.infer<ReturnType<typeof changeMasterPasswordFormSchema>>
+
+/**
+ * Exporting or importing the vault: the master password again, then the
+ * passphrase the file is sealed with, typed twice.
+ */
+export const TransferFormSchema = z
   .object({
-    // The server asks for it too: an access token alone must not be enough
-    // to replace the one wrapped copy of the vault key.
-    account_password: requiredString('account password'),
-    current_password: requiredString('current master password'),
-    master_password: masterPassword('new master password'),
-    confirm_password: requiredString('confirmation'),
+    master_password: requiredString('master password'),
+    passphrase: masterPassword('passphrase'),
+    confirm_passphrase: requiredString('confirmation'),
   })
-  .refine((value) => value.master_password === value.confirm_password, {
-    message: 'The confirmation does not match the new master password.',
-    path: ['confirm_password'],
+  .refine((value) => value.passphrase === value.confirm_passphrase, {
+    message: 'The confirmation does not match the passphrase.',
+    path: ['confirm_passphrase'],
   })
 
-export type ChangeMasterPasswordFormDto = z.infer<typeof ChangeMasterPasswordFormSchema>
+export type TransferFormDto = z.infer<typeof TransferFormSchema>
 
 export const FolderFormSchema = z.object({
   name: requiredString('name').max(100, 'The name must be at most 100 characters.'),
@@ -103,7 +124,7 @@ export const ItemEditFormSchema = ItemFormSchema.extend({
 export type ItemEditFormDto = z.infer<typeof ItemEditFormSchema>
 
 export const ShareFormSchema = z.object({
-  email: requiredString('email').email('email must be a valid email address'),
+  email: requiredString('email').email('email must be a valid email address').toLowerCase(),
   role: requiredEnum(SHARE_ROLES, 'role'),
 })
 
@@ -118,7 +139,7 @@ export type KDFRequest = {
   encrypted_vault_key: string
 }
 
-/** PUT /api/v1/keys: a new master password, with the account password. */
+/** PUT /v1/keys: a new master password, with the account password. */
 export type KDFUpdateRequest = KDFRequest & {
   password: string
 }
@@ -134,6 +155,7 @@ export type FolderRequest = {
 
 export type ItemCreateRequest = {
   type: string
+  cipher_version?: number
   encrypted_data: string
   encrypted_item_key: string
   folder_id?: string | null
@@ -142,6 +164,7 @@ export type ItemCreateRequest = {
 
 export type ItemUpdateRequest = {
   type?: string
+  cipher_version?: number
   encrypted_data: string
   revision: number
 }
@@ -158,6 +181,7 @@ export type ItemShareRequest = {
 }
 
 export type ItemRotateKeyRequest = {
+  cipher_version?: number
   encrypted_data: string
   revision: number
   member_keys: { user_id: string; encrypted_item_key: string }[]

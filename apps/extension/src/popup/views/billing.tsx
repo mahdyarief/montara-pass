@@ -1,6 +1,7 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { formatPrice } from '@montara-pass/shared/money'
+import { BILLING_NOTE, CURRENCIES, GATEWAY } from '@montara-pass/shared/plan'
 import {
   BILLING_STATUS,
   billingTerms,
@@ -39,18 +40,6 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 function open(url: string) {
   window.open(url, '_blank', 'noopener')
 }
-
-/** The tabs, and the currencies their plans are priced in. */
-const CURRENCIES = ['USD', 'IDR'] as const
-
-/** Who takes the payment, by the currency the plans are priced in. */
-const GATEWAY = { USD: 'Lemon Squeezy', IDR: 'BorderPay' } as const
-
-/** What each checkout leaves behind, under how billing works. */
-const BILLING_NOTE = {
-  USD: 'VAT and receipts are issued by Lemon Squeezy',
-  IDR: 'Paid by QRIS · no card stored',
-} as const
 
 /**
  * Billing, Cloud Edition only: the signed-in user's subscription and

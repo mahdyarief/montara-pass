@@ -1,0 +1,51 @@
+# Rendered by the nginx image's entrypoint: ${API_PUBLIC_URL} comes from the
+# container's environment. nginx's own $variables are left alone.
+
+# The scheme the visitor used: the proxy in front (Dokploy's Traefik) ends TLS
+# and says so in X-Forwarded-Proto; without one, the connection's own.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
+# HSTS only over https, as the API's helmet did: a year, subdomains included.
+map $forwarded_proto $hsts {
+    https   "max-age=31536000; includeSubDomains";
+    default "";
+}
+
+server {
+    listen 3000;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # The API lives on its own origin (the app's bundle calls it cross-origin):
+    # the CSP's connect-src allows it. Unset, the origin list is 'self' only.
+    set $api_origin "${API_PUBLIC_URL}";
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml application/wasm;
+
+    # Vite hashes these file names, so they can be cached for good.
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # A path with a file extension is a file: missing, it is a 404, not the
+    # app, as when the API served it.
+    location ~ \.[A-Za-z0-9]+$ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    # Every other path is a client route: hand it to the router. Never cached,
+    # so a new release shows on the next load.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}

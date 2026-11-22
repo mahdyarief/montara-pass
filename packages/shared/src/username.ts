@@ -15,7 +15,7 @@ const start = (name: string) => name.slice(0, name.length > 3 ? 2 : 1)
  * start: "9router" becomes "9r••••".
  */
 export function maskUsername(value: string): string {
-  if (!value) return value
+  if (typeof value !== 'string' || !value) return ''
 
   const at = value.lastIndexOf('@')
   const domain = value.slice(at + 1)

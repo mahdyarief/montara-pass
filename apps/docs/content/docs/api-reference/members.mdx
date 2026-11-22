@@ -9,7 +9,7 @@ flow these routes are part of.
 ## List members
 
 ```http
-GET /api/v1/items/:id/members
+GET /v1/items/:id/members
 ```
 
 Any member may look. The owner is in the list.
@@ -26,7 +26,7 @@ Any member may look. The owner is in the list.
 ## Share
 
 ```http
-POST /api/v1/items/:id/members
+POST /v1/items/:id/members
 ```
 
 ```json
@@ -45,7 +45,7 @@ key wrapped with the recipient's public key. Answers `201`.
 ### A paid plan
 
 On the hosted service, handing an item out is the one thing a plan pays for,
-so with `REQUIRE_PAID_SHARING=true` `POST /api/v1/items/:id/members` answers
+so with `REQUIRE_PAID_SHARING=true` `POST /v1/items/:id/members` answers
 `403` for a caller with no paid plan:
 
 ```json
@@ -67,7 +67,7 @@ account is not gated either: plans are kept to accounts with the `user` role.
 ## Change a role
 
 ```http
-PUT /api/v1/items/:id/members/:userId
+PUT /v1/items/:id/members/:userId
 ```
 
 ```json
@@ -79,7 +79,7 @@ Owner only.
 ## Remove a member
 
 ```http
-DELETE /api/v1/items/:id/members/:userId
+DELETE /v1/items/:id/members/:userId
 ```
 
 The owner may remove anyone but themselves. Any other member may remove only

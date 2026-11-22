@@ -1,5 +1,6 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { halves } from '@montara-pass/shared/password'
 import { passwordHealth } from '@montara-pass/shared/password'
 import { maskUsername } from '@montara-pass/shared/username'
 import { useMemo } from 'react'
@@ -56,19 +57,6 @@ function ReusedCard({ groups, onOpen }: { groups: VaultItem[][]; onOpen: (id: st
       ))}
     </div>
   )
-}
-
-/** Splits the groups in two, each half about as tall as the other. */
-function halves(groups: VaultItem[][]): [VaultItem[][], VaultItem[][]] {
-  const halfway = groups.reduce((sum, group) => sum + group.length + 1, 0) / 2
-  const left: VaultItem[][] = []
-  let rows = 0
-  for (const group of groups) {
-    if (rows >= halfway) break
-    left.push(group)
-    rows += group.length + 1
-  }
-  return [left, groups.slice(left.length)]
 }
 
 /**

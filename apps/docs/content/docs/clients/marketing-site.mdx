@@ -3,7 +3,7 @@ title: Marketing site
 description: The public website, deployed to Cloudflare Workers.
 ---
 
-`apps/web` is the public site. It runs on [vinext](https://vinext.dev), the
+`apps/main-web` is the public site. It runs on [vinext](https://vinext.dev), the
 Next.js App Router API on Vite, and is deployed as a Cloudflare Worker. It
 does not call the API.
 
@@ -23,24 +23,24 @@ The site follows the system theme and has a light, dark and system switch in
 the header.
 
 ```sh
-pnpm dev:web                                 # http://localhost:5174
-pnpm --filter @montara-pass/web run build
-pnpm --filter @montara-pass/web run start    # serve the build locally
+bun run dev:main-web                         # http://localhost:5173
+bun run --filter @montara-pass/main-web build
+bun run --filter @montara-pass/main-web start    # serve the build locally
 ```
 
 ## Deploy
 
-The Worker is described in `apps/web/cloudflare.config.ts`: its name, its
+The Worker is described in `apps/main-web/cloudflare.config.ts`: its name, its
 entrypoint, the compatibility date, the `ASSETS` binding and, under `domains`,
 the custom domains it is published to. Those domains must belong to zones on
 the Cloudflare account that deploys. There is no `wrangler.jsonc`.
 
 ```sh
-pnpm --filter @montara-pass/web exec cf auth login
-pnpm deploy:web
+cd apps/main-web && bunx cf auth login
+bun run deploy:main-web
 ```
 
-`pnpm deploy:web` builds and then deploys with Cloudflare's `cf` CLI. In CI
+`bun run deploy:main-web` builds and then deploys with Cloudflare's `cf` CLI. In CI
 the same command runs with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
 see [Releases](/operations/releases).
 

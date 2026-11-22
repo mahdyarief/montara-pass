@@ -1,49 +1,33 @@
 import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
 import { fillLogin } from '../../lib/autofill'
-import { hostOf } from '../../lib/origin'
-import { fillsSite } from '../../lib/site'
+import { hostOf, originOf } from '../../lib/origin'
+import { touchVault } from '../../lib/session'
+import { fillsSite, matchesSite } from '../../lib/site'
 import { lastUsedLabel } from '../../lib/usage'
 import {
   ArrowLeftIcon,
-  CardIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  CopyIcon,
   ExpandIcon,
   ExternalLinkIcon,
-  FolderIcon,
-  FolderMinusIcon,
   KeyIcon,
   LockIcon,
   LogOutIcon,
   MoreIcon,
-  PencilIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
-  ShareIcon,
   SortIcon,
-  TrashIcon,
-  UserIcon,
 } from '../icons'
-import { itemSubtitle, ItemTile } from '../item-tile'
+import { ItemTile } from '../item-tile'
 import { openFullScreen } from '../layout'
 import { UpdateButton } from '../update-button'
 import { useDismiss } from '../use-dismiss'
@@ -57,14 +41,8 @@ import {
 } from '../use-vault-items'
 import AddItem from './add-item'
 import ItemForm from './item-form'
+import { ItemsRowMenu, type RowMenu } from './items-row-menu'
 import ShareItem from './share-item'
-
-/** The open menu of a row: whose it is, where it hangs, and which of its two pages shows. */
-interface RowMenu {
-  id: string
-  style: CSSProperties
-  page: 'actions' | 'folders'
-}
 
 interface ItemsProps {
   keys: VaultKeys
@@ -73,31 +51,6 @@ interface ItemsProps {
   /** The session ended underneath the popup. */
   onSignedOut: () => void
   onSettings: () => void
-}
-
-/** What a row's menu offers to copy, for each kind of item. */
-function copyActions(item: VaultItem) {
-  const secret = item.secret!
-  switch (item.type) {
-    case 'login':
-      return [
-        { label: 'Copy username', Icon: UserIcon, value: secret.username, what: 'username' },
-        { label: 'Copy password', Icon: KeyIcon, value: secret.password, what: 'password' },
-      ]
-    case 'card':
-      return [
-        {
-          label: 'Copy card number',
-          Icon: CardIcon,
-          value: secret.card?.number,
-          what: 'card number',
-        },
-      ]
-    case 'contact':
-      return [{ label: 'Copy email', Icon: CopyIcon, value: secret.contact?.email, what: 'email' }]
-    default:
-      return [{ label: 'Copy note', Icon: CopyIcon, value: secret.notes, what: 'note' }]
-  }
 }
 
 export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings }: ItemsProps) {
@@ -176,10 +129,20 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
     if (!tab?.id || !item.secret) return
 
     try {
+      // Re-fetch the live tab right before injection so a cross-origin
+      // navigation after the popup opened cannot receive this login.
+      const current = await chrome.tabs.get(tab.id)
+      const expectedOrigin = originOf(current.url)
+      if (!expectedOrigin || !matchesSite(item.secret.url, current.url)) {
+        setNotice('This tab is no longer on the matching site')
+        return
+      }
+
+      void touchVault()
       const [injection] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: fillLogin,
-        args: [item.secret.username ?? '', item.secret.password ?? ''],
+        args: [item.secret.username ?? '', item.secret.password ?? '', expectedOrigin],
       })
 
       const filled = injection?.result
@@ -219,18 +182,6 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
               transformOrigin: 'bottom right',
             },
     })
-  }
-
-  /** Up and down walk the choices of the menu. */
-  const walkMenu = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-
-    const choices = [...e.currentTarget.querySelectorAll('button')]
-    const next =
-      choices.indexOf(document.activeElement as HTMLButtonElement) +
-      (e.key === 'ArrowDown' ? 1 : -1)
-    choices[(next + choices.length) % choices.length]?.focus()
   }
 
   /** Runs a menu choice that changes the vault, then says how it went. */
@@ -425,9 +376,9 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
         <ul className="items">
           {visible.map((item) => {
-            const isLogin = item.type === 'login'
+            const hasSite = item.type === 'login' || item.type === 'passkey'
             const name = item.secret!.name
-            const website = isLogin ? linkOf(item.secret!.url) : null
+            const website = hasSite ? linkOf(item.secret!.url) : null
 
             return (
               <li key={item.id}>
@@ -470,130 +421,19 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
       </main>
 
       {rowMenu && menuItem && (
-        <div
-          className="menu row-menu"
-          role="menu"
-          tabIndex={-1}
-          aria-label={`Actions for ${menuItem.secret!.name}`}
-          style={rowMenu.style}
-          ref={rowMenuRef}
-          onKeyDown={walkMenu}
-        >
-          {rowMenu.page === 'folders' ? (
-            <>
-              <button
-                role="menuitem"
-                className="menu-item"
-                onClick={() => setRowMenu({ ...rowMenu, page: 'actions' })}
-              >
-                <ArrowLeftIcon />
-                Back
-              </button>
-              <hr className="menu-rule" />
-              {folders.length === 0 && (
-                <p className="muted menu-note">No folders yet. Make one in the web app.</p>
-              )}
-              {folders.map((folder) => (
-                <button
-                  key={folder.id}
-                  role="menuitemradio"
-                  aria-checked={folder.id === menuItem.folder_id}
-                  className="menu-item"
-                  onClick={() => void place(menuItem, folder.id, `Moved to ${folder.name}`)}
-                >
-                  {folder.id === menuItem.folder_id ? <CheckIcon /> : <FolderIcon />}
-                  <span className="menu-label">{folder.name}</span>
-                </button>
-              ))}
-            </>
-          ) : (
-            <>
-              {copyActions(menuItem).map(({ label, Icon, value, what }) => (
-                <button
-                  key={what}
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={() => {
-                    setRowMenu(null)
-                    void copy(value, what)
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
-
-              <hr className="menu-rule" />
-              <button
-                role="menuitem"
-                className="menu-item"
-                onClick={() => setRowMenu({ ...rowMenu, page: 'folders' })}
-              >
-                <FolderIcon />
-                Move to folder
-                {/* It opens the list of folders rather than doing something. */}
-                <ChevronRightIcon className="menu-more" />
-              </button>
-              {menuItem.folder_id && (
-                <button
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={() => void place(menuItem, null, 'Removed from its folder')}
-                >
-                  <FolderMinusIcon />
-                  Remove from folder
-                </button>
-              )}
-
-              {menuItem.role !== 'viewer' && (
-                <button
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={() => {
-                    setRowMenu(null)
-                    setSub({ mode: 'edit', id: menuItem.id })
-                  }}
-                >
-                  <PencilIcon />
-                  Edit
-                </button>
-              )}
-
-              {/* Only the owner hands an item on, or throws it away. */}
-              {menuItem.role === 'owner' && (
-                <>
-                  {!COMMUNITY && (
-                    <button
-                      role="menuitem"
-                      className="menu-item"
-                      onClick={() => {
-                        setRowMenu(null)
-                        setSub({ mode: 'share', id: menuItem.id })
-                      }}
-                    >
-                      <ShareIcon />
-                      Share
-                    </button>
-                  )}
-                  <hr className="menu-rule" />
-                  <button
-                    role="menuitem"
-                    className="menu-item menu-danger"
-                    onClick={() =>
-                      void act(
-                        () => trashItem(menuItem.id),
-                        'Moved to the trash. The web app can restore it.'
-                      )
-                    }
-                  >
-                    <TrashIcon />
-                    Move to trash
-                  </button>
-                </>
-              )}
-            </>
-          )}
-        </div>
+        <ItemsRowMenu
+          rowMenu={rowMenu}
+          menuItem={menuItem}
+          rowMenuRef={rowMenuRef}
+          folders={folders}
+          setRowMenu={setRowMenu}
+          onCopy={(value, what) => void copy(value, what)}
+          onPlace={(item, folderId, done) => void place(item, folderId, done)}
+          onOpenSub={(mode, id) => setSub({ mode, id })}
+          onTrash={(item) =>
+            void act(() => trashItem(item.id), 'Moved to the trash. The web app can restore it.')
+          }
+        />
       )}
 
       {toast}

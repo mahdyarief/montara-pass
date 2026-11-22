@@ -11,10 +11,13 @@ export namespace Models {
   export type SignInData = import('./user').SignInData
   export type TokenPair = import('./user').TokenPair
   export type TotpSetup = import('./user').TotpSetup
+  export type SignInOptions = import('./user').SignInOptions
+  export type AuthorizeData = import('./user').AuthorizeData
   export type UserKeys = import('./vault').UserKeys
   export type PublicKey = import('./vault').PublicKey
   export type Folder = import('./vault').Folder
   export type Item = import('./vault').Item
+  export type ItemCounts = import('./vault').ItemCounts
   export type ItemRole = import('./vault').ItemRole
   export type ItemMember = import('./vault').ItemMember
   export type SharedItem = import('./vault').SharedItem

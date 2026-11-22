@@ -7,16 +7,16 @@ import {
   type ItemType,
 } from '@montara-pass/shared/constants/vault'
 import {
+  CURRENT_CIPHER_VERSION,
   cardFields,
   contactFields,
   encryptItemUpdate,
   encryptNewItem,
   keepUnedited,
-  toCard,
-  toContact,
-  type ItemSecret,
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
+import { toSecret } from '@montara-pass/shared/item'
+import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useStore } from '@tanstack/react-form'
 import { useState } from 'react'
@@ -24,7 +24,7 @@ import { useState } from 'react'
 import { ApiError, createItem, setItemPlacement, SignedOutError, updateItem } from '../../lib/api'
 import { fetchIcon } from '../../lib/icon'
 import { ItemEditFormSchema, type ItemEditFormDto } from '../../lib/schemas'
-import { checked, submit, useAppForm } from '../form'
+import { useAppForm } from '../form'
 
 /** Select value standing for "no folder". */
 const NO_FOLDER = ''
@@ -32,25 +32,6 @@ const NO_FOLDER = ''
 export interface FolderOption {
   id: string
   name: string
-}
-
-function toSecret(value: ItemEditFormDto): ItemSecret {
-  if (value.type === 'secure_note') {
-    return { name: value.name, notes: value.notes }
-  }
-  if (value.type === 'contact') {
-    return { name: value.name, contact: toContact(value.contact), notes: value.notes }
-  }
-  if (value.type === 'card') {
-    return { name: value.name, card: toCard(value.card), notes: value.notes }
-  }
-  return {
-    name: value.name,
-    username: value.username,
-    password: value.password,
-    url: value.url,
-    notes: value.notes,
-  }
 }
 
 interface ItemFormProps {
@@ -107,20 +88,27 @@ export default function ItemForm({
 
       try {
         const secret = keepUnedited(
-          {
-            ...toSecret(parsed),
-            // Only "hidden" is written down; a note is visible without it.
-            ...(parsed.type === 'secure_note' && !parsed.visible ? { visible: false } : {}),
-          },
+          toSecret(parsed),
           // What this form sets is not carried over from the old secret.
           item?.secret && { ...item.secret, visible: undefined }
         )
-        // A new login, a new site, or a site that had no icon last time.
-        if (parsed.type === 'login' && !secret.icon) secret.icon = await fetchIcon(secret.url)
+        // Only auto-fetch icons for items the caller owns (or is creating)
+        // when no icon (not even '') has been recorded yet.
+        if (
+          (parsed.type === 'login' || parsed.type === 'passkey') &&
+          (!item || item.role === 'owner') &&
+          secret.icon === undefined
+        ) {
+          secret.icon = await fetchIcon(secret.url)
+        }
 
         if (item) {
           await updateItem(item.id, {
-            encrypted_data: await encryptItemUpdate(keys, item, secret),
+            encrypted_data: await encryptItemUpdate(keys, item, secret, {
+              cipherVersion: CURRENT_CIPHER_VERSION,
+              type: item.type,
+            }),
+            cipher_version: CURRENT_CIPHER_VERSION,
             // The API refuses the write if someone else changed the item since.
             revision: item.revision,
           })
@@ -132,7 +120,7 @@ export default function ItemForm({
           const created = await createItem({
             type: parsed.type,
             folder_id: folderId,
-            ...(await encryptNewItem(keys, secret)),
+            ...(await encryptNewItem(keys, secret, parsed.type)),
           })
           onSaved(created.id)
         }
@@ -160,7 +148,7 @@ export default function ItemForm({
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(e.currentTarget, form)
+        void submitForm(e.currentTarget, form)
       }}
     >
       <header>
@@ -205,7 +193,7 @@ export default function ItemForm({
         )}
       />
 
-      {type === 'login' && (
+      {(type === 'login' || type === 'passkey') && (
         <>
           <form.AppField
             name="username"
@@ -218,17 +206,19 @@ export default function ItemForm({
             )}
           />
 
-          <form.AppField
-            name="password"
-            children={(field) => (
-              <field.PasswordField
-                label="Password"
-                placeholder="password"
-                autoComplete="off"
-                generate
-              />
-            )}
-          />
+          {type === 'login' && (
+            <form.AppField
+              name="password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Password"
+                  placeholder="password"
+                  autoComplete="off"
+                  generate
+                />
+              )}
+            />
+          )}
 
           <form.AppField
             name="url"

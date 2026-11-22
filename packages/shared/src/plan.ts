@@ -160,3 +160,15 @@ export function planOffer(plan: Models.Plan, price: string) {
   if (plan.discount_ends_at) parts.push(`offer ends ${formatDate(plan.discount_ends_at)}`)
   return parts.length ? parts.join(' · ') : null
 }
+
+/** The billing tabs, and the currencies their plans are priced in. */
+export const CURRENCIES = ['USD', 'IDR'] as const
+
+/** Who takes the payment, by the currency the plans are priced in. */
+export const GATEWAY = { USD: 'Lemon Squeezy', IDR: 'BorderPay' } as const
+
+/** What each checkout leaves behind, under how billing works. */
+export const BILLING_NOTE = {
+  USD: 'VAT and receipts are issued by Lemon Squeezy',
+  IDR: 'Paid by QRIS · no card stored',
+} as const

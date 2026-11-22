@@ -1,6 +1,6 @@
 import type { ISO8601DateString } from '../../types/time'
 
-/** The Authula user, as GET /api/v1/auth/me and the sign-in routes return it. */
+/** The Authula user, as GET /v1/auth/me and the sign-in routes return it. */
 export interface User {
   id: string
   name: string
@@ -17,7 +17,7 @@ export interface Session {
   expires_at: ISO8601DateString
 }
 
-/** A device signed in to the account: one of the user's live sessions (GET /api/v1/sessions). */
+/** A device signed in to the account: one of the user's live sessions (GET /v1/sessions). */
 export interface Device {
   id: string
   created_at: ISO8601DateString
@@ -30,7 +30,7 @@ export interface Device {
   current: boolean
 }
 
-/** A passkey on the account (GET /api/v1/passkeys). */
+/** A passkey on the account (GET /v1/passkeys). */
 export interface AccountPasskey {
   id: string
   created_at: ISO8601DateString
@@ -42,26 +42,48 @@ export interface AccountPasskey {
   last_used_at: ISO8601DateString | null
 }
 
-/** Body of POST /api/v1/auth/passkey/sign-in: a sign-in, and the passkey's sealed vault key. */
+/** Body of POST /v1/auth/passkey/sign-in: a sign-in, and the passkey's sealed vault key. */
 export interface PasskeySignInData extends SignInData {
   passkey: { id: string; encrypted_vault_key: string | null }
 }
 
-/** Body of POST /api/v1/auth/passkey/options and data of POST /api/v1/passkeys/register/begin. */
+/** Body of POST /v1/auth/passkey/options and data of POST /v1/passkeys/register/begin. */
 export interface PasskeyCeremony {
   ceremony: string
   options: { publicKey: Record<string, unknown> }
 }
 
-/** Body of GET /api/v1/auth/me. Authula's routes answer without the data envelope. */
+/** Body of GET /v1/auth/me. Authula's routes answer without the data envelope. */
 export interface Profile {
   user: User
   session: Session
   /** Whether signing in asks for a code from an authenticator app. GET /me only. */
   totp_enabled?: boolean
+  /** The IANA zone the clock shows, the same in the web app and the extension. GET /me only. */
+  time_zone?: string
+  /**
+   * Whether the account confirms account changes with its account password.
+   * False for one without (Google or OIDC only), and for every account while
+   * DISABLE_PASSWORD_LOGIN is on: a recent sign-in stands for it. GET /me only.
+   */
+  has_password?: boolean
 }
 
-/** Body of POST /api/v1/auth/token/refresh. */
+/** Body of GET /v1/auth/sign-in-options: the redirect sign-ins this server offers. */
+export interface SignInOptions {
+  /** False while DISABLE_PASSWORD_LOGIN leaves Google, OIDC and passkeys as the ways in. */
+  password: boolean
+  google: boolean
+  /** The admin panel's OIDC sign-in, and what its button says; null when off. */
+  admin_oidc: { name: string } | null
+}
+
+/** Body of GET /v1/auth/oauth2/authorize/{provider}: where the browser goes next. */
+export interface AuthorizeData {
+  auth_url: string
+}
+
+/** Body of POST /v1/auth/token/refresh. */
 export interface TokenPair {
   access_token: string
   refresh_token: string
@@ -83,7 +105,7 @@ export interface SignInData extends Profile, Partial<TokenPair> {
 }
 
 /**
- * Body of POST /api/v1/auth/totp/enable. It takes effect once a code from the
+ * Body of POST /v1/auth/totp/enable. It takes effect once a code from the
  * secret in totp_uri is sent to POST /totp/verify with totp_token.
  */
 export interface TotpSetup {

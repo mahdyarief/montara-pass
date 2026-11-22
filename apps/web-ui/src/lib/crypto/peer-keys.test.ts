@@ -1,0 +1,220 @@
+import type { Models } from '@montara-pass/shared/api/models'
+
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+
+if (typeof globalThis.window === 'undefined') {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      location: {
+        origin: 'https://pass.example.com',
+        protocol: 'https:',
+        pathname: '/vault',
+        assign() {},
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+  })
+}
+if (typeof globalThis.document === 'undefined') {
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      cookie: '',
+      head: { appendChild: () => {} },
+      createElement: () => ({ appendChild: () => {} }),
+      createTextNode: () => ({}),
+      getElementsByTagName: () => [{ appendChild: () => {} }],
+      addEventListener: () => {},
+    },
+  })
+}
+
+const {
+  createUserKeys,
+  CURRENT_CIPHER_VERSION,
+  decryptItem,
+  encryptItemUpdate,
+  encryptNewItem,
+  publicKeyFingerprint,
+  rotateItemKey,
+} = await import('@montara-pass/shared/crypto/vault')
+const { getPinnedPeerFingerprint, pinPeerFingerprint, verifyPeerPublicKey, verifyRotationPeers } =
+  await import('./peer-keys')
+
+let prevWindowDescriptor: PropertyDescriptor | undefined
+let storage = new Map<string, string>()
+
+beforeEach(() => {
+  prevWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  storage = new Map()
+  const prevWindow = (globalThis as { window?: Record<string, unknown> }).window ?? {}
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      ...prevWindow,
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value)
+        },
+        removeItem: (key: string) => {
+          storage.delete(key)
+        },
+        clear: () => {
+          storage.clear()
+        },
+      },
+    },
+  })
+})
+
+afterEach(() => {
+  if (prevWindowDescriptor) {
+    Object.defineProperty(globalThis, 'window', prevWindowDescriptor)
+  }
+})
+
+describe('peer public key TOFU pinning and local owner key rotation (SEC-02, SEC-06, SEC-15)', () => {
+  test('TOFU pins are scoped per owner, detect key changes, and expose fingerprints', async () => {
+    const peerA1 = await createUserKeys('peer-a-master-password-1')
+    const peerA2 = await createUserKeys('peer-a-master-password-2')
+
+    const pub1: Models.PublicKey = {
+      user_id: 'peer-1',
+      email: 'peer@example.com',
+      public_key: peerA1.request.public_key,
+    }
+    const pub2: Models.PublicKey = {
+      user_id: 'peer-1',
+      email: 'peer@example.com',
+      public_key: peerA2.request.public_key,
+    }
+
+    const expectedFp1 = await publicKeyFingerprint(pub1.public_key)
+    const expectedFp2 = await publicKeyFingerprint(pub2.public_key)
+    expect(expectedFp1).not.toBe(expectedFp2)
+
+    const first = await verifyPeerPublicKey('owner-1', pub1)
+    expect(first.status).toBe('new')
+    expect(first.fingerprint).toBe(expectedFp1)
+
+    pinPeerFingerprint('owner-1', pub1.user_id, first.fingerprint)
+    expect(getPinnedPeerFingerprint('owner-1', pub1.user_id)).toBe(expectedFp1)
+    // Scoped per current user: owner-2 has no pin for peer-1 yet.
+    expect(getPinnedPeerFingerprint('owner-2', pub1.user_id)).toBeNull()
+
+    const matched = await verifyPeerPublicKey('owner-1', pub1)
+    expect(matched.status).toBe('matched')
+    expect(matched.fingerprint).toBe(expectedFp1)
+
+    const changed = await verifyPeerPublicKey('owner-1', pub2)
+    expect(changed.status).toBe('changed')
+    if (changed.status === 'changed') {
+      expect(changed.previousFingerprint).toBe(expectedFp1)
+      expect(changed.fingerprint).toBe(expectedFp2)
+    }
+  })
+
+  test('verifyRotationPeers excludes owner self-lookup and flags changed remaining peers', async () => {
+    const peerOld = await createUserKeys('peer-old-master-password')
+    const peerNew = await createUserKeys('peer-new-master-password')
+    const oldFp = await publicKeyFingerprint(peerOld.request.public_key)
+    pinPeerFingerprint('owner-1', 'peer-keep', oldFp)
+
+    const members: Models.ItemMember[] = [
+      { user_id: 'owner-1', email: 'owner@example.com', name: 'Owner', role: 'owner' },
+      { user_id: 'peer-remove', email: 'gone@example.com', name: 'Gone', role: 'viewer' },
+      { user_id: 'peer-keep', email: 'keep@example.com', name: 'Keep', role: 'editor' },
+    ]
+    const lookedUp: string[] = []
+
+    const checks = await verifyRotationPeers('owner-1', members, 'peer-remove', async (email) => {
+      lookedUp.push(email)
+      return {
+        user_id: 'peer-keep',
+        email,
+        public_key: peerNew.request.public_key,
+      }
+    })
+
+    // Never fetches the owner's own key or the removed member's key from the server.
+    expect(lookedUp).toEqual(['keep@example.com'])
+    expect(checks).toHaveLength(1)
+    expect(checks[0].status).toBe('changed')
+  })
+
+  test('rotateItemKey uses owner localKeys and emits cipher_version 2; create/update use v2 AAD', async () => {
+    const owner = await createUserKeys('owner-master-password-123')
+    const peer = await createUserKeys('peer-master-password-123')
+    const attacker = await createUserKeys('attacker-master-password')
+
+    const secret = { name: 'GitHub', username: 'alice', password: 'secret-value' }
+    const created = await encryptNewItem(owner.keys, secret, 'login')
+    expect(created.cipher_version).toBe(CURRENT_CIPHER_VERSION)
+
+    const item: Models.Item = {
+      id: '11111111-1111-4111-8111-111111111111',
+      type: 'login',
+      cipher_version: created.cipher_version,
+      encrypted_data: created.encrypted_data,
+      encrypted_item_key: created.encrypted_item_key,
+      folder_id: null,
+      favorite: false,
+      role: 'owner',
+      revision: 1,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+
+    expect(await decryptItem(owner.keys, item)).toEqual(secret)
+    // Tampering item.type must fail v2 AAD authentication.
+    await expect(decryptItem(owner.keys, { ...item, type: 'secure_note' })).rejects.toThrow()
+
+    const updatedCiphertext = await encryptItemUpdate(
+      owner.keys,
+      item,
+      { ...secret, name: 'GitHub Updated' },
+      { cipherVersion: CURRENT_CIPHER_VERSION, type: item.type }
+    )
+    const updatedItem = {
+      ...item,
+      encrypted_data: updatedCiphertext,
+      cipher_version: CURRENT_CIPHER_VERSION,
+    }
+    expect((await decryptItem(owner.keys, updatedItem)).name).toBe('GitHub Updated')
+
+    // Even if server members omit owner or try substituting owner's public key,
+    // passing localKeys ensures the owner's wrapped key uses owner.keys.publicKey.
+    const rotated = await rotateItemKey(
+      updatedItem,
+      { ...secret, name: 'GitHub Rotated' },
+      [
+        { user_id: 'owner-1', email: 'owner@example.com', public_key: attacker.request.public_key },
+        { user_id: 'peer-1', email: 'peer@example.com', public_key: peer.request.public_key },
+      ],
+      { user_id: 'owner-1', publicKey: owner.keys.publicKey }
+    )
+
+    expect(rotated.cipher_version).toBe(CURRENT_CIPHER_VERSION)
+    const ownerEntry = rotated.member_keys.find((m) => m.user_id === 'owner-1')!
+    const peerEntry = rotated.member_keys.find((m) => m.user_id === 'peer-1')!
+
+    const rotatedForOwner: Models.Item = {
+      ...updatedItem,
+      cipher_version: rotated.cipher_version!,
+      encrypted_data: rotated.encrypted_data,
+      encrypted_item_key: ownerEntry.encrypted_item_key,
+    }
+    const rotatedForPeer: Models.Item = {
+      ...rotatedForOwner,
+      encrypted_item_key: peerEntry.encrypted_item_key,
+    }
+
+    expect((await decryptItem(owner.keys, rotatedForOwner)).name).toBe('GitHub Rotated')
+    expect((await decryptItem(peer.keys, rotatedForPeer)).name).toBe('GitHub Rotated')
+    // Attacker's substituted server key cannot decrypt the owner's rotated entry.
+    await expect(decryptItem(attacker.keys, rotatedForOwner)).rejects.toThrow()
+  })
+})

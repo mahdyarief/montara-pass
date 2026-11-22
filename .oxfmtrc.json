@@ -17,7 +17,7 @@
     "**/.wrangler/",
     "**/next-env.d.ts",
     "**/*.tsbuildinfo",
-    "pnpm-lock.yaml",
+    "bun.lock",
     "CHANGELOG.md",
     "graft/",
     ".claude/",

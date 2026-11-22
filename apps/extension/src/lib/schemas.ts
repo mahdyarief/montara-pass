@@ -6,9 +6,9 @@ import { originOf, serverAllowed } from './origin'
 
 // The schemas of the extension's own forms. Sign-in, unlock, sharing and the
 // item form use the web app's, so both check the same things in the same
-// words (apps/app/src/lib/api/dtos).
+// words (apps/web-ui/src/lib/api/dtos).
 
-/** `pnpm watch`: the API and the web app run apart, each with its own URL. */
+/** `bun run watch`: the API and the web app run apart, each with its own URL. */
 const DEV = import.meta.env.MODE === 'development'
 
 const NOT_A_URL = DEV

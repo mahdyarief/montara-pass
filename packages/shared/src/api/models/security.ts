@@ -1,9 +1,9 @@
 import type { ISO8601DateString } from '../../types/time'
 
-// Security (apps/server internal/models/ip_block.go): the API's blocked IPs,
+// Security (apps/api internal/models/ip_block.go): the API's blocked IPs,
 // recorded automatically after repeated failures and by a super user's hand.
 
-/** The role of the signed-in user, as GET /api/v1/me/role answers it. */
+/** The role of the signed-in user, as GET /v1/me/role answers it. */
 export interface MeRole {
   role: 'user' | 'super_user'
 }
