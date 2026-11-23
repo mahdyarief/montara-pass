@@ -72,7 +72,7 @@ bundle.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_API_URL` | none | The API's public origin (e.g. `https://api.example.com`), baked into the bundle and called cross-origin. `http://localhost:8080` in development; the local API's `CORS_ALLOWED_ORIGINS` must list the app's origin. |
+| `VITE_API_URL` | none | Development only: the local API's origin (`http://localhost:8080`), called cross-origin; the local API's `CORS_ALLOWED_ORIGINS` must list the app's origin. The images ignore it and read `API_PUBLIC_URL` at container start. |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI. |
 
 ## Browser extension

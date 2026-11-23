@@ -45,20 +45,21 @@ docker run --rm --env-file apps/api/.env \
 ## Web app
 
 ```sh
-docker build -f apps/web-ui/deploy/Dockerfile \
-  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/cloud/web .
+docker build -f apps/web-ui/deploy/Dockerfile -t montara-pass/cloud/web .
 docker run --rm -p 3000:3000 -e API_PUBLIC_URL=https://api.example.com montara-pass/cloud/web
 ```
 
 nginx serves the Vite bundle as a static site; nothing is proxied. The API
-lives on its own origin, baked into the bundle as `VITE_API_URL` at build
-time, and the browser calls it cross-origin — the API's
-`CORS_ALLOWED_ORIGINS` must list the app's origin, and the page's
-Content-Security-Policy allows the API's origin for requests (`connect-src`),
-taken from `API_PUBLIC_URL` at container start.
+lives on its own origin and the browser calls it cross-origin — the API's
+`CORS_ALLOWED_ORIGINS` must list the app's origin. The bundle takes that
+origin from `API_PUBLIC_URL` at container start (nginx serves it as
+`/config.js`), so one image works on any domain; unset, it calls the page's
+own origin. The page's Content-Security-Policy allows the same origin for
+requests (`connect-src`).
 
 | Path | Answered by |
 | --- | --- |
+| `/config.js` | the API's origin from `API_PUBLIC_URL`, never cached |
 | `/assets/…` | the static bundle, cached for a year (the names are hashed) |
 | another path with a file extension | the file, or a `404` |
 | anything else | `index.html`, so client routes survive a reload |
@@ -72,13 +73,11 @@ HSTS when the request came in over `https` (`X-Forwarded-Proto`).
 | `EDITION` | `cloud` | Must match the API image's. Tag a `community` build `montara-pass/community/web` |
 | `VITE_APP_NAME` | `Montara Pass` | Name shown in the UI |
 | `VITE_TURNSTILE_SITE_KEY` | empty | Cloudflare Turnstile's public site key; empty shows no widget |
-| `VITE_API_URL` | empty | The API's public origin, called cross-origin. Empty means the page's own — for a deploy that serves both from one origin |
 
 ## Admin panel
 
 ```sh
-docker build -f apps/admin-ui/deploy/Dockerfile \
-  --build-arg VITE_API_URL=https://api.example.com -t montara-pass/cloud/admin .
+docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/cloud/admin .
 docker run --rm -p 3001:3001 -e API_PUBLIC_URL=https://api.example.com montara-pass/cloud/admin
 ```
 
@@ -111,7 +110,7 @@ extension call it cross-origin.
 
 `API_PUBLIC_URL` must be the public `https://` origin of the `api` domain:
 sign-in emails, the Google and OIDC callbacks and the billing webhooks are
-built from it, and both UI images bake it in as `VITE_API_URL`.
+built from it, and both UI containers read it at start as the API's origin.
 `CORS_ALLOWED_ORIGINS` lists the `web-ui` and `admin-ui` origins — the
 browsers' calls and the OAuth `redirect_to` are refused without them.
 
