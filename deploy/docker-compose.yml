@@ -71,7 +71,7 @@ services:
       SUPER_USER: ${SUPER_USER:-}
       # The API's public https origin (the `api` service's domain): auth
       # emails link to it, and the Google, OIDC and webhook callbacks land on
-      # it. The UIs' VITE_API_URL is built from the same value.
+      # it. The UIs read the same value at container start.
       AUTH_BASE_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin, e.g. https://api.example.com}
       # Required by the Cloud Edition, which refuses to start without them;
       # the Community Edition may leave both empty.
@@ -134,9 +134,6 @@ services:
       dockerfile: apps/web-ui/deploy/Dockerfile
       args:
         VITE_APP_NAME: ${VITE_APP_NAME:-Montara Pass}
-        # The API's public origin, baked into the bundle: the browser calls
-        # the API cross-origin. Must match the api service's AUTH_BASE_URL.
-        VITE_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
         # Cloudflare Turnstile's public site key, matching TURNSTILE_SECRET;
         # empty shows no widget.
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
@@ -144,8 +141,9 @@ services:
         EDITION: ${EDITION:-cloud}
     restart: unless-stopped
     environment:
-      # Only the CSP's connect-src reads it, so the API may be fetched.
-      API_PUBLIC_URL: ${API_PUBLIC_URL}
+      # The API origin the bundle calls (served as /config.js) and the CSP's
+      # connect-src. Must match the api service's AUTH_BASE_URL.
+      API_PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
     expose:
       - '3000'
 
@@ -155,10 +153,9 @@ services:
       dockerfile: apps/admin-ui/deploy/Dockerfile
       args:
         VITE_APP_NAME: ${ADMIN_APP_NAME:-Montara Pass Admin}
-        VITE_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
     restart: unless-stopped
     environment:
-      API_PUBLIC_URL: ${API_PUBLIC_URL}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL to the API's public origin}
     expose:
       - '3001'
 

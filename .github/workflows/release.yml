@@ -115,13 +115,10 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # APP_VERSION goes into the Go binary, EDITION into the API and the
           # web app alike, and the VITE_* values into the UI bundles; each
-          # image reads only the arguments it declares. The browser calls the
-          # API on its own origin, so the production images need the repo
-          # Variable VITE_API_URL set to it (e.g. https://api.montarapass.com);
-          # empty builds a bundle that calls same-origin /api.
+          # image reads only the arguments it declares. The API's origin is
+          # not built in: the UI images read API_PUBLIC_URL at container start.
           build-args: |
             VITE_APP_NAME=${{ matrix.app-name || vars.VITE_APP_NAME || 'Montara Pass' }}
-            VITE_API_URL=${{ vars.VITE_API_URL || '' }}
             # The widget is bound to the Cloud domains; self-hosted images get none.
             VITE_TURNSTILE_SITE_KEY=${{ matrix.edition != 'community' && vars.VITE_TURNSTILE_SITE_KEY || '' }}
             APP_VERSION=${{ github.ref_name }}

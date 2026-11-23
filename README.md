@@ -5,8 +5,8 @@ Bun monorepo.
 | Path             | Stack                                  | Deploy                      |
 | ---------------- | -------------------------------------- | --------------------------- |
 | `apps/api`       | Go, Fiber v3, PostgreSQL, golang-migrate | Docker (`apps/api/deploy/Dockerfile`), the API only |
-| `apps/web-ui`    | Vite SPA, TanStack Router, React 19    | nginx image (`apps/web-ui/deploy/Dockerfile`), calls the API on its own origin (bundle built with `VITE_API_URL`) |
-| `apps/admin-ui`  | Vite SPA, TanStack Router, React 19    | nginx image (`apps/admin-ui/deploy/Dockerfile`), calls the API on its own origin (bundle built with `VITE_API_URL`) |
+| `apps/web-ui`    | Vite SPA, TanStack Router, React 19    | nginx image (`apps/web-ui/deploy/Dockerfile`), calls the API on its own origin (`API_PUBLIC_URL` at container start) |
+| `apps/admin-ui`  | Vite SPA, TanStack Router, React 19    | nginx image (`apps/admin-ui/deploy/Dockerfile`), calls the API on its own origin (`API_PUBLIC_URL` at container start) |
 | `apps/extension` | Browser extension (Manifest V3), WXT + React | Load `dist/chrome` or `dist/firefox` |
 | `apps/main-web`    | vinext on Cloudflare Workers           | `cf` / `vinext-cloudflare deploy` |
 | `apps/docs`   | TanStack Start, Fumadocs on Cloudflare Workers | `cf deploy` |
@@ -117,7 +117,7 @@ structured as `src/routes` plus `src/components/{ui,block,layout}`, `config`,
 `data`, `hooks`, `lib` and `types`. It talks to the Go API with a bearer token.
 
 The API lives on its own origin (`api.`): in development Vite proxies `/v1` to
-the API, and in production the bundle calls `VITE_API_URL` cross-origin, so
+the API, and in production the bundle calls `API_PUBLIC_URL` cross-origin, so
 `CORS_ALLOWED_ORIGINS` lists the UI origins. The app's nginx image
 (`apps/web-ui/deploy`) serves the bundle only, with a fallback to `index.html`
 for client routes.
@@ -205,8 +205,8 @@ docker build -f apps/admin-ui/deploy/Dockerfile -t montara-pass/cloud/admin .
 The API is its own Go module, so it builds from `apps/api`; the UIs install
 from the workspace lockfile and build from the root. The API answers only
 under `/v1`, on its own domain (`api.`); each UI is nginx serving its
-bundle, with the API's origin baked in as `VITE_API_URL` at build time, so
-the browser calls the API cross-origin (`CORS_ALLOWED_ORIGINS` lists the UI
+bundle, with the API's origin read from `API_PUBLIC_URL` at container start
+(served as `/config.js`), so the browser calls the API cross-origin (`CORS_ALLOWED_ORIGINS` lists the UI
 origins).
 `--build-arg EDITION=community` on the API and the web UI builds the Community
 Edition (`montara-pass/community/api`, `montara-pass/community/web`): one
@@ -263,8 +263,8 @@ workflows in `.github/workflows`:
    `apps/main-web` and `apps/docs` to Cloudflare Workers.
 
 It needs the repository secrets `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`. The repository variable `VITE_API_URL` is optional:
-set it only when the web app is hosted on another origin than the API.
+`CLOUDFLARE_ACCOUNT_ID`. The UI images carry no API origin: set
+`API_PUBLIC_URL` on their containers.
 
 **React Doctor** comments on pull requests and scans `main`; it is advisory
 and never fails a check.

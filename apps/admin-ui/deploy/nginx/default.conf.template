@@ -23,6 +23,15 @@ server {
     # the CSP's connect-src allows it. Unset, the origin list is 'self' only.
     set $api_origin "${API_PUBLIC_URL}";
 
+    # The API's origin for the bundle, read at container start, so one image
+    # works on any domain. Unset, the bundle calls the page's own origin.
+    location = /config.js {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache";
+        default_type application/javascript;
+        return 200 'window.API_PUBLIC_URL = "$api_origin";';
+    }
+
     gzip on;
     gzip_types text/css application/javascript application/json image/svg+xml;
 
