@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.17.0](https://github.com/montara-project/montara-pass/compare/v2.16.0...v2.17.0) (2026-11-23)
+
+### Bug Fixes
+
+* **deploy:** read the API origin from API_PUBLIC_URL at container start ([80a6eaa](https://github.com/montara-project/montara-pass/commit/80a6eaa57df6fcbab6fc7bd7eed8ee0c17f00770))
+* **extension:** open profile and web app at the app URL, not the server URL ([a0d8227](https://github.com/montara-project/montara-pass/commit/a0d8227c8f1aa6e79fa733288ecea53e5cda33fa))
+
 ## [2.16.0](https://github.com/montara-project/montara-pass/compare/v2.15.0...v2.16.0) (2026-11-22)
 
 ### Bug Fixes
