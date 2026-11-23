@@ -45,8 +45,8 @@ const SITE_URL = 'https://montarapass.com'
 const DOCS_URL = 'https://docs.montarapass.com'
 
 /**
- * The two origins a valid server form stands for. A released build knows one
- * server, which also serves the web app.
+ * The two origins a valid server form stands for. The API and the web app
+ * have their own origins, so a self-hosted server gives both.
  */
 function originsOf(value: {
   selfHosted: boolean
@@ -56,8 +56,7 @@ function originsOf(value: {
 }) {
   const dev = DEV && value.devMode
   const apiOrigin = dev || value.selfHosted ? originOf(value.apiUrl)! : DEFAULT_SETTINGS.apiUrl
-  if (dev) return { apiOrigin, appOrigin: originOf(value.appUrl)! }
-  if (value.selfHosted) return { apiOrigin, appOrigin: apiOrigin }
+  if (dev || value.selfHosted) return { apiOrigin, appOrigin: originOf(value.appUrl)! }
   return { apiOrigin, appOrigin: DEFAULT_SETTINGS.appUrl }
 }
 
@@ -343,6 +342,24 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
                   <input id="set-api" value={DEFAULT_SETTINGS.apiUrl} disabled readOnly />
                 )}
               </label>
+
+              {selfHosted && (
+                <label className="set-row set-field" htmlFor="set-app-url">
+                  <span className="set-text">
+                    Web app URL
+                    <span className="muted">Where profile and the web app links open</span>
+                  </span>
+                  <form.AppField
+                    name="appUrl"
+                    children={(field) => (
+                      <field.Input
+                        id="set-app-url"
+                        placeholder={DEV ? 'http://localhost:3000' : 'https://app.example.com'}
+                      />
+                    )}
+                  />
+                </label>
+              )}
             </>
           )}
 

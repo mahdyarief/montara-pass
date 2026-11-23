@@ -18,8 +18,8 @@ const NOT_HTTPS =
   'The server must use https: over http the account password and the session would cross the network unencrypted. Only a server on this computer (localhost) may use http.'
 
 /**
- * Where the extension finds its server. A released build asks for one URL,
- * and only when it is self-hosted; a development build in dev mode asks for two.
+ * Where the extension finds its server: the API's URL and the web app's, asked
+ * for when it is self-hosted or, in a development build, in dev mode.
  */
 export const ServerFormSchema = z
   .object({
@@ -37,7 +37,7 @@ export const ServerFormSchema = z
         ctx.addIssue({ code: 'custom', path: ['apiUrl'], message: NOT_HTTPS })
       }
     }
-    if (dev && !originOf(value.appUrl)) {
+    if ((dev || value.selfHosted) && !originOf(value.appUrl)) {
       ctx.addIssue({ code: 'custom', path: ['appUrl'], message: NOT_A_URL })
     }
   })
