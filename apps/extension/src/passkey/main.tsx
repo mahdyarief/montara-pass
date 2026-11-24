@@ -90,7 +90,7 @@ function PasskeyChoice({
   onWorking: (working: boolean) => void
   onLocked: () => void
 }) {
-  const { items, error } = useVaultItems(keys, onLocked)
+  const { items, error } = useVaultItems(keys, onLocked, { backfillIcons: false })
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const working = useRef(false)
@@ -149,13 +149,14 @@ function PasskeyChoice({
         finish({ credential })
       } else {
         const made = await createPasskey(request, rpId, origin)
+        const icon = await fetchIcon(origin, tab.favIconUrl)
         const encrypted = await encryptNewItem(
           keys,
           {
             name: rpId,
             username: request.user?.name,
             url: origin,
-            icon: await fetchIcon(origin, tab.favIconUrl),
+            ...(icon !== undefined ? { icon } : {}),
             passkey: made.passkey,
           },
           'passkey'

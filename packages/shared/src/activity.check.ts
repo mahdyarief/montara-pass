@@ -37,6 +37,14 @@ assert.equal(
   'You deleted a login for good'
 )
 assert.equal(
+  describeActivity(row({ action: 'item_deleted', item_type: 'authenticator' }), 'me'),
+  'You deleted an authenticator for good'
+)
+assert.equal(
+  describeActivity(row({ action: 'item_created', item_type: 'authenticator' }), 'me', 'GitHub'),
+  'You created GitHub'
+)
+assert.equal(
   describeActivity(row({ action: 'item_shared', subject: ana, role: 'viewer' }), 'me', 'GitHub'),
   'You shared GitHub with Ana as viewer'
 )

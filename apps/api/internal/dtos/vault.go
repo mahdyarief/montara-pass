@@ -45,7 +45,7 @@ const (
 	maxImportItems = 100
 
 	defaultCipherVersion = 1
-	maxCipherVersion     = math.MaxInt16
+	maxCipherVersion     = 2
 	maxRevision          = math.MaxInt32
 	// The account password's limit (see authula.go).
 	maxAccountPasswordLen = 128
@@ -185,6 +185,27 @@ type ItemImportBody struct {
 
 func (dto ItemImportBody) Validate(v *validator.MapValidator) {
 	v.Field("items").Required()
+	v.Check("items", func(dict map[string]interface{}) (string, bool) {
+		items, ok := dict["items"].([]interface{})
+		if !ok {
+			return "", true
+		}
+		for i, raw := range items {
+			item, ok := raw.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			cv, exists := item["cipher_version"]
+			if !exists || cv == nil {
+				continue
+			}
+			n, ok := cv.(float64)
+			if !ok || n != math.Trunc(n) || n < 1 || n > float64(maxCipherVersion) {
+				return fmt.Sprintf("items[%d].cipher_version must be an integer between 1 and %d", i, maxCipherVersion), false
+			}
+		}
+		return "", true
+	})
 }
 
 // CheckItems validates the list the map validator cannot reach into.

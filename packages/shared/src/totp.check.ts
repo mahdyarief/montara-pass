@@ -5,9 +5,14 @@
 import assert from 'node:assert/strict'
 
 // By address, so Node finds the file without the bundler's resolution.
-const { formatTotpCode, parseOtpauth, totpCode, totpRemaining } = (await import(
-  new URL('./totp.ts', import.meta.url).href
-)) as typeof import('./totp')
+const {
+  currentTotpCode,
+  formatTotpCode,
+  parseOtpauth,
+  parseScannedOtpauth,
+  totpCode,
+  totpRemaining,
+} = (await import(new URL('./totp.ts', import.meta.url).href)) as typeof import('./totp')
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
@@ -83,6 +88,26 @@ assert.equal(bare?.secret, 'JBSWY3DPEHPK3PXP')
 assert.equal(bare?.issuer, '')
 assert.equal(bare?.account, '')
 
+// Hyphenated algorithms and empty optional parameters normalize to canonical defaults.
+assert.equal(
+  parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=SHA-1')?.algorithm,
+  'SHA1'
+)
+assert.equal(
+  parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=sha-256')?.algorithm,
+  'SHA256'
+)
+assert.equal(
+  parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=SHA-512')?.algorithm,
+  'SHA512'
+)
+const emptyParams = parseOtpauth(
+  'otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=&digits=&period=&encoder='
+)
+assert.equal(emptyParams?.algorithm, 'SHA1')
+assert.equal(emptyParams?.digits, 6)
+assert.equal(emptyParams?.period, 30)
+
 // What is not a TOTP secret.
 assert.equal(parseOtpauth(''), null)
 assert.equal(parseOtpauth('JBSWY3DP'), null, 'too short')
@@ -91,8 +116,54 @@ assert.equal(parseOtpauth('otpauth://hotp/a?secret=JBSWY3DPEHPK3PXP&counter=1'),
 assert.equal(parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=MD5'), null)
 assert.equal(parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=4'), null)
 assert.equal(parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&period=0'), null)
+assert.equal(parseOtpauth('otpauth://totp/a?secret=JBSWY3DP+EHPK3PXP'), null, 'literal + in secret')
+assert.equal(parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&encoder=steam'), null)
+assert.equal(parseOtpauth('otpauth://totp:1234/a?secret=JBSWY3DPEHPK3PXP'), null, 'port rejected')
+assert.equal(parseOtpauth('otpauth://user@totp/a?secret=JBSWY3DPEHPK3PXP'), null, 'user rejected')
+assert.equal(
+  parseOtpauth('otpauth://user:pass@totp/a?secret=JBSWY3DPEHPK3PXP'),
+  null,
+  'userinfo rejected'
+)
 assert.equal(parseOtpauth('otpauth://totp/a'), null)
 assert.equal(parseOtpauth(42 as unknown as string), null)
+
+// Scanned QR codes require an otpauth:// URI; bare keys are rejected.
+assert.equal(
+  parseScannedOtpauth('  otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP  ')?.secret,
+  'JBSWY3DPEHPK3PXP'
+)
+assert.equal(parseScannedOtpauth('JBSWY3DPEHPK3PXP'), null)
+assert.equal(parseScannedOtpauth('https://example.com'), null)
+assert.equal(parseScannedOtpauth(null), null)
+assert.equal(parseScannedOtpauth(undefined), null)
+
+// 7-digit codes, non-30s periods, and 64-bit counters >= 2**32 (high 32-bit word non-zero).
+const sevenDigit = parseOtpauth('otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&digits=7&period=45')
+assert.ok(sevenDigit)
+const highCounter = 2 ** 32 + 7
+const highCounterNow = highCounter * 45 * 1000
+const expectedHighCode = await (async () => {
+  const secretBytes = new Uint8Array([0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x21, 0xde, 0xad, 0xbe, 0xef])
+  const msg = new Uint8Array([0, 0, 0, 1, 0, 0, 0, 7])
+  const k = await crypto.subtle.importKey(
+    'raw',
+    secretBytes,
+    { name: 'HMAC', hash: 'SHA-1' },
+    false,
+    ['sign']
+  )
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, msg))
+  const off = mac[mac.length - 1] & 0x0f
+  const bin = ((mac[off] & 0x7f) << 24) | (mac[off + 1] << 16) | (mac[off + 2] << 8) | mac[off + 3]
+  return String(bin % 10 ** 7).padStart(7, '0')
+})()
+assert.equal(await totpCode(sevenDigit, highCounterNow), expectedHighCode)
+assert.equal(await totpCode(sevenDigit, highCounterNow), expectedHighCode)
+const liveSeven = await currentTotpCode(sevenDigit.uri)
+assert.match(String(liveSeven), /^\d{7}$/)
+assert.equal(await currentTotpCode('invalid'), undefined)
+assert.equal(await currentTotpCode(undefined), undefined)
 
 // The countdown, and how a code reads.
 assert.equal(totpRemaining(30, 0), 30)

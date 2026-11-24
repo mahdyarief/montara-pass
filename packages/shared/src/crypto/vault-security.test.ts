@@ -492,4 +492,45 @@ describe('vault security regressions', () => {
       /parallelism/
     )
   })
+
+  test('authenticator item:v2:authenticator AAD binding and totp schema check', async () => {
+    const alice = await createUserKeys('alice-master-password-mfa')
+    const authSecret = {
+      name: 'GitHub',
+      username: 'alice@example.com',
+      totp: 'otpauth://totp/GitHub:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30',
+      url: 'https://github.com',
+    }
+    const created = await encryptNewItem(alice.keys, authSecret, 'authenticator')
+    const authItem = toItem('auth-1', 'alice', created, 1, 'authenticator')
+    expect(await decryptItem(alice.keys, authItem)).toEqual(authSecret)
+    await expect(decryptItem(alice.keys, { ...authItem, type: 'login' })).rejects.toThrow()
+
+    const itemKey = randomBytes(AES_KEY_LENGTH)
+    const aes = await importAesKey(itemKey)
+    const badData = toBase64(
+      await seal(
+        aes,
+        utf8Encode(JSON.stringify({ name: 'BadAuth', totp: 12345 })),
+        utf8Encode('item:v2:authenticator')
+      )
+    )
+    const badWrapped = toBase64(
+      new Uint8Array(
+        await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, alice.keys.publicKey, itemKey)
+      )
+    )
+    await expect(
+      decryptItem(
+        alice.keys,
+        toItem(
+          'bad-auth',
+          'alice',
+          { encrypted_data: badData, encrypted_item_key: badWrapped, cipher_version: 2 },
+          1,
+          'authenticator'
+        )
+      )
+    ).rejects.toThrow()
+  })
 })

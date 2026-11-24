@@ -1,6 +1,5 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { brandOf } from '@montara-pass/shared/brands'
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
@@ -18,14 +17,14 @@ import {
   keepUnedited,
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
-import { toSecret } from '@montara-pass/shared/item'
+import { scannedTotpFields, toSecret } from '@montara-pass/shared/item'
 import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useStore } from '@tanstack/react-form'
 import { useState } from 'react'
 
 import { ApiError, createItem, setItemPlacement, SignedOutError, updateItem } from '../../lib/api'
-import { fetchIcon } from '../../lib/icon'
+import { fetchIcon, shouldFetchItemIcon } from '../../lib/icon'
 import { ItemEditFormSchema, type ItemEditFormDto } from '../../lib/schemas'
 import { useAppForm } from '../form'
 import { TotpImageScan } from '../totp'
@@ -99,14 +98,9 @@ export default function ItemForm({
         )
         // Only auto-fetch icons for items the caller owns (or is creating)
         // when no icon (not even '') has been recorded yet.
-        if (
-          (parsed.type === 'login' ||
-            parsed.type === 'passkey' ||
-            parsed.type === 'authenticator') &&
-          (!item || item.role === 'owner') &&
-          secret.icon === undefined
-        ) {
-          secret.icon = await fetchIcon(secret.url)
+        if (shouldFetchItemIcon(parsed.type, secret, item?.role)) {
+          const icon = await fetchIcon(secret.url)
+          if (icon !== undefined) secret.icon = icon
         }
 
         if (item) {
@@ -273,19 +267,15 @@ export default function ItemForm({
 
           <TotpImageScan
             onScan={(totp) => {
-              form.setFieldValue('totp', totp.uri)
-              // The site names itself and the account: kept unless typed already.
-              if (!form.getFieldValue('name').trim() && totp.issuer) {
-                form.setFieldValue('name', totp.issuer)
-              }
-              if (!form.getFieldValue('username')?.trim() && totp.account) {
-                form.setFieldValue('username', totp.account)
-              }
-              // A known provider's site, for its icon and the Open button.
-              const domain = brandOf(totp.issuer)?.domain
-              if (!form.getFieldValue('url')?.trim() && domain) {
-                form.setFieldValue('url', `https://${domain}`)
-              }
+              const fields = scannedTotpFields(totp, {
+                name: form.getFieldValue('name'),
+                username: form.getFieldValue('username'),
+                url: form.getFieldValue('url'),
+              })
+              form.setFieldValue('totp', fields.totp)
+              if (fields.name !== undefined) form.setFieldValue('name', fields.name)
+              if (fields.username !== undefined) form.setFieldValue('username', fields.username)
+              if (fields.url !== undefined) form.setFieldValue('url', fields.url)
             }}
           />
         </>

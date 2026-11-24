@@ -9,14 +9,13 @@ import {
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
 import { errorMessage } from '@montara-pass/shared/string'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { FolderOption } from './views/item-form'
 
 import { getProfile, listFolders, listItems, SignedOutError, updateItem } from '../lib/api'
 import { copySecret } from '../lib/clipboard'
-import { fetchIcon } from '../lib/icon'
-import { hostOf } from '../lib/origin'
+import { fetchIcon, shouldFetchItemIcon } from '../lib/icon'
 
 interface VaultUser {
   name: string
@@ -51,24 +50,33 @@ export function useFolders(keys: VaultKeys): FolderOption[] {
  *
  * @param onSignedOut called when the session turns out to have ended
  */
-export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
+export function useVaultItems(
+  keys: VaultKeys,
+  onSignedOut: () => void,
+  options?: { backfillIcons?: boolean }
+) {
+  const backfillIcons = options?.backfillIcons ?? true
   const [items, setItems] = useState<VaultItem[] | null>(null)
   const [user, setUser] = useState<VaultUser | null>(null)
   const [error, setError] = useState('')
+  const controllerRef = useRef<AbortController | null>(null)
 
   // Logins saved before icons were kept, or in the web app, which cannot read
   // another site. Only the user's own: a shared login names a site somebody
   // else chose, and fetching it would be calling where they point.
   const addMissingIcons = useCallback(
-    async (list: VaultItem[]) => {
+    async (list: VaultItem[], signal: AbortSignal) => {
       for (const item of list) {
-        const { secret } = item
-        const hasSite =
-          item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator'
-        if (!hasSite || item.role !== 'owner') continue
-        if (!secret || secret.icon !== undefined || !hostOf(secret.url)) continue
+        if (signal.aborted) return
+        if (!shouldFetchItemIcon(item.type, item.secret, item.role)) continue
+        const secret = item.secret!
 
-        const withIcon = { ...secret, icon: await fetchIcon(secret.url) }
+        const icon = await fetchIcon(secret.url, undefined, signal)
+        if (signal.aborted) return
+        // Transient network/permission errors return undefined: leave icon unset to retry later.
+        if (icon === undefined) continue
+
+        const withIcon = { ...secret, icon }
         try {
           const saved = await updateItem(item.id, {
             encrypted_data: await encryptItemUpdate(keys, item, withIcon, {
@@ -78,6 +86,7 @@ export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
             cipher_version: CURRENT_CIPHER_VERSION,
             revision: item.revision,
           })
+          if (signal.aborted) return
           setItems(
             (current) =>
               current?.map((i) => (i.id === item.id ? { ...saved, secret: withIcon } : i)) ?? null
@@ -91,26 +100,32 @@ export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
   )
 
   const load = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
     setError('')
 
     try {
       const encrypted = await listItems()
+      if (controller.signal.aborted) return
       const decrypted = await Promise.all(
         encrypted.map(async (item) => ({
           ...item,
           secret: await decryptItem(keys, item).catch(() => null),
         }))
       )
+      if (controller.signal.aborted) return
       setItems(decrypted)
-      void addMissingIcons(decrypted)
+      if (backfillIcons) void addMissingIcons(decrypted, controller.signal)
     } catch (err) {
+      if (controller.signal.aborted) return
       if (err instanceof SignedOutError) {
         onSignedOut()
         return
       }
       setError(errorMessage(err, 'Could not load your vault'))
     }
-  }, [keys, onSignedOut, addMissingIcons])
+  }, [keys, onSignedOut, backfillIcons, addMissingIcons])
 
   useEffect(() => {
     void load()
@@ -118,6 +133,9 @@ export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
     void getProfile()
       .then((profile) => setUser({ name: profile.user.name, email: profile.user.email }))
       .catch(() => undefined)
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [load])
 
   return { items, user, error, load }
@@ -180,8 +198,12 @@ export function useVaultActions(load: () => Promise<void>, onSignedOut: () => vo
       setNotice(`This item has no ${label}`)
       return
     }
-    await copySecret(value)
-    setNotice(`${label[0].toUpperCase()}${label.slice(1)} copied`)
+    try {
+      await copySecret(value)
+      setNotice(`${label[0].toUpperCase()}${label.slice(1)} copied`)
+    } catch {
+      setNotice(`Could not copy ${label}`)
+    }
   }
 
   return { notice, setNotice, refreshing, refresh, act, copy }

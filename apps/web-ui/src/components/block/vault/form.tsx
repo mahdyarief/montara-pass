@@ -4,7 +4,6 @@ import {
   ItemEditFormSchema,
   type ItemEditFormDto,
 } from '@montara-pass/shared/api/dtos/vault/schema'
-import { brandOf } from '@montara-pass/shared/brands'
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
@@ -21,7 +20,7 @@ import {
   encryptNewItem,
   keepUnedited,
 } from '@montara-pass/shared/crypto/vault'
-import { toSecret } from '@montara-pass/shared/item'
+import { scannedTotpFields, toSecret } from '@montara-pass/shared/item'
 import { checked } from '@montara-pass/shared/react/form'
 import { useSelector } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
@@ -230,19 +229,15 @@ function ItemFieldsForm({
           <TotpScan
             disabled={readOnly}
             onScan={(totp) => {
-              form.setFieldValue('totp', totp.uri)
-              // The site names itself and the account: kept unless typed already.
-              if (!form.getFieldValue('name').trim() && totp.issuer) {
-                form.setFieldValue('name', totp.issuer)
-              }
-              if (!form.getFieldValue('username')?.trim() && totp.account) {
-                form.setFieldValue('username', totp.account)
-              }
-              // A known provider's site, for its icon and the Open button.
-              const domain = brandOf(totp.issuer)?.domain
-              if (!form.getFieldValue('url')?.trim() && domain) {
-                form.setFieldValue('url', `https://${domain}`)
-              }
+              const fields = scannedTotpFields(totp, {
+                name: form.getFieldValue('name'),
+                username: form.getFieldValue('username'),
+                url: form.getFieldValue('url'),
+              })
+              form.setFieldValue('totp', fields.totp)
+              if (fields.name !== undefined) form.setFieldValue('name', fields.name)
+              if (fields.username !== undefined) form.setFieldValue('username', fields.username)
+              if (fields.url !== undefined) form.setFieldValue('url', fields.url)
             }}
           />
         </>

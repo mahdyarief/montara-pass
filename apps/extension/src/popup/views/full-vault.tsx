@@ -517,7 +517,13 @@ export default function FullVault({
                           <span className="item-text">
                             <span className="item-name">{item.secret!.name}</span>
                             {item.type === 'authenticator' ? (
-                              <TotpCode uri={item.secret!.totp} />
+                              // The account it is for, masked, then the live code.
+                              <>
+                                {item.secret!.username && (
+                                  <span className="muted">{itemSubtitle(item)}</span>
+                                )}
+                                <TotpCode uri={item.secret!.totp} />
+                              </>
                             ) : (
                               <span className="muted">{itemSubtitle(item)}</span>
                             )}
@@ -615,6 +621,7 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
   const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
   const isAuthenticator = item.type === 'authenticator'
+  const setupKey = isAuthenticator ? parseOtpauth(secret.totp ?? '')?.secret : undefined
   const canEdit = item.role !== 'viewer'
   // A secure note marked not visible stays blurred until it is revealed.
   const hidesNote = isNote && secret.visible === false
@@ -789,7 +796,7 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
       )}
 
       {isAuthenticator && (
-        <FieldGroup title="Authenticator" count={3}>
+        <FieldGroup title="Authenticator" count={setupKey ? 3 : 2}>
           <div className="field">
             <dt>One-time code</dt>
             <dd>
@@ -838,21 +845,21 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
           </div>
 
           {/* The secret every code is made from: hidden until asked for. */}
-          <div className="field">
-            <dt>Setup key</dt>
-            <dd className={revealed ? 'mono' : undefined}>
-              {revealed ? (parseOtpauth(secret.totp ?? '')?.secret ?? 'None') : MASK}
-            </dd>
-            <button
-              className="icon-button"
-              aria-label={revealed ? 'Hide setup key' : 'Show setup key'}
-              aria-pressed={revealed}
-              title={revealed ? 'Hide setup key' : 'Show setup key'}
-              onClick={() => setRevealed((value) => !value)}
-            >
-              {revealed ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
+          {setupKey && (
+            <div className="field">
+              <dt>Setup key</dt>
+              <dd className={revealed ? 'mono' : undefined}>{revealed ? setupKey : MASK}</dd>
+              <button
+                className="icon-button"
+                aria-label={revealed ? 'Hide setup key' : 'Show setup key'}
+                aria-pressed={revealed}
+                title={revealed ? 'Hide setup key' : 'Show setup key'}
+                onClick={() => setRevealed((value) => !value)}
+              >
+                {revealed ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+          )}
         </FieldGroup>
       )}
 

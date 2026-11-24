@@ -25,7 +25,19 @@ assert.equal(maskUsername('x'), 'x••••')
 assert.equal(maskUsername('averyveryverylongname@mail.com'), 'av••••@mail.com')
 assert.equal(maskUsername('averyveryverylongname'), 'av••••')
 
+// Emoji surrogate pairs are sliced by Unicode code point, not UTF-16 units.
+assert.equal(maskUsername('🔒@mail.com'), '🔒••••@mail.com')
+assert.equal(maskUsername('🔒🔑🚀@mail.com'), '🔒••••@mail.com')
+assert.equal(maskUsername('🔒🔑🚀🌟@mail.com'), '🔒🔑••••@mail.com')
+assert.equal(maskUsername('🔒user'), '🔒u••••')
+assert.equal(maskUsername('🔒'), '🔒••••')
+
+// Leading and trailing whitespace is trimmed before masking.
+assert.equal(maskUsername(' alice@mail.com '), 'al••••@mail.com')
+assert.equal(maskUsername(' bob '), 'b••••')
+
 // Nothing to mask.
 assert.equal(maskUsername(''), '')
+assert.equal(maskUsername('   '), '')
 
 console.log('username: ok')

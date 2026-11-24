@@ -37,7 +37,23 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAllItems, useItem, useSharedItems } from '@/hooks/use-vault'
 import { queries } from '@/lib/api/queries'
 
-type SharedItem = VaultItem & { members: Models.ItemMember[] }
+type SharedItem = VaultItem & { members?: Models.ItemMember[] | null }
+
+/** Summarize unique other members and their editor/viewer role counts across shared items. */
+export function summarizeSharedMembers(items: readonly SharedItem[], meId: string | undefined) {
+  const ids = new Set<string>()
+  let editors = 0
+  let viewers = 0
+  for (const item of items) {
+    for (const member of item.members ?? []) {
+      if (member.user_id === meId) continue
+      ids.add(member.user_id)
+      if (member.role === 'editor') editors++
+      if (member.role === 'viewer') viewers++
+    }
+  }
+  return { people: ids.size, editors, viewers }
+}
 
 /** A count in the line above the list. */
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
@@ -50,12 +66,13 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** Who can open an item, as overlapping initials: three at most, then how many more. */
-function People({ members }: { members: Models.ItemMember[] }) {
-  const shown = members.slice(0, 3)
+export function People({ members }: { members?: Models.ItemMember[] | null }) {
+  const list = members ?? []
+  const shown = list.slice(0, 3)
   return (
     <span
       className="flex -space-x-1.5"
-      aria-label={members.map((m) => m.name || m.email).join(', ')}
+      aria-label={list.map((m) => m.name || m.email).join(', ')}
       role="img"
     >
       {shown.map((member) => (
@@ -72,9 +89,9 @@ function People({ members }: { members: Models.ItemMember[] }) {
           {initials(member.name || member.email)}
         </span>
       ))}
-      {members.length > shown.length && (
+      {list.length > shown.length && (
         <span className="bg-hover ring-panel inline-flex size-6 items-center justify-center rounded-full font-mono text-[9px] ring-2">
-          +{members.length - shown.length}
+          +{list.length - shown.length}
         </span>
       )}
     </span>
@@ -111,20 +128,7 @@ export default function Sharing() {
   const meId = profile?.user.id
 
   // Everyone else who can open your shared items, and the roles they hold.
-  const others = useMemo(() => {
-    const ids = new Set<string>()
-    let editors = 0
-    let viewers = 0
-    for (const item of items) {
-      for (const member of item.members) {
-        if (member.user_id === meId) continue
-        ids.add(member.user_id)
-        if (member.role === 'editor') editors++
-        if (member.role === 'viewer') viewers++
-      }
-    }
-    return { people: ids.size, editors, viewers }
-  }, [items, meId])
+  const others = useMemo(() => summarizeSharedMembers(items, meId), [items, meId])
 
   // The list's place: loading, the error, nothing shared yet, or the items.
   const renderList = () => {

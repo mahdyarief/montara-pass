@@ -15,13 +15,13 @@ func listRules(v *validator.MapValidator) {
 
 const (
 	defaultListLimit = 10
-	maxListLimit     = 100
+	maxListLimit     = 500
 	// maxSearchLen bounds the ILIKE term a public list endpoint will run.
 	maxSearchLen = 100
 )
 
 // clampPage is the shared pagination bounds: a missing or zero limit falls
-// back to 10, the limit never exceeds 100 and the offset is never negative.
+// back to 10, the limit never exceeds maxListLimit and the offset is never negative.
 func clampPage(offset, limit int) (int, int) {
 	if limit <= 0 {
 		limit = defaultListLimit

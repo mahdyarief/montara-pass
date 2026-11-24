@@ -181,6 +181,57 @@ function Strength({ password }: { password: string }) {
 
 const none = <span className="text-muted-foreground">None</span>
 
+function MaskedField({
+  label,
+  value,
+  maskedValue = MASK,
+  shown,
+  onToggle,
+  onCopy,
+  copyAlways = false,
+  mono = false,
+}: {
+  label: string
+  value: string | undefined
+  maskedValue?: string
+  shown: boolean
+  onToggle: () => void
+  onCopy?: () => void
+  copyAlways?: boolean
+  mono?: boolean
+}) {
+  const lower = label.toLowerCase()
+  const hasActions = Boolean(value) || (copyAlways && Boolean(onCopy))
+  return (
+    <Field
+      label={label}
+      mono={mono && Boolean(value)}
+      actions={
+        hasActions && (
+          <>
+            {value && (
+              <IconAction
+                label={shown ? `Hide ${lower}` : `Show ${lower}`}
+                pressed={shown}
+                onClick={onToggle}
+              >
+                {shown ? <IconEyeOff /> : <IconEye />}
+              </IconAction>
+            )}
+            {onCopy && (value || copyAlways) && (
+              <IconAction label={`Copy ${lower}`} onClick={onCopy}>
+                <IconCopy />
+              </IconAction>
+            )}
+          </>
+        )
+      }
+    >
+      {value ? (shown ? value : maskedValue) : none}
+    </Field>
+  )
+}
+
 interface ItemDetailProps {
   item: VaultItem
   folders: VaultFolder[]
@@ -221,6 +272,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
   const noteHidden = isNote && secret?.visible === false && !revealed
   // Only http(s) addresses become links.
   const website = linkOf(secret?.url)
+  const setupKey = isAuthenticator && secret?.totp ? parseOtpauth(secret.totp)?.secret : undefined
 
   const toggleFavorite = async () => {
     try {
@@ -408,34 +460,15 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
         <div className="flex flex-col gap-3">
           {(isLogin || isPasskey) && (
             <Section title="Credentials" count={1 + (isLogin ? 1 : 0) + (secret.passkey ? 1 : 0)}>
-              <Field
+              <MaskedField
                 label="Username"
-                actions={
-                  <>
-                    {secret.username && (
-                      <IconAction
-                        label={showUsername ? 'Hide username' : 'Show username'}
-                        pressed={showUsername}
-                        onClick={() => setShowUsername((value) => !value)}
-                      >
-                        {showUsername ? <IconEyeOff /> : <IconEye />}
-                      </IconAction>
-                    )}
-                    <IconAction
-                      label="Copy username"
-                      onClick={() => void copy(secret.username, 'username')}
-                    >
-                      <IconCopy />
-                    </IconAction>
-                  </>
-                }
-              >
-                {secret.username
-                  ? showUsername
-                    ? secret.username
-                    : maskUsername(secret.username)
-                  : none}
-              </Field>
+                value={secret.username}
+                maskedValue={secret.username ? maskUsername(secret.username) : undefined}
+                shown={showUsername}
+                onToggle={() => setShowUsername((value) => !value)}
+                onCopy={() => void copy(secret.username, 'username')}
+                copyAlways
+              />
 
               {isLogin && (
                 <Field
@@ -492,55 +525,27 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
                   </IconAction>
                 }
               >
-                <TotpCode uri={secret.totp} className="text-xl font-semibold" />
+                <TotpCode uri={secret.totp} className="text-xl font-semibold" live />
               </Field>
 
-              <Field
+              {/* Masked, like a login's username, until asked for. */}
+              <MaskedField
                 label="Account"
-                actions={
-                  secret.username && (
-                    <>
-                      <IconAction
-                        label={showUsername ? 'Hide account' : 'Show account'}
-                        pressed={showUsername}
-                        onClick={() => setShowUsername((value) => !value)}
-                      >
-                        {showUsername ? <IconEyeOff /> : <IconEye />}
-                      </IconAction>
-                      <IconAction
-                        label="Copy account"
-                        onClick={() => void copy(secret.username, 'account')}
-                      >
-                        <IconCopy />
-                      </IconAction>
-                    </>
-                  )
-                }
-              >
-                {/* Masked, like a login's username, until asked for. */}
-                {secret.username
-                  ? showUsername
-                    ? secret.username
-                    : maskUsername(secret.username)
-                  : none}
-              </Field>
+                value={secret.username}
+                maskedValue={secret.username ? maskUsername(secret.username) : undefined}
+                shown={showUsername}
+                onToggle={() => setShowUsername((value) => !value)}
+                onCopy={() => void copy(secret.username, 'account')}
+              />
 
               {/* The secret every code is made from: hidden until asked for. */}
-              <Field
+              <MaskedField
                 label="Setup key"
+                value={setupKey}
+                shown={revealed}
+                onToggle={() => setRevealed((value) => !value)}
                 mono={revealed}
-                actions={
-                  <IconAction
-                    label={revealed ? 'Hide setup key' : 'Show setup key'}
-                    pressed={revealed}
-                    onClick={() => setRevealed((value) => !value)}
-                  >
-                    {revealed ? <IconEyeOff /> : <IconEye />}
-                  </IconAction>
-                }
-              >
-                {revealed ? (parseOtpauth(secret.totp ?? '')?.secret ?? none) : MASK}
-              </Field>
+              />
             </Section>
           )}
 

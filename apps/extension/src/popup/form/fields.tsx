@@ -149,7 +149,7 @@ export function PasswordField({
             <button
               type="button"
               className="icon-button"
-              aria-label={shown ? 'Hide password' : 'Show password'}
+              aria-label={`${shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
               aria-pressed={shown}
               onClick={() => setShown((value) => !value)}
             >

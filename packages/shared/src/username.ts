@@ -5,8 +5,11 @@
 /** A run of four, whatever the length: the mask does not tell how long it was. */
 const MASK = '••••'
 
-/** The start a masked name keeps: two characters, one when it is short. */
-const start = (name: string) => name.slice(0, name.length > 3 ? 2 : 1)
+/** The start a masked name keeps: two code points, one when it is short. */
+const start = (name: string) => {
+  const chars = [...name]
+  return chars.slice(0, chars.length > 3 ? 2 : 1).join('')
+}
 
 /**
  * The username as a list shows it, enough to tell one account from another.
@@ -15,10 +18,12 @@ const start = (name: string) => name.slice(0, name.length > 3 ? 2 : 1)
  * start: "9router" becomes "9r••••".
  */
 export function maskUsername(value: string): string {
-  if (typeof value !== 'string' || !value) return ''
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
 
-  const at = value.lastIndexOf('@')
-  const domain = value.slice(at + 1)
-  const isEmail = at > 0 && domain.includes('.') && !/\s/.test(value)
-  return isEmail ? `${start(value.slice(0, at))}${MASK}@${domain}` : `${start(value)}${MASK}`
+  const at = trimmed.lastIndexOf('@')
+  const domain = trimmed.slice(at + 1)
+  const isEmail = at > 0 && domain.includes('.') && !/\s/.test(trimmed)
+  return isEmail ? `${start(trimmed.slice(0, at))}${MASK}@${domain}` : `${start(trimmed)}${MASK}`
 }

@@ -11,6 +11,23 @@ headings and no HTML, so a `##` line would show literally. It holds 3000
 characters. AMO shows what is pasted there on the add-on's Version history
 page, and Firefox shows it in the Release Notes tab of `about:addons`.
 
+## 2.17.0 (2026-11-23)
+
+**Fixed**
+
+- **Profile and Open web app open the web app on a self-hosted server.**
+  They opened the server's API address instead, which shows no page.
+  **Server settings** now asks a self-hosted server for its **Web app
+  URL** too (e.g. `https://app.example.com`), and those links open there.
+
+**Also**
+
+- Already on a self-hosted server? Open **Server settings** once and set
+  **Web app URL**: until then it holds the API's address.
+- Montara Pass Cloud needs nothing: its addresses are built in.
+- The permissions the add-on asks for are unchanged, so updating does not
+  ask again.
+
 ## 2.15.0 (2026-11-22)
 
 **New**

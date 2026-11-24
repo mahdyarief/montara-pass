@@ -14,6 +14,7 @@ import (
 	"montara-pass/api/internal/app"
 	"montara-pass/api/internal/config"
 	"montara-pass/api/internal/handlers"
+	"montara-pass/api/internal/lib"
 	"montara-pass/api/internal/lib/apperr"
 	"montara-pass/api/internal/middlewares"
 	"montara-pass/api/internal/models"
@@ -23,14 +24,16 @@ import (
 // api.example.com), so no path prefix separates it from a web app.
 const v1Prefix = "/v1"
 
-// Request budgets per minute. Per IP: tight on the auth routes, loose on the
-// rest of the API. Per email address on the auth routes, and per IP on the
-// lookup that tells whether an address has an account.
+// Request budgets per minute. Tight per IP on unauthenticated auth-guessing
+// routes, NAT-safe per IP on session/refresh routes and the public /v1 safety
+// ceiling, and per authenticated user ID on /v1 endpoints.
 const (
-	authRateLimit      = 30
-	authEmailRateLimit = 10
-	apiRateLimit       = 120
-	publicKeyRateLimit = 20
+	authRateLimit        = 30
+	authSessionRateLimit = 600
+	authEmailRateLimit   = 10
+	apiRateLimit         = 120
+	apiIPRateLimit       = 1200
+	publicKeyRateLimit   = 20
 	// Registering a passkey checks the account password.
 	passkeyRegisterRateLimit = 10
 )
@@ -67,20 +70,65 @@ var guessPaths = []string{
 	v1Prefix + "/passkeys/register/begin",
 }
 
+func isAuthSessionPath(path string) bool {
+	trimmed := strings.TrimSuffix(path, "/")
+	return trimmed == authBasePath+"/me" || trimmed == authBasePath+"/token/refresh"
+}
+
+func isAbuseLimitPath(path string) bool {
+	return path == v1Prefix+"/passkeys/register/begin" || path == v1Prefix+"/keys/public"
+}
+
 // failedAttempt reports whether a request counts against its IP: a wrong
-// password, code or sign-in link, or running into a rate limiter. An expired
-// access token's 401 elsewhere is a client refreshing, not guessing.
+// password, code or sign-in link, or running into an unauthenticated or
+// abuse-guarded rate limiter. Authenticated /v1/* traffic bursts hitting 429 do
+// not ban the office IP, and an expired access token's 401 elsewhere is a
+// client refreshing, not guessing.
 func failedAttempt(c fiber.Ctx, status int) bool {
+	path := strings.TrimSuffix(c.Path(), "/")
 	switch status {
 	case http.StatusTooManyRequests:
+		if _, err := lib.ContextGetUID(c); err == nil && !isAbuseLimitPath(path) {
+			return false
+		}
 		return true
 	case http.StatusUnauthorized, http.StatusForbidden:
-		path := strings.TrimSuffix(c.Path(), "/")
 		return slices.Contains(guessPaths, path) || strings.HasPrefix(path, authBasePath+"/magic-link/") ||
 			// A wrong account password on a master password change.
 			(c.Method() == fiber.MethodPut && path == v1Prefix+"/keys")
 	}
 	return false
+}
+
+func authLimiters(exemptLoopback bool, exemptIPs []string, store middlewares.Store) (guess, session fiber.Handler) {
+	guess = middlewares.RateLimitKey("auth", authRateLimit, time.Minute, func(c fiber.Ctx) string {
+		if middlewares.IsRateLimitExempt(c, exemptLoopback, exemptIPs) || isAuthSessionPath(c.Path()) {
+			return ""
+		}
+		return c.IP()
+	}, store)
+	session = middlewares.RateLimitKey("auth-session", authSessionRateLimit, time.Minute, func(c fiber.Ctx) string {
+		if middlewares.IsRateLimitExempt(c, exemptLoopback, exemptIPs) || !isAuthSessionPath(c.Path()) {
+			return ""
+		}
+		return c.IP()
+	}, store)
+	return guess, session
+}
+
+func apiLimiters(exemptLoopback bool, exemptIPs []string, store middlewares.Store) (ipLimit, userLimit fiber.Handler) {
+	ipLimit = middlewares.RateLimit("api-ip", apiIPRateLimit, exemptLoopback, exemptIPs, store)
+	userLimit = middlewares.RateLimitKey("api", apiRateLimit, time.Minute, func(c fiber.Ctx) string {
+		if middlewares.IsRateLimitExempt(c, exemptLoopback, exemptIPs) {
+			return ""
+		}
+		uid, err := lib.ContextGetUID(c)
+		if err != nil {
+			return ""
+		}
+		return uid.String()
+	}, store)
+	return ipLimit, userLimit
 }
 
 func routes(r *fiber.App, app *app.Application) {
@@ -140,9 +188,11 @@ func routes(r *fiber.App, app *app.Application) {
 		r.Use(authBasePath+"/magic-link", gone)
 	}
 
+	authGuessLimit, authSessionLimit := authLimiters(exemptLoopback, exemptIPs, store)
 	r.Use(authBasePath,
 		sessionAudience(app.Config.Auth.AdminBaseURL),
-		middlewares.RateLimit("auth", authRateLimit, exemptLoopback, exemptIPs, store),
+		authGuessLimit,
+		authSessionLimit,
 		middlewares.RateLimitEmail("auth-email", authEmailRateLimit, store),
 		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth, m), store),
 		requirePassword(app.Auth, m, app.Config.PasswordLogin()),
@@ -150,7 +200,8 @@ func routes(r *fiber.App, app *app.Application) {
 		fiberadapter.New(fiberadapter.Config{Handler: app.Auth.Handler()}),
 	)
 
-	v1 := r.Group(v1Prefix, middlewares.RateLimit("api", apiRateLimit, exemptLoopback, exemptIPs, store))
+	apiIPLimit, apiUserLimit := apiLimiters(exemptLoopback, exemptIPs, store)
+	v1 := r.Group(v1Prefix, apiIPLimit)
 
 	// A write that carries an Idempotency-Key is run once, however often it
 	// is sent. It needs the user, so it goes after Authorization.
@@ -158,18 +209,18 @@ func routes(r *fiber.App, app *app.Application) {
 
 	// The end-to-end encrypted vault: everything below needs a signed-in
 	// user, and every payload is ciphertext the server cannot read.
-	keys := v1.Group("/keys", m.Authorization, once)
+	keys := v1.Group("/keys", m.Authorization, apiUserLimit, once)
 	keys.Get("/", h.Key.Get)
 	keys.Post("/", h.Key.Create)
 	keys.Put("/", h.Key.UpdateKDF)
 
-	folders := v1.Group("/folders", m.Authorization, once)
+	folders := v1.Group("/folders", m.Authorization, apiUserLimit, once)
 	folders.Get("/", h.Folder.List)
 	folders.Post("/", h.Folder.Create)
 	folders.Put("/:id", h.Folder.Update)
 	folders.Delete("/:id", h.Folder.Delete)
 
-	items := v1.Group("/items", m.Authorization, once)
+	items := v1.Group("/items", m.Authorization, apiUserLimit, once)
 	items.Get("/", h.Item.List)
 	items.Get("/counts", h.Item.Counts)
 	items.Post("/", h.Item.Create)
@@ -185,24 +236,24 @@ func routes(r *fiber.App, app *app.Application) {
 	// The blocked IPs: the auto-block records what it blocks, and a super
 	// user sees the list and blocks or lets an IP through by hand. The
 	// middleware enforces; these keep the record and the store in step.
-	v1.Get("/me/role", m.Authorization, h.Me.Role)
+	v1.Get("/me/role", m.Authorization, apiUserLimit, h.Me.Role)
 	// The zone the clock shows; GET /me answers it as time_zone.
-	v1.Put("/me/time-zone", m.Authorization, h.Me.SetTimeZone)
+	v1.Put("/me/time-zone", m.Authorization, apiUserLimit, h.Me.SetTimeZone)
 	// The signed-in user's activity log: sign-ins and what was done to items.
-	v1.Get("/activity", m.Authorization, h.Activity.List)
+	v1.Get("/activity", m.Authorization, apiUserLimit, h.Activity.List)
 	// Passkeys on the account: signing in with one is under authBasePath
 	// (cmd/api/passkey.go); these list, register and remove them.
-	passkeys := v1.Group("/passkeys", m.Authorization)
+	passkeys := v1.Group("/passkeys", m.Authorization, apiUserLimit)
 	passkeys.Get("/", h.Passkey.List)
 	passkeys.Post("/register/begin", middlewares.RateLimit("passkey-register", passkeyRegisterRateLimit, exemptLoopback, exemptIPs, store), h.Passkey.RegisterBegin)
 	passkeys.Post("/register/finish", h.Passkey.RegisterFinish)
 	passkeys.Delete("/:id", h.Passkey.Delete)
 	// The devices signed in to the account, and signing them out.
-	sessions := v1.Group("/sessions", m.Authorization)
+	sessions := v1.Group("/sessions", m.Authorization, apiUserLimit)
 	sessions.Get("/", h.Session.List)
 	sessions.Delete("/", h.Session.RevokeOthers)
 	sessions.Delete("/:id", h.Session.Revoke)
-	blocks := v1.Group("/ip-blocks", m.Authorization, m.SuperUser)
+	blocks := v1.Group("/ip-blocks", m.Authorization, apiUserLimit, m.SuperUser)
 	blocks.Get("/", h.IPBlock.List)
 	blocks.Post("/", once, h.IPBlock.Create)
 	blocks.Delete("/:id", h.IPBlock.Destroy)
@@ -219,7 +270,7 @@ func routes(r *fiber.App, app *app.Application) {
 		items.Put("/:id/members/:userId", h.Item.SetMemberRole)
 		items.Delete("/:id/members/:userId", h.Item.RemoveMember)
 		// Every shared item with its members, for the Manage sharing page.
-		v1.Get("/sharing", m.Authorization, h.Item.Shared)
+		v1.Get("/sharing", m.Authorization, apiUserLimit, h.Item.Shared)
 
 		// Billing. The plans are public, for the website; they are the Lemon
 		// Squeezy store's catalog, which a super user syncs at once after
@@ -229,24 +280,24 @@ func routes(r *fiber.App, app *app.Application) {
 		// cancelled.
 		plans := v1.Group("/plans")
 		plans.Get("/", h.Billing.ListPlans)
-		plans.Get("/all", m.Authorization, m.SuperUser, h.Billing.ListAllPlans)
-		plans.Post("/sync", m.Authorization, m.SuperUser, h.Billing.SyncPlans)
+		plans.Get("/all", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListAllPlans)
+		plans.Post("/sync", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.SyncPlans)
 
 		// Every customer's subscriptions and purchases, for a super user.
-		v1.Get("/subscriptions", m.Authorization, m.SuperUser, h.Billing.ListSubscriptions)
+		v1.Get("/subscriptions", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListSubscriptions)
 		// Lemon Squeezy's word on each subscription, for a missed webhook.
-		v1.Post("/subscriptions/sync", m.Authorization, m.SuperUser, h.Billing.SyncSubscriptions)
-		v1.Get("/purchases", m.Authorization, m.SuperUser, h.Billing.ListPurchases)
+		v1.Post("/subscriptions/sync", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.SyncSubscriptions)
+		v1.Get("/purchases", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListPurchases)
 		// The counts on the admin's dashboard.
-		v1.Get("/stats", m.Authorization, m.SuperUser, h.Billing.Stats)
+		v1.Get("/stats", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.Stats)
 		// The customer accounts, the most recently active first.
-		v1.Get("/users", m.Authorization, m.SuperUser, h.Billing.ListCustomers)
+		v1.Get("/users", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListCustomers)
 
 		billing := v1.Group("/billing")
-		billing.Get("/", m.Authorization, h.Billing.Overview)
-		billing.Post("/subscriptions", m.Authorization, once, h.Billing.Subscribe)
-		billing.Post("/purchases", m.Authorization, once, h.Billing.Buy)
-		billing.Get("/portal", m.Authorization, h.Billing.Portal)
+		billing.Get("/", m.Authorization, apiUserLimit, h.Billing.Overview)
+		billing.Post("/subscriptions", m.Authorization, apiUserLimit, once, h.Billing.Subscribe)
+		billing.Post("/purchases", m.Authorization, apiUserLimit, once, h.Billing.Buy)
+		billing.Get("/portal", m.Authorization, apiUserLimit, h.Billing.Portal)
 		billing.Post("/lemonsqueezy/webhook", h.Billing.LemonSqueezyWebhook)
 		billing.Post("/borderpay/webhook", h.Billing.BorderPayWebhook)
 	}

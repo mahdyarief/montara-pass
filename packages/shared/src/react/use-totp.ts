@@ -2,23 +2,113 @@ import * as React from 'react'
 
 import { parseOtpauth, totpCode, totpRemaining } from '../totp'
 
+type Listener = () => void
+
+const listeners = new Set<Listener>()
+let snapshot = Math.floor(Date.now() / 1000) * 1000
+let timer: ReturnType<typeof setTimeout> | undefined
+let listeningToWindow = false
+
+function currentSecondMs(): number {
+  return Math.floor(Date.now() / 1000) * 1000
+}
+
+function clearTimer() {
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    timer = undefined
+  }
+}
+
+function notifyIfChanged() {
+  const next = currentSecondMs()
+  if (next === snapshot) return
+  snapshot = next
+  for (const listener of listeners) listener()
+}
+
+function scheduleNextTick() {
+  clearTimer()
+  if (listeners.size === 0) return
+  if (typeof document !== 'undefined' && document.hidden) return
+  const delay = 1000 - (Date.now() % 1000)
+  timer = setTimeout(() => {
+    timer = undefined
+    notifyIfChanged()
+    scheduleNextTick()
+  }, delay)
+}
+
+function onWake() {
+  if (typeof document !== 'undefined' && document.hidden) return
+  notifyIfChanged()
+  scheduleNextTick()
+}
+
+function onVisibilityChange() {
+  if (typeof document !== 'undefined' && document.hidden) {
+    clearTimer()
+    return
+  }
+  onWake()
+}
+
+function attachWindowListeners() {
+  if (listeningToWindow || typeof document === 'undefined') return
+  listeningToWindow = true
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', onWake)
+  }
+}
+
+function detachWindowListeners() {
+  if (!listeningToWindow || typeof document === 'undefined') return
+  listeningToWindow = false
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('focus', onWake)
+  }
+}
+
+function subscribeClock(listener: Listener): () => void {
+  const wasEmpty = listeners.size === 0
+  listeners.add(listener)
+  if (wasEmpty) {
+    snapshot = currentSecondMs()
+    attachWindowListeners()
+    scheduleNextTick()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      clearTimer()
+      detachWindowListeners()
+    }
+  }
+}
+
+const subscribeNoop = () => () => {}
+const getEmptySnapshot = () => 0
+
+function getClockSnapshot(): number {
+  return listeners.size === 0 ? currentSecondMs() : snapshot
+}
+
 /**
  * An authenticator item's live code and the seconds it has left. It ticks
- * once a second and makes a new code when the period turns, like an
- * authenticator app. `code` is '' while the first one is being made, and
- * `valid` false when `uri` is not a TOTP secret.
+ * once a second on a shared wall-clock ticker and makes a new code when the
+ * period turns, like an authenticator app. `code` is '' while the first one
+ * is being made, and `valid` false when `uri` is not a TOTP secret.
  */
 export function useTotp(uri: string | undefined) {
   const totp = React.useMemo(() => (uri ? parseOtpauth(uri) : null), [uri])
-  const [now, setNow] = React.useState(() => Date.now())
+  const now = React.useSyncExternalStore(
+    totp ? subscribeClock : subscribeNoop,
+    totp ? getClockSnapshot : getEmptySnapshot,
+    getEmptySnapshot
+  )
   const [made, setMade] = React.useState<{ uri: string; code: string } | null>(null)
-
-  // ponytail: one timer per code on screen; a shared clock if lists of hundreds ever show codes.
-  React.useEffect(() => {
-    if (!totp) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [totp])
 
   const step = totp ? Math.floor(now / 1000 / totp.period) : 0
 

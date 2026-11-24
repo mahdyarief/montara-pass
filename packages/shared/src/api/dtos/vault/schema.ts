@@ -88,9 +88,7 @@ export const ItemFormSchema = z.object({
   url: optionalString('url'),
   notes: optionalString('notes'),
   /** An authenticator's setup key, or the otpauth:// link its QR code holds. */
-  totp: optionalString('setup key').refine((value) => !value || parseOtpauth(value) !== null, {
-    message: 'The setup key must be a base32 key or an otpauth://totp/ link.',
-  }),
+  totp: optionalString('setup key'),
   // '' means "no folder"; a select cannot hold null.
   folder_id: optionalString('folder'),
 })
@@ -127,10 +125,18 @@ export const ItemEditFieldsSchema = ItemFormSchema.extend({
   card: CardFormSchema,
 })
 
-/** The item form: an authenticator cannot be saved without its setup key. */
+/** The item form: an authenticator cannot be saved without a valid setup key. */
 export const ItemEditFormSchema = ItemEditFieldsSchema.superRefine((value, ctx) => {
-  if (value.type === 'authenticator' && !value.totp?.trim()) {
+  if (value.type !== 'authenticator') return
+  const totp = value.totp?.trim() ?? ''
+  if (!totp) {
     ctx.addIssue({ code: 'custom', path: ['totp'], message: 'The setup key is required.' })
+  } else if (!parseOtpauth(totp)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['totp'],
+      message: 'The setup key must be a base32 key or an otpauth://totp/ link.',
+    })
   }
 })
 

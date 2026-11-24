@@ -1,7 +1,7 @@
 import { cn } from '@montara-pass/shared/cn'
-import { readQr, readQrFromImage } from '@montara-pass/shared/qr-scan'
+import { usePasteImage } from '@montara-pass/shared/react/use-paste-image'
 import { useTotp } from '@montara-pass/shared/react/use-totp'
-import { formatTotpCode, parseOtpauth, type Totp } from '@montara-pass/shared/totp'
+import { formatTotpCode, parseScannedOtpauth, type Totp } from '@montara-pass/shared/totp'
 import { IconCamera, IconPhoto, IconX } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 const ENDING_SECONDS = 5
 
 /** The seconds a code has left, as a ring that empties. */
-function Countdown({ remaining, period }: { remaining: number; period: number }) {
+export function Countdown({ remaining, period }: { remaining: number; period: number }) {
   const r = 7
   const length = 2 * Math.PI * r
   const ending = remaining <= ENDING_SECONDS
@@ -43,7 +43,10 @@ function Countdown({ remaining, period }: { remaining: number; period: number })
           strokeWidth="2"
           strokeDasharray={length}
           strokeDashoffset={length * (1 - remaining / period)}
-          className="transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none"
+          className={cn(
+            'motion-reduce:transition-none',
+            remaining < period && 'transition-[stroke-dashoffset] duration-1000 ease-linear'
+          )}
         />
       </svg>
       <span>{remaining}s</span>
@@ -56,23 +59,29 @@ function Countdown({ remaining, period }: { remaining: number; period: number })
  * changes by itself when the period turns. A copy button makes its own
  * code when pressed (currentTotpCode): this one may be a second behind.
  */
-export function TotpCode({ uri, className }: { uri: string | undefined; className?: string }) {
+export function TotpCode({
+  uri,
+  className,
+  live = false,
+}: {
+  uri: string | undefined
+  className?: string
+  live?: boolean
+}) {
   const { code, remaining, period, valid } = useTotp(uri)
 
   if (!valid) return <span className="text-danger">Invalid setup key</span>
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
-      <span className="font-mono tracking-[0.08em] tabular-nums" aria-live="polite">
+      <span
+        className="font-mono tracking-[0.08em] tabular-nums"
+        aria-live={live ? 'polite' : undefined}
+      >
         {formatTotpCode(code) || '••• •••'}
       </span>
       <Countdown remaining={remaining} period={period} />
     </span>
   )
-}
-
-/** A scanned QR code's TOTP: only an otpauth:// link counts, never bare text that looks like a key. */
-function scanned(text: string): Totp | null {
-  return /^otpauth:\/\//i.test(text.trim()) ? parseOtpauth(text) : null
 }
 
 /**
@@ -96,8 +105,9 @@ export function TotpScan({
 
   const fromImage = async (image: Blob) => {
     try {
+      const { readQrFromImage } = await import('@montara-pass/shared/qr-scan')
       const text = await readQrFromImage(image)
-      const totp = text === null ? null : scanned(text)
+      const totp = parseScannedOtpauth(text)
       if (totp) take(totp)
       else
         toast.error(
@@ -111,19 +121,7 @@ export function TotpScan({
   }
 
   // An image pasted while the form is open, as a screenshot usually is.
-  useEffect(() => {
-    if (disabled) return
-    const onPaste = (event: ClipboardEvent) => {
-      const image = [...(event.clipboardData?.files ?? [])].find((file) =>
-        file.type.startsWith('image/')
-      )
-      if (!image) return
-      event.preventDefault()
-      void fromImage(image)
-    }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  })
+  usePasteImage(fromImage, !disabled)
 
   return (
     <div className="flex flex-col gap-2">
@@ -167,7 +165,7 @@ export function TotpScan({
           onText={(text) => {
             // Only an authenticator's code ends the scan: any other QR code
             // in sight is passed over.
-            const totp = scanned(text)
+            const totp = parseScannedOtpauth(text)
             if (!totp) return
             take(totp)
             setCamera(false)
@@ -190,33 +188,49 @@ function CameraScan({ onText, onClose }: { onText: (text: string) => void; onClo
   })
 
   useEffect(() => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error('Camera access is not available in this browser.')
+      onCloseRef.current()
+      return
+    }
+
     let stream: MediaStream | undefined
     let timer: ReturnType<typeof setInterval> | undefined
     let stopped = false
 
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
       .then(async (media) => {
         if (stopped) {
           media.getTracks().forEach((track) => track.stop())
           return
         }
-        stream = media
         const video = videoRef.current
-        if (!video) return
+        if (!video) {
+          media.getTracks().forEach((track) => track.stop())
+          return
+        }
+        stream = media
         video.srcObject = media
         await video.play()
+        const { readQr } = await import('@montara-pass/shared/qr-scan')
         // Closed while the camera was starting: the cleanup has run already.
         if (stopped) {
           media.getTracks().forEach((track) => track.stop())
           return
         }
+        const canvas = document.createElement('canvas')
         timer = setInterval(() => {
-          const text = readQr(video, video.videoWidth, video.videoHeight)
-          if (text) onTextRef.current(text)
+          try {
+            const text = readQr(video, video.videoWidth, video.videoHeight, canvas)
+            if (text) onTextRef.current(text)
+          } catch {
+            // Ignore transient frame errors so the scan interval keeps running.
+          }
         }, 300)
       })
       .catch(() => {
+        if (stopped) return
         toast.error('The camera could not be opened.')
         onCloseRef.current()
       })

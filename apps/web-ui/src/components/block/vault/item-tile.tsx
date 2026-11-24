@@ -1,8 +1,7 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { brandOf } from '@montara-pass/shared/brands'
 import { cn } from '@montara-pass/shared/cn'
-import { itemIcon } from '@montara-pass/shared/crypto/vault'
+import { itemTileVisual } from '@montara-pass/shared/item'
 import {
   IconAuth2fa,
   IconCreditCard,
@@ -21,14 +20,9 @@ const TYPE_ICON: Record<string, typeof IconNote> = {
   card: IconCreditCard,
 }
 
-/** An item's square: the icon saved with a login, or a line icon without one. */
+/** An item's square: a brand mark, the icon saved with an item, or a line icon without one. */
 export default function ItemTile({ item, large }: { item: VaultItem; large?: boolean }) {
-  // An authenticator shows its provider's logo when it is a known one.
-  const mark = item.type === 'authenticator' ? brandOf(item.secret?.name)?.icon : undefined
-  const icon =
-    !mark && (item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator')
-      ? itemIcon(item.secret)
-      : null
+  const visual = itemTileVisual(item)
   const Icon = TYPE_ICON[item.type] ?? IconNote
 
   return (
@@ -37,13 +31,13 @@ export default function ItemTile({ item, large }: { item: VaultItem; large?: boo
         // On the page's own tone, so a favicon reads on any surface.
         'bg-background text-foreground inline-flex shrink-0 items-center justify-center border',
         large ? 'size-11 rounded-xl' : 'size-8 rounded-md',
-        icon && (large ? 'p-1.5' : 'p-1')
+        visual.kind === 'favicon' && (large ? 'p-1.5' : 'p-1')
       )}
     >
-      {mark ? (
-        <img src={mark} alt="" className={large ? 'size-6' : 'size-[18px]'} />
-      ) : icon ? (
-        <img src={icon} alt="" className="size-full object-contain" />
+      {visual.kind === 'brand' ? (
+        <img src={visual.src} alt="" className={large ? 'size-6' : 'size-[18px]'} />
+      ) : visual.kind === 'favicon' ? (
+        <img src={visual.src} alt="" className="size-full object-contain" />
       ) : (
         <Icon className={large ? 'size-5' : 'size-4'} />
       )}

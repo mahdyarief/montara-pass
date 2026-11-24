@@ -67,20 +67,51 @@ export function parseOtpauth(input: string): Totp | null {
   } catch {
     return null
   }
-  if (url.hostname.toLowerCase() !== 'totp') return null
+  if (url.host.toLowerCase() !== 'totp' || url.username !== '' || url.password !== '') return null
+
+  for (const part of url.search.slice(1).split('&')) {
+    if (!part) continue
+    const eq = part.indexOf('=')
+    const rawKey = eq >= 0 ? part.slice(0, eq) : part
+    let paramName = rawKey
+    try {
+      paramName = decodeURIComponent(rawKey)
+    } catch {
+      return null
+    }
+    if (paramName === 'secret' && eq >= 0 && part.slice(eq + 1).includes('+')) {
+      return null
+    }
+  }
 
   const params = url.searchParams
-  const algorithm = (params.get('algorithm') ?? 'SHA1').toUpperCase()
+  if (params.get('encoder')?.trim()) return null
+
+  const rawAlgorithm = params.get('algorithm')?.trim()
+  const algorithm = (rawAlgorithm ? rawAlgorithm.replace(/-/g, '') : 'SHA1').toUpperCase()
   if (!isAlgorithm(algorithm)) return null
+
+  const rawDigits = params.get('digits')?.trim()
+  const rawPeriod = params.get('period')?.trim()
 
   return totpFrom({
     secret: params.get('secret') ?? '',
     issuer: (params.get('issuer') ?? '').trim() || labelIssuer,
     account,
     algorithm,
-    digits: Number(params.get('digits') ?? 6),
-    period: Number(params.get('period') ?? 30),
+    digits: rawDigits ? Number(rawDigits) : 6,
+    period: rawPeriod ? Number(rawPeriod) : 30,
   })
+}
+
+/**
+ * Parse a QR code's text as TOTP: only an `otpauth://` link counts, never
+ * bare text that happens to look like a base32 key.
+ */
+export function parseScannedOtpauth(text: string | null | undefined): Totp | null {
+  if (typeof text !== 'string') return null
+  const trimmed = text.trim()
+  return /^otpauth:\/\//i.test(trimmed) ? parseOtpauth(trimmed) : null
 }
 
 function totpFrom(parts: Omit<Totp, 'uri'>): Totp | null {
@@ -122,6 +153,33 @@ function base32Bytes(secret: string): Uint8Array<ArrayBuffer> {
   return bytes
 }
 
+const MAX_HMAC_KEY_CACHE = 512
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>()
+
+function hmacKeyFor(secret: string, algorithm: TotpAlgorithm): Promise<CryptoKey> {
+  const cacheKey = `${algorithm}:${secret}`
+  const cached = hmacKeyCache.get(cacheKey)
+  if (cached) {
+    hmacKeyCache.delete(cacheKey)
+    hmacKeyCache.set(cacheKey, cached)
+    return cached
+  }
+  const pending = crypto.subtle
+    .importKey('raw', base32Bytes(secret), { name: 'HMAC', hash: ALGORITHMS[algorithm] }, false, [
+      'sign',
+    ])
+    .catch((error) => {
+      if (hmacKeyCache.get(cacheKey) === pending) hmacKeyCache.delete(cacheKey)
+      throw error
+    })
+  if (hmacKeyCache.size >= MAX_HMAC_KEY_CACHE) {
+    const oldest = hmacKeyCache.keys().next().value
+    if (oldest !== undefined) hmacKeyCache.delete(oldest)
+  }
+  hmacKeyCache.set(cacheKey, pending)
+  return pending
+}
+
 /** The code for the period `now` (ms since the epoch) falls in. */
 export async function totpCode(totp: Totp, now = Date.now()): Promise<string> {
   const counter = Math.floor(now / 1000 / totp.period)
@@ -130,13 +188,7 @@ export async function totpCode(totp: Totp, now = Date.now()): Promise<string> {
   view.setUint32(0, Math.floor(counter / 2 ** 32))
   view.setUint32(4, counter >>> 0)
 
-  const key = await crypto.subtle.importKey(
-    'raw',
-    base32Bytes(totp.secret),
-    { name: 'HMAC', hash: ALGORITHMS[totp.algorithm] },
-    false,
-    ['sign']
-  )
+  const key = await hmacKeyFor(totp.secret, totp.algorithm)
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, message))
   // Dynamic truncation (RFC 4226 5.3).
   const offset = mac[mac.length - 1] & 0x0f

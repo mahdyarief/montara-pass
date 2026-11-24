@@ -34,6 +34,16 @@ const file = buildExport(
     item({ secret: null }),
     // A folder the list does not have: exported unfiled.
     item({ folder_id: 'gone', secret: { name: 'Note', notes: 'hi', visible: false } }),
+    item({
+      type: 'authenticator',
+      folder_id: 'f1',
+      secret: {
+        name: 'GitHub',
+        username: 'aji',
+        totp: 'otpauth://totp/GitHub:aji?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30',
+        url: 'https://github.com',
+      },
+    }),
   ],
   folders,
   now
@@ -41,7 +51,7 @@ const file = buildExport(
 
 assert.equal(file.exported_at, '2026-11-20T08:00:00.000Z')
 assert.deepEqual(file.folders, ['Work', 'Empty'])
-assert.equal(file.items.length, 3)
+assert.equal(file.items.length, 4)
 assert.deepEqual(file.items[0], {
   type: 'login',
   folder: 'Work',
@@ -49,6 +59,11 @@ assert.deepEqual(file.items[0], {
   secret: { name: 'Mail', username: 'aji', password: 'p4ss' },
 })
 assert.equal(file.items[2].folder, null)
+assert.equal(file.items[3].type, 'authenticator')
+assert.equal(
+  file.items[3].secret.totp,
+  'otpauth://totp/GitHub:aji?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30'
+)
 assert.equal(exportFileName(now), 'montara-pass-export-2026-11-20.json')
 
 // What is written reads back the same.
@@ -101,6 +116,13 @@ refuses(JSON.stringify({ ...base, items: [{ type: 'login', secret: { name: '  ' 
 refuses(
   JSON.stringify({ ...base, items: [{ type: 'login', secret: { name: 'x', password: 42 } }] }),
   /items\.0\.secret\.password/
+)
+refuses(
+  JSON.stringify({
+    ...base,
+    items: [{ type: 'authenticator', secret: { name: 'GH', totp: 123 } }],
+  }),
+  /items\.0\.secret\.totp/
 )
 
 refuses(

@@ -32,6 +32,7 @@ export default function PasswordField({
   const errors = useFieldErrors()
   const isInvalid = errors.length > 0
   const errorId = `${field.name}-error`
+  const fieldLabel = label ? label.toLowerCase() : 'password'
 
   return (
     <Field data-invalid={isInvalid} className="gap-1.5">
@@ -66,7 +67,7 @@ export default function PasswordField({
             mode="icon"
             size="icon"
             className="size-8"
-            aria-label={visible ? 'Hide password' : 'Show password'}
+            aria-label={visible ? `Hide ${fieldLabel}` : `Show ${fieldLabel}`}
             aria-pressed={visible}
             onClick={() => setVisible((v) => !v)}
           >
