@@ -63,7 +63,9 @@ export function useVaultItems(keys: VaultKeys, onSignedOut: () => void) {
     async (list: VaultItem[]) => {
       for (const item of list) {
         const { secret } = item
-        if ((item.type !== 'login' && item.type !== 'passkey') || item.role !== 'owner') continue
+        const hasSite =
+          item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator'
+        if (!hasSite || item.role !== 'owner') continue
         if (!secret || secret.icon !== undefined || !hostOf(secret.url)) continue
 
         const withIcon = { ...secret, icon: await fetchIcon(secret.url) }

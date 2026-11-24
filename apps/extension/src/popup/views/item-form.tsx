@@ -1,5 +1,6 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { brandOf } from '@montara-pass/shared/brands'
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
@@ -99,7 +100,9 @@ export default function ItemForm({
         // Only auto-fetch icons for items the caller owns (or is creating)
         // when no icon (not even '') has been recorded yet.
         if (
-          (parsed.type === 'login' || parsed.type === 'passkey') &&
+          (parsed.type === 'login' ||
+            parsed.type === 'passkey' ||
+            parsed.type === 'authenticator') &&
           (!item || item.role === 'owner') &&
           secret.icon === undefined
         ) {
@@ -261,6 +264,13 @@ export default function ItemForm({
             )}
           />
 
+          <form.AppField
+            name="url"
+            children={(field) => (
+              <field.TextField label="Website" placeholder="https://example.com" />
+            )}
+          />
+
           <TotpImageScan
             onScan={(totp) => {
               form.setFieldValue('totp', totp.uri)
@@ -270,6 +280,11 @@ export default function ItemForm({
               }
               if (!form.getFieldValue('username')?.trim() && totp.account) {
                 form.setFieldValue('username', totp.account)
+              }
+              // A known provider's site, for its icon and the Open button.
+              const domain = brandOf(totp.issuer)?.domain
+              if (!form.getFieldValue('url')?.trim() && domain) {
+                form.setFieldValue('url', `https://${domain}`)
               }
             }}
           />

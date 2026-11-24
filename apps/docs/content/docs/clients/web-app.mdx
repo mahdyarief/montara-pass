@@ -98,6 +98,13 @@ account when they are empty. The list shows each code live, under the
 name, and the item shows it with a copy button. The setup key stays hidden
 until revealed.
 
+The item's tile shows its provider's logo when the name is a known one
+(Google, GitHub, Zoho, 1Password, AWS, Microsoft and Outlook, bundled as SVG
+in `packages/shared/src/brand-icons/` and listed in
+`packages/shared/src/brands.ts`). Otherwise it shows the site icon saved for
+its **Website**, as a login does, or the authenticator icon. A scanned QR
+code fills the Website for a known provider.
+
 ## Clipboard
 
 A username or password copied from an item or the generator is wiped from the

@@ -4,6 +4,7 @@ import {
   ItemEditFormSchema,
   type ItemEditFormDto,
 } from '@montara-pass/shared/api/dtos/vault/schema'
+import { brandOf } from '@montara-pass/shared/brands'
 import {
   CARD_FIELDS,
   CONTACT_FIELDS,
@@ -215,6 +216,17 @@ function ItemFieldsForm({
             )}
           />
 
+          <form.AppField
+            name="url"
+            children={(field) => (
+              <field.TextField
+                label="Website"
+                placeholder="https://example.com"
+                disabled={readOnly}
+              />
+            )}
+          />
+
           <TotpScan
             disabled={readOnly}
             onScan={(totp) => {
@@ -225,6 +237,11 @@ function ItemFieldsForm({
               }
               if (!form.getFieldValue('username')?.trim() && totp.account) {
                 form.setFieldValue('username', totp.account)
+              }
+              // A known provider's site, for its icon and the Open button.
+              const domain = brandOf(totp.issuer)?.domain
+              if (!form.getFieldValue('url')?.trim() && domain) {
+                form.setFieldValue('url', `https://${domain}`)
               }
             }}
           />

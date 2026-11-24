@@ -788,6 +788,18 @@ a.icon-button {
   object-fit: contain;
 }
 
+/* A known provider's logo on an authenticator item. */
+.tile .tile-brand {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.tile-large .tile-brand {
+  width: 24px;
+  height: 24px;
+}
+
 .tile-accent {
   margin-right: 0;
   border-color: transparent;

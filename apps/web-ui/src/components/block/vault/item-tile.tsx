@@ -1,5 +1,6 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { brandOf } from '@montara-pass/shared/brands'
 import { cn } from '@montara-pass/shared/cn'
 import { itemIcon } from '@montara-pass/shared/crypto/vault'
 import {
@@ -22,7 +23,12 @@ const TYPE_ICON: Record<string, typeof IconNote> = {
 
 /** An item's square: the icon saved with a login, or a line icon without one. */
 export default function ItemTile({ item, large }: { item: VaultItem; large?: boolean }) {
-  const icon = item.type === 'login' || item.type === 'passkey' ? itemIcon(item.secret) : null
+  // An authenticator shows its provider's logo when it is a known one.
+  const mark = item.type === 'authenticator' ? brandOf(item.secret?.name)?.icon : undefined
+  const icon =
+    !mark && (item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator')
+      ? itemIcon(item.secret)
+      : null
   const Icon = TYPE_ICON[item.type] ?? IconNote
 
   return (
@@ -34,7 +40,9 @@ export default function ItemTile({ item, large }: { item: VaultItem; large?: boo
         icon && (large ? 'p-1.5' : 'p-1')
       )}
     >
-      {icon ? (
+      {mark ? (
+        <img src={mark} alt="" className={large ? 'size-6' : 'size-[18px]'} />
+      ) : icon ? (
         <img src={icon} alt="" className="size-full object-contain" />
       ) : (
         <Icon className={large ? 'size-5' : 'size-4'} />

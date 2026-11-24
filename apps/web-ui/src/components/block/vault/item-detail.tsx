@@ -530,7 +530,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
             </Section>
           )}
 
-          {(isLogin || isPasskey) && secret.url && (
+          {(isLogin || isPasskey || isAuthenticator) && secret.url && (
             <Section title="Website" count={1}>
               <Field
                 label="Website"

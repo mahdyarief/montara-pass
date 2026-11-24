@@ -844,7 +844,7 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
         </FieldGroup>
       )}
 
-      {(isLogin || isPasskey) && secret.url && (
+      {(isLogin || isPasskey || isAuthenticator) && secret.url && (
         <FieldGroup title="Website" count={1}>
           <div className="field">
             <dt>Website</dt>

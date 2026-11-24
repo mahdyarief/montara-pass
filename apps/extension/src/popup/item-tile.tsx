@@ -1,5 +1,6 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { brandOf } from '@montara-pass/shared/brands'
 import { itemIcon } from '@montara-pass/shared/crypto/vault'
 
 import { CardIcon, FingerprintIcon, KeyholeIcon, NoteIcon, TimerIcon, UserIcon } from './icons'
@@ -15,12 +16,27 @@ const TYPE_ICON: Record<string, typeof NoteIcon> = {
 
 /** An item's square: the icon saved with a login, or a line icon without one. */
 export function ItemTile({ item, large }: { item: VaultItem; large?: boolean }) {
-  const icon = item.type === 'login' || item.type === 'passkey' ? itemIcon(item.secret) : null
+  // An authenticator shows its provider's logo when it is a known one.
+  const mark = item.type === 'authenticator' ? brandOf(item.secret?.name)?.icon : undefined
+  const icon =
+    !mark && (item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator')
+      ? itemIcon(item.secret)
+      : null
   const Icon = TYPE_ICON[item.type] ?? NoteIcon
 
   const className = ['tile', large && 'tile-large', icon && 'tile-favicon']
     .filter(Boolean)
     .join(' ')
 
-  return <span className={className}>{icon ? <img src={icon} alt="" /> : <Icon />}</span>
+  return (
+    <span className={className}>
+      {mark ? (
+        <img src={mark} alt="" className="tile-brand" />
+      ) : icon ? (
+        <img src={icon} alt="" />
+      ) : (
+        <Icon />
+      )}
+    </span>
+  )
 }

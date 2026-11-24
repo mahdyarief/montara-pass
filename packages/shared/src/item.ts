@@ -67,7 +67,7 @@ export function toSecret(value: ItemEditFormDto): ItemSecret {
   if (value.type === 'authenticator') {
     // Kept as the canonical URI, whether a link was scanned or a key typed.
     const totp = parseOtpauth(value.totp ?? '')?.uri
-    return { name: value.name, username: value.username, totp, notes: value.notes }
+    return { name: value.name, username: value.username, totp, url: value.url, notes: value.notes }
   }
   if (value.type === 'passkey') {
     // A passkey item is a login without a password; the credential itself,

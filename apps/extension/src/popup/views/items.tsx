@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createItem, markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
 import { fillLogin } from '../../lib/autofill'
+import { fetchIcon } from '../../lib/icon'
 import { hostOf, originOf } from '../../lib/origin'
 import { touchVault } from '../../lib/session'
 import { fillsSite, matchesSite } from '../../lib/site'
@@ -198,10 +199,14 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
     actOnVault(async () => {
       const totp = await totpFromActiveTab()
       if (!totp) throw new Error('No authenticator QR code was found on this page.')
+      // The page the code was set up on is the provider's site, and its icon theirs.
+      const url = originOf(tab?.url) ?? ''
       const secret = {
         name: totp.issuer || pageHost || 'Authenticator',
         username: totp.account,
         totp: totp.uri,
+        url,
+        icon: await fetchIcon(url, tab?.favIconUrl),
       }
       await createItem({
         type: 'authenticator',
@@ -395,7 +400,8 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
         <ul className="items">
           {visible.map((item) => {
-            const hasSite = item.type === 'login' || item.type === 'passkey'
+            const hasSite =
+              item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator'
             const name = item.secret!.name
             const website = hasSite ? linkOf(item.secret!.url) : null
 
