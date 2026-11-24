@@ -499,16 +499,30 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
                 label="Account"
                 actions={
                   secret.username && (
-                    <IconAction
-                      label="Copy account"
-                      onClick={() => void copy(secret.username, 'account')}
-                    >
-                      <IconCopy />
-                    </IconAction>
+                    <>
+                      <IconAction
+                        label={showUsername ? 'Hide account' : 'Show account'}
+                        pressed={showUsername}
+                        onClick={() => setShowUsername((value) => !value)}
+                      >
+                        {showUsername ? <IconEyeOff /> : <IconEye />}
+                      </IconAction>
+                      <IconAction
+                        label="Copy account"
+                        onClick={() => void copy(secret.username, 'account')}
+                      >
+                        <IconCopy />
+                      </IconAction>
+                    </>
                   )
                 }
               >
-                {secret.username || none}
+                {/* Masked, like a login's username, until asked for. */}
+                {secret.username
+                  ? showUsername
+                    ? secret.username
+                    : maskUsername(secret.username)
+                  : none}
               </Field>
 
               {/* The secret every code is made from: hidden until asked for. */}

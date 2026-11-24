@@ -812,7 +812,19 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
 
           <div className="field">
             <dt>Account</dt>
-            <dd>{secret.username || <span className="muted">None</span>}</dd>
+            {/* Masked, like a login's username, until asked for. */}
+            <dd>{username || <span className="muted">None</span>}</dd>
+            {secret.username && (
+              <button
+                className="icon-button"
+                aria-label={showUsername ? 'Hide account' : 'Show account'}
+                aria-pressed={showUsername}
+                title={showUsername ? 'Hide account' : 'Show account'}
+                onClick={() => setShowUsername((value) => !value)}
+              >
+                {showUsername ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            )}
             {secret.username && (
               <button
                 className="icon-button"
