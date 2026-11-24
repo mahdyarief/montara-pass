@@ -579,6 +579,35 @@ a.icon-button {
   background: var(--hover);
 }
 
+/* Above the list: the vault or the authenticator codes, one at a time. */
+.view-tabs {
+  display: flex;
+  margin: 0 4px 8px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.view-tab {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.view-tab:hover {
+  color: var(--fg);
+}
+
+.view-tab[data-on] {
+  background: color-mix(in srgb, var(--focus) 15%, transparent);
+  color: var(--focus);
+}
+
 /* Above the list: how it is ordered, and how much of it there is. */
 .list-bar {
   display: flex;
