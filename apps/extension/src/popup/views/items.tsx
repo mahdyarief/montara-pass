@@ -1,8 +1,7 @@
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { brandOf } from '@montara-pass/shared/brands'
 import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
-import { itemSubtitle, scannedTotpFields } from '@montara-pass/shared/item'
+import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
@@ -71,8 +70,6 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
   const [sort, setSort] = useState<Sort>('name')
-  const [scanning, setScanning] = useState(false)
-  const scanningRef = useRef(false)
   // Codes apart from the rest, as in an authenticator app.
   const [view, setView] = useState<'vault' | 'authenticator'>('vault')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -203,38 +200,24 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
   // The QR code a site shows when two-step sign-in is turned on, read off
   // the page and kept as an authenticator item.
-  const scanPage = async () => {
-    if (scanningRef.current) return
-    scanningRef.current = true
-    setScanning(true)
-    try {
-      await actOnVault(async () => {
-        const [liveTab] = await chrome.tabs.query({ active: true, currentWindow: true })
-        const totp = await totpFromActiveTab()
-        if (!totp) throw new Error('No authenticator QR code was found on this page.')
-        // The page the code was set up on is the provider's site, or fall back to a known brand.
-        const liveHost = hostOf(liveTab?.url)
-        const fields = scannedTotpFields(totp)
-        const url = originOf(liveTab?.url) ?? fields.url ?? ''
-        const name = totp.issuer || liveHost || 'Authenticator'
-        const icon = brandOf(name)?.icon ? undefined : await fetchIcon(url, liveTab?.favIconUrl)
-        const secret = {
-          name,
-          username: totp.account,
-          totp: totp.uri,
-          url,
-          ...(icon !== undefined ? { icon } : {}),
-        }
-        await createItem({
-          type: 'authenticator',
-          ...(await encryptNewItem(keys, secret, 'authenticator')),
-        })
-      }, 'Authenticator added')
-    } finally {
-      scanningRef.current = false
-      setScanning(false)
-    }
-  }
+  const scanPage = () =>
+    actOnVault(async () => {
+      const totp = await totpFromActiveTab()
+      if (!totp) throw new Error('No authenticator QR code was found on this page.')
+      // The page the code was set up on is the provider's site, and its icon theirs.
+      const url = originOf(tab?.url) ?? ''
+      const secret = {
+        name: totp.issuer || pageHost || 'Authenticator',
+        username: totp.account,
+        totp: totp.uri,
+        url,
+        icon: await fetchIcon(url, tab?.favIconUrl),
+      }
+      await createItem({
+        type: 'authenticator',
+        ...(await encryptNewItem(keys, secret, 'authenticator')),
+      })
+    }, 'Authenticator added')
 
   const place = (item: VaultItem, folderId: string | null, done: string) =>
     act(() => setItemPlacement(item.id, { folder_id: folderId, favorite: item.favorite }), done)
@@ -545,7 +528,6 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
           className="icon-button"
           aria-label="Scan QR code on this page"
           title="Scan QR code on this page"
-          disabled={scanning}
           onClick={() => void scanPage()}
         >
           <QrIcon />

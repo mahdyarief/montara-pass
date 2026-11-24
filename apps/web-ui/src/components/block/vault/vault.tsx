@@ -58,7 +58,6 @@ export default function Vault() {
   // Kept out of the URL: what someone searches their vault for would
   // otherwise land in the browser's history.
   const [search, setSearch] = useState('')
-  const [searchLimit, setSearchLimit] = useState(PAGE_SIZE)
   const term = search.trim().toLowerCase()
   // Reading the whole vault starts as the search field takes focus, not at the
   // first letter: it is one RSA unwrap per item, and the moment it takes to
@@ -97,13 +96,13 @@ export default function Vault() {
   const pages = list.data?.pages
   const total = term ? found.length : (pages?.at(-1)?.metadata?.total ?? 0)
   const items = useMemo(
-    () => (term ? found.slice(0, searchLimit) : (pages?.flatMap((page) => page.data) ?? [])),
-    [term, found, searchLimit, pages]
+    () => (term ? found : (pages?.flatMap((page) => page.data) ?? [])),
+    [term, found, pages]
   )
   const filtered = Boolean(folderId || type || favorite || term)
   const folderList = useMemo(() => folders ?? [], [folders])
 
-  const listSelected = (term ? found : items).find((item) => item.id === selectedId) ?? null
+  const listSelected = items.find((item) => item.id === selectedId) ?? null
   // A deep link (?item=<id>) may point past the first loaded page: fetch that
   // one item directly instead of waiting for scroll pagination.
   const single = useItem(selectedId, { enabled: Boolean(selectedId) && !listSelected })
@@ -111,30 +110,23 @@ export default function Vault() {
   const loadingSelected = Boolean(selectedId) && !listSelected && single.isLoading
 
   // A filter starts the list over, and what was open may not be in it.
-  const filter = (next: VaultSearch) => {
-    setSearchLimit(PAGE_SIZE)
-    setUrl({ ...next, item: undefined })
-  }
+  const filter = (next: VaultSearch) => setUrl({ ...next, item: undefined })
 
   // The next page is asked for as the end of the list scrolls into view, a
   // little before it gets there.
   const scrollRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
-  const more = term ? found.length > items.length : hasNextPage
+  const more = !term && hasNextPage
   useEffect(() => {
     const end = moreRef.current
-    if (!more || (!term && isFetchingNextPage) || !end) return
+    if (!more || isFetchingNextPage || !end) return
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return
-        if (term) setSearchLimit((limit) => limit + PAGE_SIZE)
-        else void fetchNextPage()
-      },
+      ([entry]) => entry?.isIntersecting && void fetchNextPage(),
       { root: scrollRef.current, rootMargin: '200px' }
     )
     observer.observe(end)
     return () => observer.disconnect()
-  }, [more, term, isFetchingNextPage, fetchNextPage])
+  }, [more, isFetchingNextPage, fetchNextPage])
 
   const folderOptions = [
     { label: 'All folders', value: ALL },
