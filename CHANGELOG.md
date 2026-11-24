@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.18.0](https://github.com/montara-project/montara-pass/compare/v2.17.0...v2.18.0) (2026-11-24)
+
+### Features
+
+* **vault:** add authenticator items with live TOTP codes ([e5e9c29](https://github.com/montara-project/montara-pass/commit/e5e9c29541f5b22e218c4d4cd2d3fcc4ca79cadd))
+* **vault:** show the provider's logo on authenticator items ([95a2a3e](https://github.com/montara-project/montara-pass/commit/95a2a3e3a23707f5decd06604a31b571f19bf56e))
+* **vault:** split authenticators into their own popup tab ([cd12d1d](https://github.com/montara-project/montara-pass/commit/cd12d1d35d080a35d3169ee70a003135e7b97c1f))
+
+### Bug Fixes
+
+* **authenticator:** remediate 20 code audit issues and 5 minor items ([4ead840](https://github.com/montara-project/montara-pass/commit/4ead840626b285f89bbd9b9a2790798cfe5be458))
+* **vault:** drop unfinished edits swept into the authenticator tab commit ([bd9e874](https://github.com/montara-project/montara-pass/commit/bd9e874ad44203f22413b8855c8a3da451cd9621))
+* **vault:** mask the account of an authenticator item until shown ([7c0990b](https://github.com/montara-project/montara-pass/commit/7c0990b59ed6140375e4e644da5b23e8e45ad39b))
+
 ## [2.17.0](https://github.com/montara-project/montara-pass/compare/v2.16.0...v2.17.0) (2026-11-23)
 
 ### Bug Fixes
