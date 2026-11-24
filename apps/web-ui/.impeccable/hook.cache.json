@@ -1,6 +1,18 @@
 {
   "version": 1,
   "sessions": {
+    "d97e43af-0767-4b70-9d8d-0319c568ab35": {
+      "updatedAt": 1795489660477,
+      "files": {
+        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/web-ui/src/components/block/vault/totp.tsx": {
+          "editCount": 1,
+          "findings": [],
+          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} },
+          "cleanAcked": true
+        }
+      },
+      "designNoteShown": true
+    },
     "8b1bf3ed-aa8f-4ed3-851b-c1727beccad4": {
       "updatedAt": 1795190334799,
       "files": {
@@ -143,16 +155,6 @@
       "updatedAt": 1793345737814,
       "files": {
         "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/lib/api/client-fetch.ts": {
-          "editCount": 1,
-          "findings": [],
-          "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} }
-        }
-      }
-    },
-    "032b4e57-206a-4a5b-9670-b177f6256e6a": {
-      "updatedAt": 1792392917406,
-      "files": {
-        "/Users/masb0ymas/Work/Projects/montara-projects/montara-pass/apps/app/src/lib/clipboard.ts": {
           "editCount": 1,
           "findings": [],
           "stopBaseline": { "version": 1, "engine": "0.1.14", "counts": {} }
