@@ -71,11 +71,7 @@ func (h *itemHandler) List(c fiber.Ctx) error {
 		params.FolderID = &folderID
 	}
 
-	items, err := h.repo().List(c.Context(), params)
-	if err != nil {
-		return err
-	}
-	total, err := h.repo().Count(c.Context(), params)
+	items, total, err := h.repo().List(c.Context(), params)
 	if err != nil {
 		return err
 	}
@@ -207,6 +203,12 @@ func (h *itemHandler) Update(c fiber.Ctx) error {
 	if err := lib.ValidateRequestBody(c, &body); err != nil {
 		return err
 	}
+	if !constant.CanChangeItemType(item.Type, body.Type) {
+		return apperr.New(apperr.KindBadRequest, "item type cannot be changed from %s to %s", item.Type, body.Type)
+	}
+	if body.CipherVersion != 0 && body.CipherVersion < item.CipherVersion {
+		return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", item.CipherVersion, body.CipherVersion)
+	}
 
 	update := models.Item{
 		Type:          body.Type,
@@ -242,6 +244,9 @@ func (h *itemHandler) RotateKey(c fiber.Ctx) error {
 	var body dtos.ItemRotateKeyBody
 	if err := lib.ValidateRequestBody(c, &body); err != nil {
 		return err
+	}
+	if body.CipherVersion != 0 && body.CipherVersion < item.CipherVersion {
+		return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", item.CipherVersion, body.CipherVersion)
 	}
 	if err := body.CheckMemberKeys(); err != nil {
 		return err
@@ -396,7 +401,11 @@ func (h *itemHandler) Shared(c fiber.Ctx) error {
 	}
 	shared := make([]SharedItem, len(items))
 	for i, item := range items {
-		shared[i] = SharedItem{Item: item, Members: members[item.ID]}
+		itemMembers := members[item.ID]
+		if itemMembers == nil {
+			itemMembers = make([]models.ItemMember, 0)
+		}
+		shared[i] = SharedItem{Item: item, Members: itemMembers}
 	}
 	return dtos.List(c, shared, dtos.Metadata{"total": len(shared)})
 }

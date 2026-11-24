@@ -208,7 +208,7 @@ export function useItemCounts() {
   })
 }
 
-/** The API's largest page. */
+/** The API's largest page (`maxListLimit` in apps/api/internal/dtos/common.go). */
 const PAGE_SIZE = 100
 
 /**

@@ -44,6 +44,7 @@ export default function AddItem({ keys, tab, onSaved, onCancel, onSignedOut }: A
         const { name, url, username, password } = AddLoginFormSchema.parse(value)
         // The tab's own icon, when the login is for the site it shows.
         const hint = hostOf(url) === host ? tab?.favIconUrl : undefined
+        const icon = await fetchIcon(url, hint)
         const encrypted = await encryptNewItem(
           keys,
           {
@@ -51,7 +52,7 @@ export default function AddItem({ keys, tab, onSaved, onCancel, onSignedOut }: A
             username,
             password,
             url,
-            icon: await fetchIcon(url, hint),
+            ...(icon !== undefined ? { icon } : {}),
           },
           'login'
         )

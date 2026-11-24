@@ -77,22 +77,45 @@ func itemFilters(p ItemListParams) *whereBuilder {
 	return w
 }
 
-// List returns one page of a user's items, newest first.
-func (r *ItemRepository) List(ctx context.Context, p ItemListParams) ([]models.Item, error) {
+// List returns one page of a user's items, newest first, along with the total
+// count matching the filters.
+func (r *ItemRepository) List(ctx context.Context, p ItemListParams) ([]models.Item, int64, error) {
 	where, args, limit, offset := itemFilters(p).page(ListParams{Limit: p.Limit, Offset: p.Offset})
 
 	query := fmt.Sprintf(`
-		SELECT %s FROM %s
+		SELECT %s, COUNT(*) OVER() FROM %s
 		WHERE %s
-		ORDER BY i.id DESC
+		ORDER BY m.item_id DESC
 		LIMIT $%d OFFSET $%d`,
 		itemColumns, itemSource, where, limit, offset)
 
 	rows, err := r.queryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return collectRows(rows, scanItem)
+	defer rows.Close()
+
+	items := []models.Item{}
+	var total int64
+	for rows.Next() {
+		var it models.Item
+		if err := rows.Scan(&it.ID, &it.CreatedAt, &it.UpdatedAt, &it.DeletedAt, &it.OwnerID, &it.Type, &it.CipherVersion,
+			&it.EncryptedData, &it.Revision, &it.Role, &it.EncryptedItemKey, &it.FolderID, &it.Favorite,
+			&it.LastUsedAt, &total); err != nil {
+			return nil, 0, translateNotFound("items", err)
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if len(items) == 0 && p.Offset > 0 {
+		total, err = r.Count(ctx, p)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	return items, total, nil
 }
 
 // Count returns how many items match the List filters.
@@ -210,23 +233,60 @@ func (r *ItemRepository) Insert(ctx context.Context, items ...models.Item) error
 
 // Update rewrites an item's content on behalf of userID, who must still be
 // its owner or an editor. revision is the one the client read; an empty type
-// or a zero cipher version keeps the stored value.
+// or a zero cipher version keeps the stored value. Type changes other than
+// login <-> passkey and cipher_version downgrades are rejected.
 func (r *ItemRepository) Update(ctx context.Context, it models.Item, userID uuid.UUID) error {
-	res, err := r.execContext(ctx, `
-		UPDATE items
-		SET type = COALESCE(NULLIF($3, ''), type),
-			cipher_version = COALESCE(NULLIF($4, 0), cipher_version),
-			encrypted_data = $5, revision = revision + 1, updated_at = now()
-		WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
-			AND EXISTS (
-				SELECT 1 FROM item_members
-				WHERE item_id = $1 AND user_id = $6 AND role IN ('owner', 'editor'))`,
-		it.ID, it.Revision, it.Type, it.CipherVersion, it.EncryptedData, userID,
+	var (
+		matched          bool
+		didUpdate        bool
+		curType          string
+		curCipherVersion int
 	)
+	err := r.queryRowContext(ctx, `
+		WITH existing AS (
+			SELECT type, cipher_version
+			FROM items
+			WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
+				AND EXISTS (
+					SELECT 1 FROM item_members
+					WHERE item_id = $1 AND user_id = $6 AND role IN ('owner', 'editor'))
+		),
+		updated AS (
+			UPDATE items
+			SET type = COALESCE(NULLIF($3, ''), type),
+				cipher_version = COALESCE(NULLIF($4, 0), cipher_version),
+				encrypted_data = $5, revision = revision + 1, updated_at = now()
+			WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
+				AND ($3 = '' OR type = $3 OR (type IN ('login', 'passkey') AND $3 IN ('login', 'passkey')))
+				AND ($4 = 0 OR $4 >= cipher_version)
+				AND EXISTS (
+					SELECT 1 FROM item_members
+					WHERE item_id = $1 AND user_id = $6 AND role IN ('owner', 'editor'))
+			RETURNING 1
+		)
+		SELECT
+			EXISTS(SELECT 1 FROM existing),
+			EXISTS(SELECT 1 FROM updated),
+			COALESCE((SELECT type FROM existing), ''),
+			COALESCE((SELECT cipher_version FROM existing), 0)`,
+		it.ID, it.Revision, it.Type, it.CipherVersion, it.EncryptedData, userID,
+	).Scan(&matched, &didUpdate, &curType, &curCipherVersion)
 	if err != nil {
 		return err
 	}
-	return requireChanged(res)
+	if !matched {
+		return errStaleItem
+	}
+	if !didUpdate {
+		if !constant.CanChangeItemType(curType, it.Type) {
+			return apperr.New(apperr.KindBadRequest, "item type cannot be changed from %s to %s", curType, it.Type)
+		}
+		if it.CipherVersion != 0 && it.CipherVersion < curCipherVersion {
+			return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", curCipherVersion, it.CipherVersion)
+		}
+		return errStaleItem
+	}
+	return nil
 }
 
 // RotateKey re-encrypts an item under a new item key: the new content, and
@@ -234,18 +294,42 @@ func (r *ItemRepository) Update(ctx context.Context, it models.Item, userID uuid
 // current members, so nobody is left holding a key that no longer opens it.
 func (r *ItemRepository) RotateKey(ctx context.Context, it models.Item, keys map[uuid.UUID][]byte) error {
 	return lib.WithTransaction(ctx, r.DB, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `
-			UPDATE items
-			SET cipher_version = COALESCE(NULLIF($4, 0), cipher_version),
-				encrypted_data = $5, revision = revision + 1, updated_at = now()
-			WHERE id = $1 AND owner_id = $2 AND revision = $3 AND deleted_at IS NULL`,
-			it.ID, it.OwnerID, it.Revision, it.CipherVersion, it.EncryptedData,
+		var (
+			matched          bool
+			didUpdate        bool
+			curCipherVersion int
 		)
+		err := tx.QueryRowContext(ctx, `
+			WITH existing AS (
+				SELECT cipher_version
+				FROM items
+				WHERE id = $1 AND owner_id = $2 AND revision = $3 AND deleted_at IS NULL
+			),
+			updated AS (
+				UPDATE items
+				SET cipher_version = COALESCE(NULLIF($4, 0), cipher_version),
+					encrypted_data = $5, revision = revision + 1, updated_at = now()
+				WHERE id = $1 AND owner_id = $2 AND revision = $3 AND deleted_at IS NULL
+					AND ($4 = 0 OR $4 >= cipher_version)
+				RETURNING 1
+			)
+			SELECT
+				EXISTS(SELECT 1 FROM existing),
+				EXISTS(SELECT 1 FROM updated),
+				COALESCE((SELECT cipher_version FROM existing), 0)`,
+			it.ID, it.OwnerID, it.Revision, it.CipherVersion, it.EncryptedData,
+		).Scan(&matched, &didUpdate, &curCipherVersion)
 		if err != nil {
 			return err
 		}
-		if err := requireChanged(res); err != nil {
-			return err
+		if !matched {
+			return errStaleItem
+		}
+		if !didUpdate {
+			if it.CipherVersion != 0 && it.CipherVersion < curCipherVersion {
+				return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", curCipherVersion, it.CipherVersion)
+			}
+			return errStaleItem
 		}
 
 		// Locks the member rows until the new keys are written.

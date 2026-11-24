@@ -16,6 +16,7 @@ import {
 import { getSettings, getTokens, TOKENS_KEY } from '../lib/storage'
 import { ErrorBoundary } from './error-boundary'
 import { isFullScreen } from './layout'
+import { TotpActiveProvider } from './totp'
 import SignIn from './views/sign-in'
 
 // Signing in is the first screen and comes with the popup. Every other one is
@@ -294,13 +295,15 @@ function Stages() {
           {/* Kept, out of sight, while the settings are open: mounted again,
               it would fetch and decrypt the whole vault once more. */}
           <div ref={vaultRef} style={{ display: settings ? 'none' : 'contents' }}>
-            <Vault
-              keys={stage.keys}
-              onLock={() => void handleLock()}
-              onSignOut={() => void handleSignOut()}
-              onSignedOut={handleSignedOut}
-              onSettings={() => setShowSettings(true)}
-            />
+            <TotpActiveProvider active={!settings}>
+              <Vault
+                keys={stage.keys}
+                onLock={() => void handleLock()}
+                onSignOut={() => void handleSignOut()}
+                onSignedOut={handleSignedOut}
+                onSettings={() => setShowSettings(true)}
+              />
+            </TotpActiveProvider>
           </div>
         </>
       )

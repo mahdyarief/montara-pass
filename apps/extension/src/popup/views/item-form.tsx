@@ -17,16 +17,17 @@ import {
   keepUnedited,
   type VaultKeys,
 } from '@montara-pass/shared/crypto/vault'
-import { toSecret } from '@montara-pass/shared/item'
+import { scannedTotpFields, toSecret } from '@montara-pass/shared/item'
 import { checked, submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage } from '@montara-pass/shared/string'
 import { useStore } from '@tanstack/react-form'
 import { useState } from 'react'
 
 import { ApiError, createItem, setItemPlacement, SignedOutError, updateItem } from '../../lib/api'
-import { fetchIcon } from '../../lib/icon'
+import { fetchIcon, shouldFetchItemIcon } from '../../lib/icon'
 import { ItemEditFormSchema, type ItemEditFormDto } from '../../lib/schemas'
 import { useAppForm } from '../form'
+import { TotpImageScan } from '../totp'
 
 /** Select value standing for "no folder". */
 const NO_FOLDER = ''
@@ -71,6 +72,7 @@ export default function ItemForm({
     password: item?.secret?.password ?? '',
     url: item?.secret?.url ?? '',
     notes: item?.secret?.notes ?? '',
+    totp: item?.secret?.totp ?? '',
     folder_id: item?.folder_id ?? NO_FOLDER,
     // A secure note may be kept blurred in the item's detail until revealed.
     visible: item?.secret?.visible !== false,
@@ -96,12 +98,9 @@ export default function ItemForm({
         )
         // Only auto-fetch icons for items the caller owns (or is creating)
         // when no icon (not even '') has been recorded yet.
-        if (
-          (parsed.type === 'login' || parsed.type === 'passkey') &&
-          (!item || item.role === 'owner') &&
-          secret.icon === undefined
-        ) {
-          secret.icon = await fetchIcon(secret.url)
+        if (shouldFetchItemIcon(parsed.type, secret, item?.role)) {
+          const icon = await fetchIcon(secret.url)
+          if (icon !== undefined) secret.icon = icon
         }
 
         if (item) {
@@ -234,6 +233,50 @@ export default function ItemForm({
           <form.AppField
             name="url"
             children={(field) => <field.TextField label="URL" placeholder="https://example.com" />}
+          />
+        </>
+      )}
+
+      {type === 'authenticator' && (
+        <>
+          <form.AppField
+            name="username"
+            children={(field) => (
+              <field.TextField label="Account" placeholder="username or email" autoComplete="off" />
+            )}
+          />
+
+          <form.AppField
+            name="totp"
+            children={(field) => (
+              <field.PasswordField
+                label="Setup key"
+                required
+                placeholder="base32 key or otpauth:// link"
+                autoComplete="off"
+              />
+            )}
+          />
+
+          <form.AppField
+            name="url"
+            children={(field) => (
+              <field.TextField label="Website" placeholder="https://example.com" />
+            )}
+          />
+
+          <TotpImageScan
+            onScan={(totp) => {
+              const fields = scannedTotpFields(totp, {
+                name: form.getFieldValue('name'),
+                username: form.getFieldValue('username'),
+                url: form.getFieldValue('url'),
+              })
+              form.setFieldValue('totp', fields.totp)
+              if (fields.name !== undefined) form.setFieldValue('name', fields.name)
+              if (fields.username !== undefined) form.setFieldValue('username', fields.username)
+              if (fields.url !== undefined) form.setFieldValue('url', fields.url)
+            }}
           />
         </>
       )}

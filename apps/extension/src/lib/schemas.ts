@@ -1,4 +1,4 @@
-import { ItemEditFormSchema, ItemFormSchema } from '@montara-pass/shared/api/dtos/vault/schema'
+import { ItemEditFieldsSchema, ItemFormSchema } from '@montara-pass/shared/api/dtos/vault/schema'
 import { optionalString } from '@montara-pass/shared/validation'
 import z from 'zod'
 
@@ -70,7 +70,7 @@ export type SaveLoginFormDto = z.infer<typeof SaveLoginFormSchema>
  * The save prompt for a contact or a card: its name and the fields the page
  * sent, put right. A card's number is the page's.
  */
-export const SaveDetailsFormSchema = ItemEditFormSchema.pick({
+export const SaveDetailsFormSchema = ItemEditFieldsSchema.pick({
   name: true,
   contact: true,
   card: true,

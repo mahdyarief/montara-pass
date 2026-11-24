@@ -1,4 +1,5 @@
 import { cn } from '@montara-pass/shared/cn'
+import { type Icon, IconChevronDown } from '@tabler/icons-react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot as SlotPrimitive } from 'radix-ui'
 import * as React from 'react'
@@ -38,10 +39,10 @@ const buttonVariants = cva(
         dashed: '',
       },
       size: {
-        lg: 'h-[calc(48px*var(--type-step))] px-5 text-body-lg gap-2 rounded-row [&_svg:not([class*=size-])]:size-[18px]',
-        md: 'h-(--field-h) px-4 gap-2 text-sm [&_svg:not([class*=size-])]:size-[18px]',
-        sm: 'h-(--control-h) px-3.5 gap-1.5 text-meta [&_svg:not([class*=size-])]:size-4',
-        xs: 'h-(--control-h) px-3 gap-1.5 text-meta [&_svg:not([class*=size-])]:size-4',
+        lg: 'h-12 px-5 text-[15px] gap-2 rounded-row [&_svg:not([class*=size-])]:size-[18px]',
+        md: 'h-10 px-4 gap-2 text-sm [&_svg:not([class*=size-])]:size-[18px]',
+        sm: 'h-9 px-3.5 gap-1.5 text-[13px] [&_svg:not([class*=size-])]:size-4',
+        xs: 'h-8 px-3 gap-1.5 text-[13px] [&_svg:not([class*=size-])]:size-4',
         icon: 'size-9 [&_svg:not([class*=size-])]:size-5 shrink-0',
       },
       autoHeight: {
@@ -408,7 +409,7 @@ function Button({
           underline,
           className,
         }),
-        asChild && props.disabled && 'pointer-events-none opacity-55'
+        asChild && props.disabled && 'pointer-events-none opacity-50'
       )}
       {...(selected && { 'data-state': 'open' })}
       {...props}
@@ -416,4 +417,12 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+interface ButtonArrowProps extends React.SVGProps<SVGSVGElement> {
+  icon?: Icon // Allows passing any Tabler icon
+}
+
+function ButtonArrow({ icon: Icon = IconChevronDown, className, ...props }: ButtonArrowProps) {
+  return <Icon data-slot="button-arrow" className={cn('ms-auto -me-1', className)} {...props} />
+}
+
+export { Button, ButtonArrow, buttonVariants }

@@ -1,3 +1,8 @@
+import type { ItemSecret } from '@montara-pass/shared/crypto/vault'
+import type { VaultItem } from '@montara-pass/shared/types/vault'
+
+import { brandOf } from '@montara-pass/shared/brands'
+
 import { hostOf, isLoopback } from './origin'
 
 // A login keeps the icon of its site inside its encrypted content, so every
@@ -118,17 +123,52 @@ export function isAllowedIconUrl(
   return true
 }
 
-async function get(url: string, siteUrl: string, signal: AbortSignal): Promise<Response | null> {
-  if (!isAllowedIconUrl(url, siteUrl)) return null
+/**
+ * Whether an item's favicon should be fetched and saved: only owned items
+ * with an http(s) site URL and no recorded icon yet, skipping authenticators
+ * whose name already maps to a bundled brand logo (matching itemTileVisual).
+ */
+export function shouldFetchItemIcon(
+  type: VaultItem['type'],
+  secret: ItemSecret | null | undefined,
+  role?: VaultItem['role']
+): boolean {
+  const hasSite = type === 'login' || type === 'passkey' || type === 'authenticator'
+  if (!hasSite) return false
+  if (role !== undefined && role !== 'owner') return false
+  if (!secret || secret.icon !== undefined || !hostOf(secret.url)) return false
+  if (type === 'authenticator' && brandOf(secret.name)?.icon) return false
+  return true
+}
+
+type FetchResult = { status: 'ok'; response: Response } | { status: 'miss' } | { status: 'error' }
+
+function mergeSignals(timeoutMs: number, callerSignal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  if (!callerSignal) return timeout
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([timeout, callerSignal])
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  if (callerSignal.aborted || timeout.aborted) {
+    controller.abort()
+    return controller.signal
+  }
+  callerSignal.addEventListener('abort', abort, { once: true })
+  timeout.addEventListener('abort', abort, { once: true })
+  return controller.signal
+}
+
+async function get(url: string, siteUrl: string, signal: AbortSignal): Promise<FetchResult> {
+  if (!isAllowedIconUrl(url, siteUrl)) return { status: 'miss' }
   try {
     // No cookies and no referrer: the site learns nothing but the request.
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal })
-    if (!res.ok) return null
     // Reject cross-origin, scheme-downgrade, or private-IP redirects.
-    if (res.url && !isAllowedIconUrl(res.url, siteUrl)) return null
-    return res
+    if (res.url && !isAllowedIconUrl(res.url, siteUrl)) return { status: 'miss' }
+    if (!res.ok) return { status: res.status >= 500 ? 'error' : 'miss' }
+    return { status: 'ok', response: res }
   } catch {
-    return null
+    return { status: 'error' }
   }
 }
 
@@ -162,13 +202,17 @@ async function linkedIcons(
   origin: string,
   siteUrl: string,
   signal: AbortSignal
-): Promise<string[]> {
-  const res = await get(origin, siteUrl, signal)
-  if (!res || !res.headers.get('content-type')?.includes('html')) return []
+): Promise<{ urls: string[]; responded: boolean }> {
+  const result = await get(origin, siteUrl, signal)
+  if (result.status === 'error') return { urls: [], responded: false }
+  if (result.status === 'miss') return { urls: [], responded: true }
+  if (!result.response.headers.get('content-type')?.includes('html')) {
+    return { urls: [], responded: true }
+  }
 
   try {
-    const page = new DOMParser().parseFromString(await res.text(), 'text/html')
-    const base = res.url || origin
+    const page = new DOMParser().parseFromString(await result.response.text(), 'text/html')
+    const base = result.response.url || origin
     const urls: string[] = []
     for (const link of Array.from(
       page.querySelectorAll<HTMLLinkElement>('link[rel~="icon" i][href]')
@@ -182,19 +226,24 @@ async function linkedIcons(
         // Ignore malformed hrefs.
       }
     }
-    return urls
+    return { urls, responded: true }
   } catch {
-    return []
+    return { urls: [], responded: false }
   }
 }
 
 /**
- * The icon of a site as a PNG data URL, or '' when it has none that could be
- * read. '' is saved too: it says the site was asked, so it is not asked again.
+ * The icon of a site as a PNG data URL, '' when an HTTP response confirmed no
+ * usable icon exists, or undefined when requests failed (network error,
+ * timeout/abort, or ungranted MV3 host permission) so callers can retry later.
  *
  * @param hint an icon address already known, such as the tab's own
  */
-export async function fetchIcon(siteUrl: string | undefined, hint?: string): Promise<string> {
+export async function fetchIcon(
+  siteUrl: string | undefined,
+  hint?: string,
+  callerSignal?: AbortSignal
+): Promise<string | undefined> {
   const target = parseSiteUrl(siteUrl)
   if (!target) return ''
 
@@ -203,21 +252,42 @@ export async function fetchIcon(siteUrl: string | undefined, hint?: string): Pro
     return ''
   }
 
+  if (callerSignal?.aborted) return undefined
+
   const origin = target.origin
-  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const signal = mergeSignals(TIMEOUT_MS, callerSignal)
+  let hadHttpMiss = false
 
   const tryAll = async (urls: (string | undefined)[]) => {
     for (const url of urls) {
+      if (signal.aborted) return ''
       if (!isAllowedIconUrl(url, target.href)) continue
-      const res = await get(url!, target.href, signal)
-      const png = res && (await toPng(await res.blob()))
-      if (png) return png
+      const result = await get(url!, target.href, signal)
+      if (result.status === 'miss') {
+        hadHttpMiss = true
+        continue
+      }
+      if (result.status === 'error') continue
+      try {
+        const png = await toPng(await result.response.blob())
+        if (png) return png
+        if (!signal.aborted) hadHttpMiss = true
+      } catch {
+        // Reading the body failed (e.g. network drop or abort).
+      }
     }
     return ''
   }
 
-  return (
-    (await tryAll([hint, `${origin}/favicon.ico`])) ||
-    (await tryAll(await linkedIcons(origin, target.href, signal)))
-  )
+  const direct = await tryAll([hint, `${origin}/favicon.ico`])
+  if (direct) return direct
+  if (signal.aborted) return undefined
+
+  const { urls: linked, responded } = await linkedIcons(origin, target.href, signal)
+  if (responded) hadHttpMiss = true
+  const fromHtml = await tryAll(linked)
+  if (fromHtml) return fromHtml
+  if (signal.aborted) return undefined
+
+  return hadHttpMiss ? '' : undefined
 }

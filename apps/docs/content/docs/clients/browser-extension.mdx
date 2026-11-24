@@ -87,8 +87,8 @@ After signing in and unlocking, the popup shows:
 
 ## Full screen
 
-The tab view has three columns: filters (all items, logins, secure notes,
-contacts, favorites), the list, and the selected item. The list is the wide column and
+The tab view has three columns: filters (all items, logins, passkeys,
+authenticator, secure notes, cards, contacts, favorites), the list, and the selected item. The list is the wide column and
 shows each item's folder and when it was last used; the item beside it keeps
 a reading width. Passwords stay hidden until revealed. Items can be created
 and edited here, including their folder. A secure note is written in the
@@ -105,6 +105,19 @@ The side menu also holds a **Password generator** and **Password health**,
 the same two tools as in the [web app](/clients/web-app#pages). Health
 lists the logins with a weak password and those sharing one; **Open** shows
 the login in the vault.
+
+## Authenticator codes
+
+An [authenticator item](/clients/web-app#authenticator-items) shows its
+current code in the popup's list and the full-screen view, and changes it
+every period. The popup keeps them under its own **Authenticator** tab, apart
+from the **Vault** tab with every other item. **Copy code** in a row's menu copies the code of that moment.
+The popup's **Scan QR code on this page** button takes a picture of the
+visible tab (`tabs.captureVisibleTab`). It reads the QR code a site shows
+while two-step sign-in is turned on and saves it as a new authenticator
+item, named after the issuer, with the page as its Website and the page's
+icon. In the full-screen item form, a screenshot of
+the QR code can be chosen or pasted instead.
 
 ## When Fill is offered
 
@@ -259,7 +272,7 @@ without the route is ignored: the login is filled all the same.
 | Permission | Why |
 | --- | --- |
 | `storage` | Tokens, settings and the unlocked keys |
-| `activeTab`, `scripting` | Fill the page the user is looking at, on click |
+| `activeTab`, `scripting` | Fill the page the user is looking at, on click, and read a QR code off it for an authenticator item |
 | `alarms` | The auto-lock timer, and the one that wipes the clipboard |
 | `clipboardWrite` | Copy buttons, and wiping what they copied |
 | `identity` | Sign in with Google or OIDC in the browser's identity window |

@@ -1,14 +1,17 @@
-import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
-import { itemSubtitle } from '@montara-pass/shared/item'
+import { brandOf } from '@montara-pass/shared/brands'
+import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
+import { itemSubtitle, scannedTotpFields } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
+import { currentTotpCode } from '@montara-pass/shared/totp'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
+import { createItem, markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
 import { fillLogin } from '../../lib/autofill'
+import { fetchIcon } from '../../lib/icon'
 import { hostOf, originOf } from '../../lib/origin'
 import { touchVault } from '../../lib/session'
 import { fillsSite, matchesSite } from '../../lib/site'
@@ -22,6 +25,7 @@ import {
   LogOutIcon,
   MoreIcon,
   PlusIcon,
+  QrIcon,
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
@@ -29,6 +33,7 @@ import {
 } from '../icons'
 import { ItemTile } from '../item-tile'
 import { openFullScreen } from '../layout'
+import { TotpCode, totpFromActiveTab } from '../totp'
 import { UpdateButton } from '../update-button'
 import { useDismiss } from '../use-dismiss'
 import {
@@ -67,6 +72,10 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
   const [sort, setSort] = useState<Sort>('name')
+  const [scanning, setScanning] = useState(false)
+  const scanningRef = useRef(false)
+  // Codes apart from the rest, as in an authenticator app.
+  const [view, setView] = useState<'vault' | 'authenticator'>('vault')
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const folders = useFolders(keys)
@@ -106,11 +115,14 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
   const visible = useMemo(
     () =>
       searchAndSort(
-        (items ?? []).filter((item) => item.secret !== null),
+        (items ?? []).filter(
+          (item) =>
+            item.secret !== null && (item.type === 'authenticator') === (view === 'authenticator')
+        ),
         search,
         sort
       ),
-    [items, search, sort]
+    [items, search, sort, view]
   )
 
   // Logins saved for the page in the active tab: the only ones Fill is offered
@@ -188,6 +200,41 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
   const act = (change: () => Promise<void>, done: string) => {
     setRowMenu(null)
     return actOnVault(change, done)
+  }
+
+  // The QR code a site shows when two-step sign-in is turned on, read off
+  // the page and kept as an authenticator item.
+  const scanPage = async () => {
+    if (scanningRef.current) return
+    scanningRef.current = true
+    setScanning(true)
+    try {
+      await actOnVault(async () => {
+        const [liveTab] = await chrome.tabs.query({ active: true, currentWindow: true })
+        const totp = await totpFromActiveTab()
+        if (!totp) throw new Error('No authenticator QR code was found on this page.')
+        // The page the code was set up on is the provider's site, or fall back to a known brand.
+        const liveHost = hostOf(liveTab?.url)
+        const fields = scannedTotpFields(totp)
+        const url = originOf(liveTab?.url) ?? fields.url ?? ''
+        const name = totp.issuer || liveHost || 'Authenticator'
+        const icon = brandOf(name)?.icon ? undefined : await fetchIcon(url, liveTab?.favIconUrl)
+        const secret = {
+          name,
+          username: totp.account,
+          totp: totp.uri,
+          url,
+          ...(icon !== undefined ? { icon } : {}),
+        }
+        await createItem({
+          type: 'authenticator',
+          ...(await encryptNewItem(keys, secret, 'authenticator')),
+        })
+      }, 'Authenticator added')
+    } finally {
+      scanningRef.current = false
+      setScanning(false)
+    }
   }
 
   const place = (item: VaultItem, folderId: string | null, done: string) =>
@@ -318,7 +365,27 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
           </p>
         )}
 
-        {forThisSite.length > 0 && (
+        <div role="tablist" aria-label="Item kind" className="view-tabs">
+          {(
+            [
+              ['vault', 'Vault'],
+              ['authenticator', 'Authenticator'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              role="tab"
+              aria-selected={view === value}
+              data-on={view === value || undefined}
+              className="view-tab"
+              onClick={() => setView(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === 'vault' && forThisSite.length > 0 && (
           <section aria-labelledby="for-this-site">
             <h2 id="for-this-site" className="section-title">
               For {pageHost} ({forThisSite.length})
@@ -370,12 +437,20 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
         {items !== null && visible.length === 0 && (
           <p className="muted empty">
-            {items.length === 0 ? 'Your vault is empty.' : 'Nothing matches your search.'}
+            {items.length === 0
+              ? 'Your vault is empty.'
+              : search
+                ? 'Nothing matches your search.'
+                : view === 'authenticator'
+                  ? 'No authenticators yet. Scan a QR code to add one.'
+                  : 'No items yet.'}
           </p>
         )}
 
         <ul className="items">
           {visible.map((item) => {
+            // An authenticator's row gives its room to the code; its website
+            // is in the full-screen view.
             const hasSite = item.type === 'login' || item.type === 'passkey'
             const name = item.secret!.name
             const website = hasSite ? linkOf(item.secret!.url) : null
@@ -386,8 +461,30 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
                 <div className="item-text">
                   <span className="item-name">{name}</span>
-                  <span className="muted">{itemSubtitle(item)}</span>
+                  {/* An authenticator names the account its code is for, masked, or nothing. */}
+                  {(item.type !== 'authenticator' || item.secret!.username) && (
+                    <span className="muted">{itemSubtitle(item)}</span>
+                  )}
                 </div>
+
+                {item.type === 'authenticator' && (
+                  // The code, live, at the right as in an authenticator app.
+                  // Pressing it copies the code of that moment: the one shown
+                  // may be a second behind.
+                  <button
+                    className="totp-copy"
+                    aria-label={`Copy code for ${name}`}
+                    title="Copy code"
+                    onClick={() =>
+                      void currentTotpCode(item.secret!.totp).then(
+                        (code) => copy(code, 'code'),
+                        () => copy(undefined, 'code')
+                      )
+                    }
+                  >
+                    <TotpCode uri={item.secret!.totp} />
+                  </button>
+                )}
 
                 {/* Shown on hover and on keyboard focus; always there to a screen reader. */}
                 <span className="row-actions">
@@ -458,6 +555,15 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
           onClick={() => setAdding(true)}
         >
           <PlusIcon />
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Scan QR code on this page"
+          title="Scan QR code on this page"
+          disabled={scanning}
+          onClick={() => void scanPage()}
+        >
+          <QrIcon />
         </button>
 
         <span className="spacer" />

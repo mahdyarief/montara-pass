@@ -28,7 +28,7 @@ import {
   usePage,
 } from './list'
 
-type SharedItem = VaultItem & { members: Models.ItemMember[] }
+type SharedItem = VaultItem & { members?: Models.ItemMember[] | null }
 
 /** What you may do with an item, named and coloured by how much it allows. */
 const ACCESS: Record<string, { label: string; tone: string }> = {
@@ -85,7 +85,7 @@ export default function Shared() {
                 key={item.id}
                 tile={<ItemTile item={item} />}
                 name={item.secret?.name ?? 'Unable to decrypt'}
-                meta={meta(item, profile?.user.id)}
+                meta={sharedItemMeta(item, profile?.user.id)}
               >
                 <span
                   className={cn(
@@ -166,13 +166,14 @@ export default function Shared() {
 }
 
 /** The mono line: the type, then how many others can open it, or who shared it. */
-function meta(item: SharedItem, meId: string | undefined) {
+export function sharedItemMeta(item: SharedItem, meId: string | undefined) {
   const type = ITEM_TYPE_LABEL[item.type] ?? 'Item'
+  const members = item.members ?? []
   if (item.role !== ITEM_ROLE_OWNER) {
-    const owner = item.members.find((m) => m.role === ITEM_ROLE_OWNER)
+    const owner = members.find((m) => m.role === ITEM_ROLE_OWNER)
     return owner ? `${type} · Shared by ${owner.name || owner.email}` : type
   }
-  const others = item.members.filter((m) => m.user_id !== meId).length
+  const others = members.filter((m) => m.user_id !== meId).length
   return `${type} · ${others} ${others === 1 ? 'person' : 'people'}`
 }
 

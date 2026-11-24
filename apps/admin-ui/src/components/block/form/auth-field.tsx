@@ -39,7 +39,7 @@ export default function AuthField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="field-box rounded-row bg-card flex min-h-[calc(58px*var(--type-step))] items-center gap-1 pr-2 pl-3.5">
+      <div className="field-box rounded-row bg-card flex min-h-[58px] items-center gap-1 pr-2 pl-3.5">
         <div className="flex min-w-0 flex-1 flex-col">
           <label htmlFor={inputId} className="text-muted-foreground text-xs">
             {label}

@@ -241,7 +241,7 @@ function Logins({
   suggesting: boolean
   onLocked: () => void
 }) {
-  const { items, error } = useVaultItems(keys, onLocked)
+  const { items, error } = useVaultItems(keys, onLocked, { backfillIcons: false })
   const first = useRef<HTMLButtonElement>(null)
 
   const matches = useMemo(
@@ -360,7 +360,7 @@ interface SaveProps {
 
 /** Offer to save the login the page just submitted. */
 function SaveLogin({ page, keys, expired, onLocked, login }: SaveProps & { login: PendingLogin }) {
-  const { items, error: loadError } = useVaultItems(keys, onLocked)
+  const { items, error: loadError } = useVaultItems(keys, onLocked, { backfillIcons: false })
   const [showPassword, setShowPassword] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -389,6 +389,7 @@ function SaveLogin({ page, keys, expired, onLocked, login }: SaveProps & { login
           // The tab's own icon, when it still shows the site the login is for.
           const tab = await chrome.tabs.get(page.tabId)
           const hint = hostOf(tab.url) === hostOf(login.url) ? tab.favIconUrl : undefined
+          const icon = await fetchIcon(login.url, hint)
           const encrypted = await encryptNewItem(
             keys,
             {
@@ -396,7 +397,7 @@ function SaveLogin({ page, keys, expired, onLocked, login }: SaveProps & { login
               username: value.username ?? '',
               password: login.password,
               url: login.url,
-              icon: await fetchIcon(login.url, hint),
+              ...(icon !== undefined ? { icon } : {}),
             },
             'login'
           )
@@ -523,7 +524,7 @@ function SaveDetails({
   onLocked,
   pending,
 }: SaveProps & { pending: PendingContact | PendingCard }) {
-  const { items, error: loadError } = useVaultItems(keys, onLocked)
+  const { items, error: loadError } = useVaultItems(keys, onLocked, { backfillIcons: false })
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const shownAt = useRef(Infinity)

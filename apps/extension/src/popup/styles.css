@@ -579,6 +579,35 @@ a.icon-button {
   background: var(--hover);
 }
 
+/* Above the list: the vault or the authenticator codes, one at a time. */
+.view-tabs {
+  display: flex;
+  margin: 0 4px 8px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.view-tab {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.view-tab:hover {
+  color: var(--fg);
+}
+
+.view-tab[data-on] {
+  background: color-mix(in srgb, var(--focus) 15%, transparent);
+  color: var(--focus);
+}
+
 /* Above the list: how it is ordered, and how much of it there is. */
 .list-bar {
   display: flex;
@@ -786,6 +815,18 @@ a.icon-button {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* A known provider's logo on an authenticator item. */
+.tile .tile-brand {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.tile-large .tile-brand {
+  width: 24px;
+  height: 24px;
 }
 
 .tile-accent {
@@ -3601,4 +3642,105 @@ textarea,
   .health-section.wide {
     grid-column: auto;
   }
+}
+
+/* An authenticator item's live code, and the seconds it has left. */
+.totp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.totp-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.totp-large .totp-code {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.totp-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Starts at twelve o'clock and empties clockwise, in the seconds' colour. */
+.totp-ring {
+  width: 12px;
+  height: 12px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.totp-ring circle {
+  transition: stroke-dashoffset 1s linear;
+}
+
+.totp-ring .totp-ring-track {
+  stroke-opacity: 0.2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .totp-ring circle {
+    transition: none;
+  }
+}
+
+/* A popup row of an authenticator: the code stands at the right, as the
+   value the row is for, and copies itself when pressed. */
+.totp-copy {
+  flex-shrink: 0;
+  height: auto;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: none;
+  color: var(--fg);
+  font-weight: 400;
+}
+
+.totp-copy .totp {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.totp-copy .totp-code {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition: color 120ms ease-out;
+}
+
+.totp-copy:hover .totp-code {
+  color: var(--focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .totp-copy .totp-code {
+    transition: none;
+  }
+}
+
+.totp-ending {
+  color: var(--danger);
+}
+
+.totp-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.totp-scan-message {
+  flex-basis: 100%;
+  margin: 0;
 }

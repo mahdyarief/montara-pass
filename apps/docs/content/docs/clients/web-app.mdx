@@ -81,6 +81,30 @@ Every page under the app shell sits behind a gate with three states:
 The unlocked keys live in a module store (`lib/stores/vault.ts`) that is not persisted. Reloading the
 page, or closing the tab, locks the vault.
 
+## Authenticator items
+
+An **Authenticator** item holds a site's two-step sign-in secret (TOTP) and
+shows its current code, made in the browser and changed every period
+(usually 30 seconds), as Google Authenticator does. Its setup key is either
+the `otpauth://totp/` link of the site's QR code or the base32 key the site
+shows for typing in. A bare key uses SHA1, 6 digits and 30 seconds. The
+item keeps the link in its encrypted secret (`totp`): the server never
+sees it. HOTP (counter) codes are refused.
+
+In the item form, **Scan QR image** reads a screenshot of the QR code, as
+does pasting one anywhere on the form. **Use camera** reads it from the
+camera. The issuer and account in the link fill the item's name and
+account when they are empty. The list shows each code live, under the
+name, and the item shows it with a copy button. The setup key stays hidden
+until revealed.
+
+The item's tile shows its provider's logo when the name is a known one
+(Google, GitHub, Zoho, 1Password, AWS, Microsoft and Outlook, bundled as SVG
+in `packages/shared/src/brand-icons/` and listed in
+`packages/shared/src/brands.ts`). Otherwise it shows the site icon saved for
+its **Website**, as a login does, or the authenticator icon. A scanned QR
+code fills the Website for a known provider.
+
 ## Clipboard
 
 A username or password copied from an item or the generator is wiped from the

@@ -32,6 +32,11 @@ export interface ItemSecret {
    * Missing means visible.
    */
   visible?: boolean
+  /**
+   * An authenticator item's TOTP secret, as a canonical otpauth://totp/ URI
+   * (see totp.ts). The code it makes rotates every period.
+   */
+  totp?: string
   /** The passkey for the site, when the extension made one. */
   passkey?: Passkey
   /** A contact's details; only the fields filled in are kept. */

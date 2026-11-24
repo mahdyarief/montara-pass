@@ -8,6 +8,7 @@ import { cardFieldText, itemSubtitle, MASK, WHEN } from '@montara-pass/shared/it
 import { STRENGTH } from '@montara-pass/shared/password'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { sharingLabel } from '@montara-pass/shared/sharing'
+import { currentTotpCode, parseOtpauth } from '@montara-pass/shared/totp'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
 import { QueryClient, useInfiniteQuery } from '@tanstack/react-query'
@@ -54,10 +55,12 @@ import {
   SearchIcon,
   ShareIcon,
   StarIcon,
+  TimerIcon,
   TrashIcon,
   UserIcon,
 } from '../icons'
 import { ItemTile } from '../item-tile'
+import { TotpCode } from '../totp'
 import { useDismiss } from '../use-dismiss'
 import {
   searchAndSort,
@@ -83,7 +86,15 @@ interface FullVaultProps {
   onSettings: () => void
 }
 
-type Filter = 'all' | 'login' | 'passkey' | 'secure_note' | 'card' | 'contact' | 'favorite'
+type Filter =
+  | 'all'
+  | 'login'
+  | 'passkey'
+  | 'authenticator'
+  | 'secure_note'
+  | 'card'
+  | 'contact'
+  | 'favorite'
 /** What the detail pane shows. */
 type Pane =
   | { mode: 'view'; id: string | null }
@@ -95,6 +106,7 @@ const FILTERS: { value: Filter; label: string; icon: typeof GridIcon }[] = [
   { value: 'all', label: 'All items', icon: GridIcon },
   { value: 'login', label: 'Logins', icon: KeyRoundIcon },
   { value: 'passkey', label: 'Passkeys', icon: FingerprintIcon },
+  { value: 'authenticator', label: 'Authenticator', icon: TimerIcon },
   { value: 'secure_note', label: 'Secure notes', icon: NoteIcon },
   { value: 'card', label: 'Cards', icon: CardIcon },
   { value: 'contact', label: 'Contacts', icon: UserIcon },
@@ -160,6 +172,7 @@ export default function FullVault({
       all: readable.length,
       login: readable.filter((item) => item.type === 'login').length,
       passkey: readable.filter((item) => item.type === 'passkey').length,
+      authenticator: readable.filter((item) => item.type === 'authenticator').length,
       secure_note: readable.filter((item) => item.type === 'secure_note').length,
       card: readable.filter((item) => item.type === 'card').length,
       contact: readable.filter((item) => item.type === 'contact').length,
@@ -503,7 +516,17 @@ export default function FullVault({
                           <ItemTile item={item} />
                           <span className="item-text">
                             <span className="item-name">{item.secret!.name}</span>
-                            <span className="muted">{itemSubtitle(item)}</span>
+                            {item.type === 'authenticator' ? (
+                              // The account it is for, masked, then the live code.
+                              <>
+                                {item.secret!.username && (
+                                  <span className="muted">{itemSubtitle(item)}</span>
+                                )}
+                                <TotpCode uri={item.secret!.totp} />
+                              </>
+                            ) : (
+                              <span className="muted">{itemSubtitle(item)}</span>
+                            )}
                           </span>
                           <span className="col muted">
                             {folderNames.get(item.folder_id ?? '') ?? '—'}
@@ -597,6 +620,8 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
   const isLogin = item.type === 'login'
   const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
+  const isAuthenticator = item.type === 'authenticator'
+  const setupKey = isAuthenticator ? parseOtpauth(secret.totp ?? '')?.secret : undefined
   const canEdit = item.role !== 'viewer'
   // A secure note marked not visible stays blurred until it is revealed.
   const hidesNote = isNote && secret.visible === false
@@ -770,7 +795,75 @@ function ItemDetail({ item, onCopy, onEdit, onShare, onFavorite, onTrash }: Item
         </FieldGroup>
       )}
 
-      {(isLogin || isPasskey) && secret.url && (
+      {isAuthenticator && (
+        <FieldGroup title="Authenticator" count={setupKey ? 3 : 2}>
+          <div className="field">
+            <dt>One-time code</dt>
+            <dd>
+              <TotpCode uri={secret.totp} large />
+            </dd>
+            <button
+              className="icon-button"
+              aria-label="Copy code"
+              title="Copy code"
+              onClick={() =>
+                void currentTotpCode(secret.totp).then(
+                  (code) => onCopy(code, 'code'),
+                  () => onCopy(undefined, 'code')
+                )
+              }
+            >
+              <CopyIcon />
+            </button>
+          </div>
+
+          <div className="field">
+            <dt>Account</dt>
+            {/* Masked, like a login's username, until asked for. */}
+            <dd>{username || <span className="muted">None</span>}</dd>
+            {secret.username && (
+              <button
+                className="icon-button"
+                aria-label={showUsername ? 'Hide account' : 'Show account'}
+                aria-pressed={showUsername}
+                title={showUsername ? 'Hide account' : 'Show account'}
+                onClick={() => setShowUsername((value) => !value)}
+              >
+                {showUsername ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            )}
+            {secret.username && (
+              <button
+                className="icon-button"
+                aria-label="Copy account"
+                title="Copy account"
+                onClick={() => onCopy(secret.username, 'account')}
+              >
+                <CopyIcon />
+              </button>
+            )}
+          </div>
+
+          {/* The secret every code is made from: hidden until asked for. */}
+          {setupKey && (
+            <div className="field">
+              <dt>Setup key</dt>
+              <dd className={revealed ? 'mono' : undefined}>{revealed ? setupKey : MASK}</dd>
+              <button
+                className="icon-button"
+                aria-label={revealed ? 'Hide setup key' : 'Show setup key'}
+                aria-pressed={revealed}
+                title={revealed ? 'Hide setup key' : 'Show setup key'}
+                onClick={() => setRevealed((value) => !value)}
+              >
+                {revealed ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+          )}
+        </FieldGroup>
+      )}
+
+      {(isLogin || isPasskey || isAuthenticator) && secret.url && (
         <FieldGroup title="Website" count={1}>
           <div className="field">
             <dt>Website</dt>

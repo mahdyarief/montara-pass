@@ -11,6 +11,7 @@ import {
 import { cardFieldText, itemSubtitle, MASK, WHEN } from '@montara-pass/shared/item'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { sharingLabel } from '@montara-pass/shared/sharing'
+import { currentTotpCode, parseOtpauth } from '@montara-pass/shared/totp'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
 import {
@@ -47,6 +48,7 @@ import { STRENGTH } from '@/lib/strength'
 import { EditItemForm } from './form'
 import ItemTile from './item-tile'
 import { ShareItemForm } from './share-form'
+import { TotpCode } from './totp'
 
 // Notes are Markdown, and the renderer is the editor: fetched when a note is
 // first shown, and so kept out of the vault's first load.
@@ -179,6 +181,57 @@ function Strength({ password }: { password: string }) {
 
 const none = <span className="text-muted-foreground">None</span>
 
+function MaskedField({
+  label,
+  value,
+  maskedValue = MASK,
+  shown,
+  onToggle,
+  onCopy,
+  copyAlways = false,
+  mono = false,
+}: {
+  label: string
+  value: string | undefined
+  maskedValue?: string
+  shown: boolean
+  onToggle: () => void
+  onCopy?: () => void
+  copyAlways?: boolean
+  mono?: boolean
+}) {
+  const lower = label.toLowerCase()
+  const hasActions = Boolean(value) || (copyAlways && Boolean(onCopy))
+  return (
+    <Field
+      label={label}
+      mono={mono && Boolean(value)}
+      actions={
+        hasActions && (
+          <>
+            {value && (
+              <IconAction
+                label={shown ? `Hide ${lower}` : `Show ${lower}`}
+                pressed={shown}
+                onClick={onToggle}
+              >
+                {shown ? <IconEyeOff /> : <IconEye />}
+              </IconAction>
+            )}
+            {onCopy && (value || copyAlways) && (
+              <IconAction label={`Copy ${lower}`} onClick={onCopy}>
+                <IconCopy />
+              </IconAction>
+            )}
+          </>
+        )
+      }
+    >
+      {value ? (shown ? value : maskedValue) : none}
+    </Field>
+  )
+}
+
 interface ItemDetailProps {
   item: VaultItem
   folders: VaultFolder[]
@@ -211,6 +264,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
   const isLogin = item.type === 'login'
   const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
+  const isAuthenticator = item.type === 'authenticator'
   const isOwner = item.role === ITEM_ROLE_OWNER
   const canEdit = item.role !== 'viewer'
   const folder = folders.find((f) => f.id === item.folder_id)
@@ -218,6 +272,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
   const noteHidden = isNote && secret?.visible === false && !revealed
   // Only http(s) addresses become links.
   const website = linkOf(secret?.url)
+  const setupKey = isAuthenticator && secret?.totp ? parseOtpauth(secret.totp)?.secret : undefined
 
   const toggleFavorite = async () => {
     try {
@@ -405,34 +460,15 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
         <div className="flex flex-col gap-3">
           {(isLogin || isPasskey) && (
             <Section title="Credentials" count={1 + (isLogin ? 1 : 0) + (secret.passkey ? 1 : 0)}>
-              <Field
+              <MaskedField
                 label="Username"
-                actions={
-                  <>
-                    {secret.username && (
-                      <IconAction
-                        label={showUsername ? 'Hide username' : 'Show username'}
-                        pressed={showUsername}
-                        onClick={() => setShowUsername((value) => !value)}
-                      >
-                        {showUsername ? <IconEyeOff /> : <IconEye />}
-                      </IconAction>
-                    )}
-                    <IconAction
-                      label="Copy username"
-                      onClick={() => void copy(secret.username, 'username')}
-                    >
-                      <IconCopy />
-                    </IconAction>
-                  </>
-                }
-              >
-                {secret.username
-                  ? showUsername
-                    ? secret.username
-                    : maskUsername(secret.username)
-                  : none}
-              </Field>
+                value={secret.username}
+                maskedValue={secret.username ? maskUsername(secret.username) : undefined}
+                shown={showUsername}
+                onToggle={() => setShowUsername((value) => !value)}
+                onCopy={() => void copy(secret.username, 'username')}
+                copyAlways
+              />
 
               {isLogin && (
                 <Field
@@ -471,7 +507,49 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
             </Section>
           )}
 
-          {(isLogin || isPasskey) && secret.url && (
+          {isAuthenticator && (
+            <Section title="Authenticator" count={3}>
+              <Field
+                label="One-time code"
+                actions={
+                  <IconAction
+                    label="Copy code"
+                    onClick={() =>
+                      void currentTotpCode(secret.totp).then(
+                        (code) => copy(code, 'code'),
+                        () => copy(undefined, 'code')
+                      )
+                    }
+                  >
+                    <IconCopy />
+                  </IconAction>
+                }
+              >
+                <TotpCode uri={secret.totp} className="text-xl font-semibold" live />
+              </Field>
+
+              {/* Masked, like a login's username, until asked for. */}
+              <MaskedField
+                label="Account"
+                value={secret.username}
+                maskedValue={secret.username ? maskUsername(secret.username) : undefined}
+                shown={showUsername}
+                onToggle={() => setShowUsername((value) => !value)}
+                onCopy={() => void copy(secret.username, 'account')}
+              />
+
+              {/* The secret every code is made from: hidden until asked for. */}
+              <MaskedField
+                label="Setup key"
+                value={setupKey}
+                shown={revealed}
+                onToggle={() => setRevealed((value) => !value)}
+                mono={revealed}
+              />
+            </Section>
+          )}
+
+          {(isLogin || isPasskey || isAuthenticator) && secret.url && (
             <Section title="Website" count={1}>
               <Field
                 label="Website"

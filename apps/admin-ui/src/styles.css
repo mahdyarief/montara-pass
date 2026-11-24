@@ -19,6 +19,8 @@
   --field-border: #7483a8;
   --fg: #101d3a;
   --muted: #51607f;
+  /* Quieter than muted, for group names and links out: still 4.5:1 on the page. */
+  --subtle: #616f8b;
   --primary: #145cff;
   --primary-fg: #ffffff;
   --focus: #145cff;
@@ -42,30 +44,27 @@
   /* What is laid over the page while a dialog asks its question. */
   --veil: rgb(16 29 58 / 0.28);
 
-  /* One multiplier for the type ramp: a 4K panel at 100% writes the same
-     character smaller than a 1080p one, so the ramp steps with the display
-     rather than the text staying put. Set here, read by every role below. */
+  /* One multiplier for the frame, as the web app has it: a 4K panel at 100%
+     draws a 56px bar and a 32px row smaller than a 1080p one does, so the
+     chrome (the bar, the sidebar, its rows, the controls) steps with the
+     display. The page's text and its column do not step with it. */
   --type-step: 1;
-
-  /* Controls and cell rhythm carry the same step as the type: a 32px button
-     beside 18px text reads as a button for a smaller window. */
   --control-h: calc(32px * var(--type-step));
   --control-h-sm: calc(26px * var(--type-step));
-  --icon-btn: calc(32px * var(--type-step));
-  --icon-btn-sm: calc(24px * var(--type-step));
-  --cell-y: calc(8px * var(--type-step));
-  --cell-x: calc(6px * var(--type-step));
-  --field-h: calc(40px * var(--type-step));
-  --search-w: calc(260px * var(--type-step));
   --topbar-h: calc(56px * var(--type-step));
+
+  /* The page's own measures, fixed as the web app's are. */
+  --icon-btn: 32px;
+  --icon-btn-sm: 24px;
+  --cell-y: 8px;
+  --cell-x: 6px;
+  --field-h: 40px;
+  --search-w: 260px;
   /* The vertical rhythm of a page: the gap between its blocks, and the
      padding around the column. */
-  --section-gap: calc(26px * var(--type-step));
-  --page-x: calc(28px * var(--type-step));
-
-  /* The column the page's content is laid in. Each display class gets its
-     own measure: HD fills the sheet, and each step up adds what the extra
-     width can carry without stretching a row past a comfortable read. */
+  --section-gap: 26px;
+  --page-x: 28px;
+  /* The column the page's content is laid in: the web app's 1200px. */
   --page-max: 1200px;
 }
 
@@ -80,6 +79,7 @@
     --field-border: #667aab;
     --fg: #ffffff;
     --muted: #a9b6d3;
+    --subtle: #808ca5;
     --focus: #42c8ff;
     --avatar: #145cff;
     --danger: #ff9a91;
@@ -97,29 +97,22 @@
   }
 }
 
-/* HD (1366–1599) keeps the base ramp and column. Each step below is the one
-   people actually run the admin at, and takes the next size up. */
+/* The steps of the frame's ramp, by the display the admin is opened on. */
 @media (min-width: 1600px) {
-  /* Full HD (1920). */
   :root {
     --type-step: 1.07;
-    --page-max: 1440px;
   }
 }
 
 @media (min-width: 2100px) {
-  /* 2K (2560). */
   :root {
     --type-step: 1.15;
-    --page-max: 1720px;
   }
 }
 
 @media (min-width: 3100px) {
-  /* 4K (3840): the same physical character, not the same CSS pixel. */
   :root {
     --type-step: 1.3;
-    --page-max: 2080px;
   }
 }
 
@@ -128,36 +121,35 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* The roles of DESIGN.md as utilities: text-label, text-meta, text-body,
-     text-body-lg, text-title, text-headline, text-display. Every one steps
-     with --type-step, so the whole ramp grows together. Named "meta" rather
-     than "secondary" because --color-secondary is already a surface. */
+     text-body-lg, text-title, text-headline, text-display. They are the
+     page's sizes, fixed as the web app's are; Tailwind's own text-xs to
+     text-2xl keep their defaults, as there. Named "meta" rather than
+     "secondary" because --color-secondary is already a surface. */
   /* A chip's word: a status, a plan, a column's head. One step under a label,
      because a capitalised monospace word beside 12px text reads as a heading. */
-  --text-micro: calc(10px * var(--type-step));
-  --text-micro--line-height: calc(14px * var(--type-step));
-  --text-label: calc(12px * var(--type-step));
-  --text-label--line-height: calc(16px * var(--type-step));
-  --text-meta: calc(13px * var(--type-step));
-  --text-meta--line-height: calc(19px * var(--type-step));
-  --text-body: calc(14px * var(--type-step));
-  --text-body--line-height: calc(20px * var(--type-step));
-  --text-body-lg: calc(15px * var(--type-step));
-  --text-body-lg--line-height: calc(22px * var(--type-step));
-  --text-title: calc(20px * var(--type-step));
-  --text-title--line-height: calc(26px * var(--type-step));
-  --text-headline: calc(22px * var(--type-step));
-  --text-headline--line-height: calc(28px * var(--type-step));
-  --text-display: calc(26px * var(--type-step));
-  --text-display--line-height: calc(32px * var(--type-step));
+  --text-micro: 10px;
+  --text-micro--line-height: 14px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-meta: 13px;
+  --text-meta--line-height: 19px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-title: 20px;
+  --text-title--line-height: 26px;
+  --text-headline: 22px;
+  --text-headline--line-height: 28px;
+  --text-display: 26px;
+  --text-display--line-height: 32px;
 
-  /* The UI primitives are written against Tailwind's own names; they step
-     too, so a menu or a field does not stay at 12px inside a 4K window. */
-  --text-xs: calc(12px * var(--type-step));
-  --text-sm: calc(14px * var(--type-step));
-  --text-base: calc(15px * var(--type-step));
-  --text-lg: calc(17px * var(--type-step));
-  --text-xl: calc(20px * var(--type-step));
-  --text-2xl: calc(24px * var(--type-step));
+  /* The frame's own sizes, which step with the display as the web app's
+     text-meta and text-label do: a sidebar row and the clock's zone. */
+  --text-nav: calc(13px * var(--type-step));
+  --text-nav--line-height: calc(19px * var(--type-step));
+  --text-nav-label: calc(11.5px * var(--type-step));
+  --text-nav-label--line-height: calc(16px * var(--type-step));
 
   /* The three steps of depth, and what sits on them. */
   --color-background: var(--bg);
@@ -192,6 +184,7 @@
   --color-secondary-foreground: var(--fg);
   --color-muted: var(--card);
   --color-muted-foreground: var(--muted);
+  --color-subtle-foreground: var(--subtle);
   --color-accent: var(--hover);
   --color-accent-foreground: var(--fg);
   --color-skeleton: var(--hover);
@@ -241,7 +234,7 @@
     @apply bg-background text-foreground font-sans;
     margin: 0;
     min-height: 100vh;
-    font-size: calc(14px * var(--type-step));
+    font-size: 14px;
     line-height: 1.45;
   }
 

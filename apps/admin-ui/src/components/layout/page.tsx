@@ -15,6 +15,12 @@ interface PageProps {
   className?: string
 }
 
+/**
+ * Every page's frame on the sheet, the web app's: one 1200px measure and one
+ * gutter, so moving between pages keeps the content where it was.
+ */
+export const PAGE_CONTAINER = 'mx-auto w-full max-w-(--page-max) px-5 pt-[22px] pb-8 sm:px-7'
+
 /** A page of the sheet: its heading, then what it holds. No box around a box. */
 export default function Page({
   title,
@@ -30,20 +36,12 @@ export default function Page({
   }, [title])
 
   return (
-    <div
-      id="list-top"
-      className={cn(
-        // The design's column: --page-max wide (1200 at HD, wider on a bigger
-        // display) with 28px sides, centred in the sheet. The top inset clears
-        // the bar's rule by more than the heading clears its own description,
-        // so the title sits under the bar instead of against it.
-        'mx-auto flex w-full max-w-(--page-max) flex-col gap-5 px-5 pt-5 pb-8 sm:px-(--page-x) sm:pt-6',
-        className
-      )}
-    >
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className={cn('flex min-w-0 flex-col gap-0.5', headingClassName)}>
-          <h1 className="text-xl font-semibold tracking-[-0.01em]">{title}</h1>
+    <div id="list-top" className={cn(PAGE_CONTAINER, 'flex flex-col gap-5', className)}>
+      {/* The web app's page head: a 22px name over a 13px line, ruled off
+          from what the page holds. */}
+      <header className="border-border/60 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b pb-[18px]">
+        <div className={cn('flex min-w-0 flex-col gap-1', headingClassName)}>
+          <h1 className="text-headline font-semibold tracking-[-0.01em]">{title}</h1>
           {description && (
             <p className="text-muted-foreground text-meta max-w-[72ch] text-pretty">
               {description}
@@ -77,5 +75,4 @@ export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
 }
 
 /** A small label over a figure or a column: monospace capitals, set wide. */
-export const caption =
-  'text-muted-foreground font-mono text-micro font-medium tracking-[0.6px] uppercase'
+export const caption = 'text-muted-foreground font-mono text-micro tracking-[0.08em] uppercase'

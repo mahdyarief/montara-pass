@@ -9,11 +9,12 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test && bun src/activity.check.ts && bun src/password.check.ts && bun src/username.check.ts && bun src/vault-export.check.ts"
+    "test": "bun test && bun src/activity.check.ts && bun src/password.check.ts && bun src/username.check.ts && bun src/vault-export.check.ts && bun src/totp.check.ts && bun src/brands.check.ts"
   },
   "dependencies": {
     "clsx": "2.1.1",
     "hash-wasm": "4.12.0",
+    "jsqr": "1.4.0",
     "tailwind-merge": "3.7.0",
     "uqr": "0.1.3",
     "zod": "4.6.7"

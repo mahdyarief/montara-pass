@@ -14,15 +14,21 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 )
 
+// IsRateLimitExempt reports whether c's client IP is configured as exempt from
+// rate limiting.
+func IsRateLimitExempt(c fiber.Ctx, exemptLoopback bool, exemptIPs []string) bool {
+	ip := c.IP()
+	return slices.Contains(exemptIPs, ip) || (exemptLoopback && (ip == "127.0.0.1" || ip == "::1"))
+}
+
 // RateLimit allows each client IP max requests a minute. name keeps this
 // limiter's counts apart from another's in a shared store.
 func RateLimit(name string, max int, exemptLoopback bool, exemptIPs []string, store Store) fiber.Handler {
 	return RateLimitKey(name, max, time.Minute, func(c fiber.Ctx) string {
-		ip := c.IP()
-		if slices.Contains(exemptIPs, ip) || (exemptLoopback && (ip == "127.0.0.1" || ip == "::1")) {
+		if IsRateLimitExempt(c, exemptLoopback, exemptIPs) {
 			return ""
 		}
-		return ip
+		return c.IP()
 	}, store)
 }
 

@@ -942,6 +942,73 @@ func vaultFlow(
 	if ownerLog, _ = activity(ownerToken); len(ownerLog) == 0 || ownerLog[0] != "item_deleted" {
 		t.Fatalf("owner's activity after a permanent delete: %v", ownerLog)
 	}
+
+	// Authenticator item with v2 ciphertext: cannot be downgraded or re-typed,
+	// shows up under ?type=authenticator and /v1/items/counts, and records activity.
+	authItem := map[string]any{
+		"type":               "authenticator",
+		"cipher_version":     2,
+		"encrypted_data":     b64("totp secret v2"),
+		"encrypted_item_key": b64("auth key"),
+	}
+	want(http.StatusUnprocessableEntity, http.MethodPost, "/v1/items", ownerToken, map[string]any{
+		"type": "authenticator", "cipher_version": 3, "encrypted_data": b64("x"), "encrypted_item_key": b64("k"),
+	})
+	want(http.StatusUnprocessableEntity, http.MethodPost, "/v1/items", ownerToken, map[string]any{
+		"type": "authenticator", "cipher_version": 0, "encrypted_data": b64("x"), "encrypted_item_key": b64("k"),
+	})
+	createdAuth := want(http.StatusCreated, http.MethodPost, "/v1/items", ownerToken, authItem)
+	authID := createdAuth["id"].(string)
+	if createdAuth["type"] != "authenticator" || createdAuth["cipher_version"] != float64(2) {
+		t.Fatalf("created authenticator: %v", createdAuth)
+	}
+	authPath := "/v1/items/" + authID
+	want(http.StatusBadRequest, http.MethodPut, authPath, ownerToken, map[string]any{
+		"type": "login", "cipher_version": 2, "encrypted_data": b64("x"), "revision": 1,
+	})
+	want(http.StatusBadRequest, http.MethodPut, authPath, ownerToken, map[string]any{
+		"type": "authenticator", "cipher_version": 1, "encrypted_data": b64("x"), "revision": 1,
+	})
+	want(http.StatusBadRequest, http.MethodPut, authPath+"/key", ownerToken, map[string]any{
+		"cipher_version": 1, "encrypted_data": b64("x"), "revision": 1,
+		"member_keys": []map[string]any{{"user_id": ownerID, "encrypted_item_key": b64("k2")}},
+	})
+
+	if status, out := call(http.MethodGet, "/v1/items?type=authenticator", ownerToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 1 {
+		t.Fatalf("filter authenticator: %d %v", status, out)
+	}
+	counts := want(http.StatusOK, http.MethodGet, "/v1/items/counts", ownerToken, nil)
+	byType, _ := counts["by_type"].(map[string]any)
+	if byType["authenticator"] != float64(1) {
+		t.Fatalf("counts by_type[authenticator]=%v, want 1", byType["authenticator"])
+	}
+
+	// Import accepts authenticator v2 and rejects explicit cipher_version 0 or 3.
+	want(http.StatusUnprocessableEntity, http.MethodPost, "/v1/items/import", ownerToken, map[string]any{
+		"items": []any{map[string]any{"type": "authenticator", "cipher_version": 0, "encrypted_data": b64("a"), "encrypted_item_key": b64("k")}},
+	})
+	want(http.StatusUnprocessableEntity, http.MethodPost, "/v1/items/import", ownerToken, map[string]any{
+		"items": []any{map[string]any{"type": "authenticator", "cipher_version": 3, "encrypted_data": b64("a"), "encrypted_item_key": b64("k")}},
+	})
+	if got := want(http.StatusCreated, http.MethodPost, "/v1/items/import", ownerToken, map[string]any{"items": []any{authItem}}); got["count"] != float64(1) {
+		t.Fatalf("import authenticator: %v", got)
+	}
+	if status, out := call(http.MethodGet, "/v1/activity?limit=10", ownerToken, nil); status != http.StatusOK {
+		t.Fatalf("activity after authenticator: %d %v", status, out)
+	} else {
+		rows := out["data"].([]any)
+		foundAuthActivity := false
+		for _, raw := range rows {
+			row := raw.(map[string]any)
+			if row["action"] == "item_created" && row["item_type"] == "authenticator" {
+				foundAuthActivity = true
+				break
+			}
+		}
+		if !foundAuthActivity {
+			t.Fatalf("expected item_created activity for authenticator in %v", rows)
+		}
+	}
 }
 
 // billing checks the Cloud Edition's billing tables against what they
