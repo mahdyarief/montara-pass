@@ -290,7 +290,7 @@ with slightly tightened tracking as sizes grow.
 - **Secondary** (400 to 500, 13px): the second line of a row, notes under a
   form, errors, compact buttons, text links.
 - **Label** (500, 12px): field labels, counts, the version.
-- **Micro** (mono 500, 10px, tracking 0.6px, uppercase): a status chip's word, a
+- **Micro** (mono, 10px, tracking 0.08em, uppercase, the web app's mono note): a status chip's word, a
   plan chip, a column head, the pager's page number. One step under a label: a
   capitalised monospace word set at 12px reads as a heading beside 13px text.
 - **Secret** (mono 500, 26px, line-height 1.5): a generated password. Smaller
@@ -327,22 +327,19 @@ Two shapes:
   icons with their names as tooltips (remembered in the `admin_sidebar_state`
   cookie), and under 768px the sidebar opens as a drawer from that toggle.
 
-**The Display Steps.** The admin is laid at the display it is opened on, not
-at one fixed width. `--page-max` gives the page column its measure and
-`--type-step` scales the whole type ramp and the controls beside it:
+**The Web App's Frame.** The admin is laid as the web app is, so moving
+between the two keeps every size where it was. The page column is the web
+app's `PAGE_CONTAINER`: 1200px at most (`--page-max`), 22px from the top,
+28px gutters (20px under 640px), 32px at the foot. A page's head is a 22px
+semibold name over a 13px muted line, ruled off from what the page holds by a
+hairline 18px below it.
 
-| Display   | Window       | Column   | Type step | Body |
-|-----------|--------------|----------|-----------|------|
-| HD        | under 1600px | 1200px   | 1.00      | 14px |
-| Full HD   | 1600px up    | 1440px   | 1.07      | 15px |
-| 2K        | 2100px up    | 1720px   | 1.15      | 16px |
-| 4K        | 3100px up    | 2080px   | 1.30      | 18px |
-
-The step is one multiplier, not five ramps: `text-micro`, `text-label`,
-`text-meta`, `text-body`, `text-body-lg`, `text-title`, `text-headline` and
-`text-display` each read `calc(Npx * var(--type-step))`, and the sidebar, top
-bar, buttons, row actions and table cell padding take the same factor. A
-component never scales its text without scaling the box that holds it.
+Only the frame steps with the display: `--type-step` (1.00 under 1600px, 1.07
+from 1600px, 1.15 from 2100px, 1.30 from 3100px) grows the top bar
+(`--topbar-h`), the sidebar's width and rows (`--control-h`, `text-nav`), the
+clock's zone (`text-nav-label`) and the controls sized by `--control-h`. The
+page's text (`text-micro` to `text-display`, Tailwind's own `text-xs` to
+`text-2xl`, the 14px body) and its column stay put, as the web app's do.
 
 **The Ramp Is Registered Rule.** These names are also handed to
 `tailwind-merge` (`packages/shared/src/cn.ts`), so `cn('text-label text-good')` keeps

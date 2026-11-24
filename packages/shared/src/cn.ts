@@ -13,7 +13,19 @@ import { extendTailwindMerge } from 'tailwind-merge'
 const merge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ['micro', 'label', 'meta', 'body', 'body-lg', 'title', 'headline', 'display'],
+      text: [
+        'micro',
+        'label',
+        'meta',
+        'body',
+        'body-lg',
+        'title',
+        'headline',
+        'display',
+        // The admin's frame sizes, which step with the display.
+        'nav',
+        'nav-label',
+      ],
     },
   },
 })

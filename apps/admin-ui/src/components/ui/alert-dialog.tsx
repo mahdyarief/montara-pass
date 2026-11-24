@@ -35,7 +35,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          'bg-panel rounded-sheet border-border fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-[calc(420px*var(--type-step))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 border p-5 shadow-dialog',
+          'bg-panel rounded-sheet border-border fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 border p-6 shadow-dialog',
           'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           className
         )}
@@ -64,7 +64,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn('text-body-lg font-semibold text-balance', className)}
+      className={cn('text-xl font-semibold tracking-[-0.01em] text-balance', className)}
       {...props}
     />
   )

@@ -1,6 +1,13 @@
 import { IconClock } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 
+const date = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+})
+
 const time = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
   hour: '2-digit',
@@ -29,10 +36,14 @@ export default function UtcClock() {
         className="bg-background flex h-(--control-h-sm) items-center gap-[7px] rounded-md border px-2.5 font-mono"
       >
         <IconClock aria-hidden className="text-muted-foreground size-3" />
+        {/* The date steps aside on a narrow header; the time stays, as in the web app. */}
+        <span className="text-muted-foreground hidden text-xs tabular-nums md:inline">
+          {date.format(now)}
+        </span>
         <span className="text-foreground text-xs font-medium tracking-[0.3px] tabular-nums">
           {time.format(now)}
         </span>
-        <span className="text-muted-foreground text-label tracking-[0.6px]">UTC</span>
+        <span className="text-muted-foreground text-nav-label tracking-[0.6px]">UTC</span>
       </time>
     </div>
   )

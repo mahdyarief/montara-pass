@@ -113,8 +113,7 @@ export default function StatCards() {
             )}
           </>
         )
-        const cell =
-          'flex h-full min-h-[calc(94px*var(--type-step))] flex-col justify-center gap-[5px] px-[18px] py-3.5'
+        const cell = 'flex h-full min-h-[94px] flex-col justify-center gap-[5px] px-[18px] py-3.5'
 
         return (
           <li key={stat.label} className={hairlines[index]}>

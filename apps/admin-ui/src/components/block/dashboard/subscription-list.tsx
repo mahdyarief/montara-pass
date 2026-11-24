@@ -136,5 +136,4 @@ const grid =
 // The hairline sits one card-padding above the foot, so every card splits the
 // same way however long the name above it runs. 12px is the card's own inset
 // (DESIGN.md), so the divider is equidistant from the identity row and the edge.
-const card =
-  'rounded-card bg-card flex min-h-[calc(112px*var(--type-step))] flex-col gap-3 border p-3'
+const card = 'rounded-card bg-card flex min-h-[112px] flex-col gap-3 border p-3'

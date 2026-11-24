@@ -3,7 +3,6 @@ import { IconLogout } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,9 +33,12 @@ export default function UserMenu() {
         aria-label="Account menu"
         className="focus-visible:ring-ring shrink-0 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:outline-none"
       >
-        <Avatar className="size-(--control-h)">
-          <AvatarFallback className="text-xs font-semibold">{initials(name)}</AvatarFallback>
-        </Avatar>
+        <span
+          aria-hidden="true"
+          className="bg-avatar text-avatar-foreground inline-flex size-(--control-h) items-center justify-center rounded-full text-xs font-semibold"
+        >
+          {initials(name)}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-56" align="end" sideOffset={6}>
         <DropdownMenuLabel className="font-normal">
@@ -46,7 +48,12 @@ export default function UserMenu() {
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={leaving} onSelect={() => void handleSignOut()}>
+        {/* The way out, in the danger colour as the web app's is. */}
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={leaving}
+          onSelect={() => void handleSignOut()}
+        >
           <IconLogout />
           {leaving ? 'Signing out…' : 'Sign out'}
         </DropdownMenuItem>

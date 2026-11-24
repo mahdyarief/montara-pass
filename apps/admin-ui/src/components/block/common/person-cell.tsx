@@ -15,7 +15,7 @@ const wrapEmail = '@max-[560px]:whitespace-normal @max-[560px]:[overflow-wrap:an
 export default function PersonCell({ name, email }: { name: string; email: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span className="bg-background hidden size-[calc(30px*var(--type-step))] shrink-0 items-center justify-center rounded-full border text-meta font-semibold @min-[560px]:flex">
+      <span className="bg-background hidden size-[30px] shrink-0 items-center justify-center rounded-full border text-meta font-semibold @min-[560px]:flex">
         {initials(name || email)}
       </span>
       <div className="flex min-w-0 flex-col gap-px">
