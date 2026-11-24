@@ -35,7 +35,7 @@ const (
 )
 
 const (
-	itemTypePattern  = `^(login|passkey|secure_note|card|identity|contact)$`
+	itemTypePattern  = `^(login|passkey|authenticator|secure_note|card|identity|contact)$`
 	shareRolePattern = `^(editor|viewer)$`
 
 	maxEmailLen = 254

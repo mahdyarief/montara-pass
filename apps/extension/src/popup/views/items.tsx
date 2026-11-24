@@ -1,13 +1,13 @@
-import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 import type { VaultItem } from '@montara-pass/shared/types/vault'
 
+import { encryptNewItem, type VaultKeys } from '@montara-pass/shared/crypto/vault'
 import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
+import { createItem, markItemUsed, setItemPlacement, trashItem } from '../../lib/api'
 import { fillLogin } from '../../lib/autofill'
 import { hostOf, originOf } from '../../lib/origin'
 import { touchVault } from '../../lib/session'
@@ -22,6 +22,7 @@ import {
   LogOutIcon,
   MoreIcon,
   PlusIcon,
+  QrIcon,
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
@@ -29,6 +30,7 @@ import {
 } from '../icons'
 import { ItemTile } from '../item-tile'
 import { openFullScreen } from '../layout'
+import { TotpCode, totpFromActiveTab } from '../totp'
 import { UpdateButton } from '../update-button'
 import { useDismiss } from '../use-dismiss'
 import {
@@ -189,6 +191,23 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
     setRowMenu(null)
     return actOnVault(change, done)
   }
+
+  // The QR code a site shows when two-step sign-in is turned on, read off
+  // the page and kept as an authenticator item.
+  const scanPage = () =>
+    actOnVault(async () => {
+      const totp = await totpFromActiveTab()
+      if (!totp) throw new Error('No authenticator QR code was found on this page.')
+      const secret = {
+        name: totp.issuer || pageHost || 'Authenticator',
+        username: totp.account,
+        totp: totp.uri,
+      }
+      await createItem({
+        type: 'authenticator',
+        ...(await encryptNewItem(keys, secret, 'authenticator')),
+      })
+    }, 'Authenticator added')
 
   const place = (item: VaultItem, folderId: string | null, done: string) =>
     act(() => setItemPlacement(item.id, { folder_id: folderId, favorite: item.favorite }), done)
@@ -386,7 +405,12 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
 
                 <div className="item-text">
                   <span className="item-name">{name}</span>
-                  <span className="muted">{itemSubtitle(item)}</span>
+                  {item.type === 'authenticator' ? (
+                    // Like an authenticator app's list: the code, live, under the name.
+                    <TotpCode uri={item.secret!.totp} />
+                  ) : (
+                    <span className="muted">{itemSubtitle(item)}</span>
+                  )}
                 </div>
 
                 {/* Shown on hover and on keyboard focus; always there to a screen reader. */}
@@ -458,6 +482,14 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
           onClick={() => setAdding(true)}
         >
           <PlusIcon />
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Scan QR code on this page"
+          title="Scan QR code on this page"
+          onClick={() => void scanPage()}
+        >
+          <QrIcon />
         </button>
 
         <span className="spacer" />

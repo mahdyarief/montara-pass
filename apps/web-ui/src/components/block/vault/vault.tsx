@@ -31,6 +31,7 @@ import { apiErrorMessage } from '@/lib/api/api-error'
 import { AddItemForm } from './form'
 import ItemDetail from './item-detail'
 import ItemTile from './item-tile'
+import { TotpCode } from './totp'
 
 /** Select value standing for "no filter": a select item cannot be empty. */
 const ALL = 'all'
@@ -385,7 +386,12 @@ function ItemRow({ item, folders, selected, onSelect }: ItemRowProps) {
             />
           )}
         </span>
-        <span className="text-muted-foreground truncate text-xs">{itemSubtitle(item)}</span>
+        {item.type === 'authenticator' && item.secret ? (
+          // Like an authenticator app's list: the code, live, under the name.
+          <TotpCode uri={item.secret.totp} className="text-xs" />
+        ) : (
+          <span className="text-muted-foreground truncate text-xs">{itemSubtitle(item)}</span>
+        )}
       </span>
       <span className="text-muted-foreground truncate text-xs @max-[560px]/list:hidden">
         {folder?.name ?? '—'}

@@ -3602,3 +3602,42 @@ textarea,
     grid-column: auto;
   }
 }
+
+/* An authenticator item's live code, and the seconds it has left. */
+.totp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.totp-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.totp-large .totp-code {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.totp-left {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.totp-ending {
+  color: var(--danger);
+}
+
+.totp-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.totp-scan-message {
+  flex-basis: 100%;
+  margin: 0;
+}

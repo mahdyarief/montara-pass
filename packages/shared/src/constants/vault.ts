@@ -1,7 +1,14 @@
 import { capitalizeFirstLetter } from '../string'
 
 /** Item types this app can create and edit; the API also knows identity. */
-export const ITEM_TYPES = ['login', 'passkey', 'secure_note', 'card', 'contact'] as const
+export const ITEM_TYPES = [
+  'login',
+  'passkey',
+  'authenticator',
+  'secure_note',
+  'card',
+  'contact',
+] as const
 
 export type ItemType = (typeof ITEM_TYPES)[number]
 
@@ -24,6 +31,7 @@ export const ConvertibleTypeOptions = ItemTypeOptions.filter((option) =>
 export const ITEM_TYPE_LABEL: Record<string, string> = {
   login: 'Login',
   passkey: 'Passkey',
+  authenticator: 'Authenticator',
   secure_note: 'Secure note',
   card: 'Card',
   contact: 'Contact',

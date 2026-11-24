@@ -4,6 +4,7 @@ import type { VaultItem } from './types/vault'
 
 import { ITEM_TYPE_LABEL } from './constants/vault'
 import { cardEnding, toCard, toContact } from './crypto/vault'
+import { parseOtpauth } from './totp'
 import { maskUsername } from './username'
 
 // How an item reads in a list or its detail, and what an item form saves:
@@ -22,7 +23,7 @@ export const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
  * be decrypted, other than a login.
  */
 export function itemSubtitle(item: VaultItem) {
-  if (item.type === 'login' || item.type === 'passkey') {
+  if (item.type === 'login' || item.type === 'passkey' || item.type === 'authenticator') {
     return typeof item.secret?.username === 'string' && item.secret.username
       ? maskUsername(item.secret.username)
       : 'No username'
@@ -62,6 +63,11 @@ export function toSecret(value: ItemEditFormDto): ItemSecret {
   }
   if (value.type === 'card') {
     return { name: value.name, card: toCard(value.card), notes: value.notes }
+  }
+  if (value.type === 'authenticator') {
+    // Kept as the canonical URI, whether a link was scanned or a key typed.
+    const totp = parseOtpauth(value.totp ?? '')?.uri
+    return { name: value.name, username: value.username, totp, notes: value.notes }
   }
   if (value.type === 'passkey') {
     // A passkey item is a login without a password; the credential itself,

@@ -2,12 +2,13 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 
 import { itemIcon } from '@montara-pass/shared/crypto/vault'
 
-import { CardIcon, FingerprintIcon, KeyholeIcon, NoteIcon, UserIcon } from './icons'
+import { CardIcon, FingerprintIcon, KeyholeIcon, NoteIcon, TimerIcon, UserIcon } from './icons'
 
 /** The line icon per item type; any other type gets the note. */
 const TYPE_ICON: Record<string, typeof NoteIcon> = {
   login: KeyholeIcon,
   passkey: FingerprintIcon,
+  authenticator: TimerIcon,
   contact: UserIcon,
   card: CardIcon,
 }

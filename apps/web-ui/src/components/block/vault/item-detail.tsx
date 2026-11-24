@@ -11,6 +11,7 @@ import {
 import { cardFieldText, itemSubtitle, MASK, WHEN } from '@montara-pass/shared/item'
 import { passwordStrength } from '@montara-pass/shared/password'
 import { sharingLabel } from '@montara-pass/shared/sharing'
+import { currentTotpCode, parseOtpauth } from '@montara-pass/shared/totp'
 import { linkOf } from '@montara-pass/shared/url'
 import { maskUsername } from '@montara-pass/shared/username'
 import {
@@ -47,6 +48,7 @@ import { STRENGTH } from '@/lib/strength'
 import { EditItemForm } from './form'
 import ItemTile from './item-tile'
 import { ShareItemForm } from './share-form'
+import { TotpCode } from './totp'
 
 // Notes are Markdown, and the renderer is the editor: fetched when a note is
 // first shown, and so kept out of the vault's first load.
@@ -211,6 +213,7 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
   const isLogin = item.type === 'login'
   const isPasskey = item.type === 'passkey'
   const isNote = item.type === 'secure_note'
+  const isAuthenticator = item.type === 'authenticator'
   const isOwner = item.role === ITEM_ROLE_OWNER
   const canEdit = item.role !== 'viewer'
   const folder = folders.find((f) => f.id === item.folder_id)
@@ -468,6 +471,62 @@ export default function ItemDetail({ item, folders, onClose }: ItemDetailProps) 
               )}
 
               {secret.passkey && <Field label="Passkey">Signs in to {secret.passkey.rpId}</Field>}
+            </Section>
+          )}
+
+          {isAuthenticator && (
+            <Section title="Authenticator" count={3}>
+              <Field
+                label="One-time code"
+                actions={
+                  <IconAction
+                    label="Copy code"
+                    onClick={() =>
+                      void currentTotpCode(secret.totp).then(
+                        (code) => copy(code, 'code'),
+                        () => copy(undefined, 'code')
+                      )
+                    }
+                  >
+                    <IconCopy />
+                  </IconAction>
+                }
+              >
+                <TotpCode uri={secret.totp} className="text-xl font-semibold" />
+              </Field>
+
+              <Field
+                label="Account"
+                actions={
+                  secret.username && (
+                    <IconAction
+                      label="Copy account"
+                      onClick={() => void copy(secret.username, 'account')}
+                    >
+                      <IconCopy />
+                    </IconAction>
+                  )
+                }
+              >
+                {secret.username || none}
+              </Field>
+
+              {/* The secret every code is made from: hidden until asked for. */}
+              <Field
+                label="Setup key"
+                mono={revealed}
+                actions={
+                  <IconAction
+                    label={revealed ? 'Hide setup key' : 'Show setup key'}
+                    pressed={revealed}
+                    onClick={() => setRevealed((value) => !value)}
+                  >
+                    {revealed ? <IconEyeOff /> : <IconEye />}
+                  </IconAction>
+                }
+              >
+                {revealed ? (parseOtpauth(secret.totp ?? '')?.secret ?? none) : MASK}
+              </Field>
             </Section>
           )}
 

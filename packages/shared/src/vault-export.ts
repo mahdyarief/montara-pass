@@ -40,6 +40,7 @@ export const ItemSecretSchema = z.object({
   notes: text.optional(),
   icon: text.optional(),
   visible: z.boolean().optional(),
+  totp: text.optional(),
   passkey: z
     .object({ credentialId: text, rpId: text, userHandle: text, privateKey: text })
     .optional(),
@@ -49,7 +50,7 @@ export const ItemSecretSchema = z.object({
 
 const ExportItemSchema = z.object({
   // The API's own list (internal/dtos/vault.go itemTypePattern).
-  type: z.enum(['login', 'passkey', 'secure_note', 'card', 'identity', 'contact']),
+  type: z.enum(['login', 'passkey', 'authenticator', 'secure_note', 'card', 'identity', 'contact']),
   folder: folderName
     .transform((name) => name || null)
     .nullable()

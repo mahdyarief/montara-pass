@@ -7,6 +7,7 @@ import type { Activity, ActivityUser } from './api/models/activity'
 const SOME_ITEM: Record<string, string> = {
   login: 'a login',
   passkey: 'a passkey',
+  authenticator: 'an authenticator',
   secure_note: 'a secure note',
   card: 'a card',
   contact: 'a contact',

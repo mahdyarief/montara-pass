@@ -1,5 +1,6 @@
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
 import {
+  IconAuth2fa,
   IconCreditCard,
   IconFileText,
   IconFingerprint,
@@ -52,6 +53,7 @@ const VAULT_VIEWS: VaultView[] = [
   { title: 'All items', icon: IconLayoutGrid, search: {} },
   { title: 'Logins', icon: IconKey, search: { type: 'login' } },
   { title: 'Passkeys', icon: IconFingerprint, search: { type: 'passkey' } },
+  { title: 'Authenticator', icon: IconAuth2fa, search: { type: 'authenticator' } },
   { title: 'Secure notes', icon: IconFileText, search: { type: 'secure_note' } },
   { title: 'Cards', icon: IconCreditCard, search: { type: 'card' } },
   { title: 'Contacts', icon: IconUser, search: { type: 'contact' } },

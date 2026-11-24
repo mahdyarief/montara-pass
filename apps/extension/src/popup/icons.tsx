@@ -314,3 +314,11 @@ export const ListOrderedIcon = icon(
 export const UndoIcon = icon(<path d="M4 9h10a5 5 0 0 1 0 10h-3M4 9l4-4M4 9l4 4" />)
 
 export const RedoIcon = icon(<path d="M20 9H10a5 5 0 0 0 0 10h3M20 9l-4-4m4 4-4 4" />)
+
+/** A stopwatch: an authenticator's code, which runs out. */
+export const TimerIcon = icon(
+  <>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l2 2M10 2h4" />
+  </>
+)

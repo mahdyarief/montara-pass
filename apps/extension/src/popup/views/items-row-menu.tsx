@@ -2,6 +2,7 @@ import type { VaultItem } from '@montara-pass/shared/types/vault'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 
 import { COMMUNITY } from '@montara-pass/shared/constants/edition'
+import { currentTotpCode } from '@montara-pass/shared/totp'
 
 import type { FolderOption } from './item-form'
 
@@ -16,6 +17,7 @@ import {
   KeyIcon,
   PencilIcon,
   ShareIcon,
+  TimerIcon,
   TrashIcon,
   UserIcon,
 } from '../icons'
@@ -38,6 +40,9 @@ function copyActions(item: VaultItem) {
       ]
     case 'passkey':
       return [{ label: 'Copy username', Icon: UserIcon, value: secret.username, what: 'username' }]
+    case 'authenticator':
+      // The URI: the code of this moment is made when it is copied, below.
+      return [{ label: 'Copy code', Icon: TimerIcon, value: secret.totp, what: 'code' }]
     case 'card':
       return [
         {
@@ -134,7 +139,13 @@ export function ItemsRowMenu({
               className="menu-item"
               onClick={() => {
                 setRowMenu(null)
-                onCopy(value, what)
+                // A code is made when it is copied: the one in the list may be about to change.
+                if (what === 'code')
+                  void currentTotpCode(value).then(
+                    (code) => onCopy(code, what),
+                    () => onCopy(undefined, what)
+                  )
+                else onCopy(value, what)
               }}
             >
               <Icon />

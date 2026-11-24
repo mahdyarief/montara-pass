@@ -27,6 +27,7 @@ import { ApiError, createItem, setItemPlacement, SignedOutError, updateItem } fr
 import { fetchIcon } from '../../lib/icon'
 import { ItemEditFormSchema, type ItemEditFormDto } from '../../lib/schemas'
 import { useAppForm } from '../form'
+import { TotpImageScan } from '../totp'
 
 /** Select value standing for "no folder". */
 const NO_FOLDER = ''
@@ -71,6 +72,7 @@ export default function ItemForm({
     password: item?.secret?.password ?? '',
     url: item?.secret?.url ?? '',
     notes: item?.secret?.notes ?? '',
+    totp: item?.secret?.totp ?? '',
     folder_id: item?.folder_id ?? NO_FOLDER,
     // A secure note may be kept blurred in the item's detail until revealed.
     visible: item?.secret?.visible !== false,
@@ -234,6 +236,42 @@ export default function ItemForm({
           <form.AppField
             name="url"
             children={(field) => <field.TextField label="URL" placeholder="https://example.com" />}
+          />
+        </>
+      )}
+
+      {type === 'authenticator' && (
+        <>
+          <form.AppField
+            name="username"
+            children={(field) => (
+              <field.TextField label="Account" placeholder="username or email" autoComplete="off" />
+            )}
+          />
+
+          <form.AppField
+            name="totp"
+            children={(field) => (
+              <field.PasswordField
+                label="Setup key"
+                required
+                placeholder="base32 key or otpauth:// link"
+                autoComplete="off"
+              />
+            )}
+          />
+
+          <TotpImageScan
+            onScan={(totp) => {
+              form.setFieldValue('totp', totp.uri)
+              // The site names itself and the account: kept unless typed already.
+              if (!form.getFieldValue('name').trim() && totp.issuer) {
+                form.setFieldValue('name', totp.issuer)
+              }
+              if (!form.getFieldValue('username')?.trim() && totp.account) {
+                form.setFieldValue('username', totp.account)
+              }
+            }}
           />
         </>
       )}

@@ -7,6 +7,7 @@ import {
   type CardField,
   type ContactField,
 } from '../../../constants/vault'
+import { parseOtpauth } from '../../../totp'
 import { optionalString, requiredEnum, requiredString } from '../../../validation'
 
 // Two kinds of schema live here. The *Form* schemas validate what the user
@@ -86,6 +87,10 @@ export const ItemFormSchema = z.object({
   password: optionalString('password'),
   url: optionalString('url'),
   notes: optionalString('notes'),
+  /** An authenticator's setup key, or the otpauth:// link its QR code holds. */
+  totp: optionalString('setup key').refine((value) => !value || parseOtpauth(value) !== null, {
+    message: 'The setup key must be a base32 key or an otpauth://totp/ link.',
+  }),
   // '' means "no folder"; a select cannot hold null.
   folder_id: optionalString('folder'),
 })
@@ -112,13 +117,21 @@ const CardFormSchema = z.object({
 } satisfies Record<CardField, z.ZodType>)
 
 /**
- * The item form, with the switch that keeps a secure note blurred until
- * shown, a contact's fields and a card's.
+ * The item form's fields, with the switch that keeps a secure note blurred
+ * until shown, a contact's fields and a card's. Without the checks across
+ * fields, so a form can `.pick()` from it.
  */
-export const ItemEditFormSchema = ItemFormSchema.extend({
+export const ItemEditFieldsSchema = ItemFormSchema.extend({
   visible: z.boolean(),
   contact: ContactFormSchema,
   card: CardFormSchema,
+})
+
+/** The item form: an authenticator cannot be saved without its setup key. */
+export const ItemEditFormSchema = ItemEditFieldsSchema.superRefine((value, ctx) => {
+  if (value.type === 'authenticator' && !value.totp?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['totp'], message: 'The setup key is required.' })
+  }
 })
 
 export type ItemEditFormDto = z.infer<typeof ItemEditFormSchema>

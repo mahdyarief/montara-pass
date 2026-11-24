@@ -34,6 +34,8 @@ import { parseDto } from '@/lib/api/dtos/parse'
 import { queries } from '@/lib/api/queries'
 import { assertVaultWriteSession } from '@/lib/stores/vault'
 
+import { TotpScan } from './totp'
+
 /** Select value standing for "no folder": a select item cannot be empty. */
 const NO_FOLDER = 'none'
 
@@ -186,6 +188,49 @@ function ItemFieldsForm({
         </>
       )}
 
+      {type === 'authenticator' && (
+        <>
+          <form.AppField
+            name="username"
+            children={(field) => (
+              <field.TextField
+                label="Account"
+                placeholder="username or email"
+                autoComplete="off"
+                disabled={readOnly}
+              />
+            )}
+          />
+
+          <form.AppField
+            name="totp"
+            children={(field) => (
+              <field.PasswordField
+                asterisk
+                label="Setup key"
+                placeholder="base32 key or otpauth:// link"
+                autoComplete="off"
+                disabled={readOnly}
+              />
+            )}
+          />
+
+          <TotpScan
+            disabled={readOnly}
+            onScan={(totp) => {
+              form.setFieldValue('totp', totp.uri)
+              // The site names itself and the account: kept unless typed already.
+              if (!form.getFieldValue('name').trim() && totp.issuer) {
+                form.setFieldValue('name', totp.issuer)
+              }
+              if (!form.getFieldValue('username')?.trim() && totp.account) {
+                form.setFieldValue('username', totp.account)
+              }
+            }}
+          />
+        </>
+      )}
+
       {type === 'contact' && (
         <div className="grid gap-4 sm:grid-cols-2">
           {CONTACT_FIELDS.map((contactField) => (
@@ -286,6 +331,7 @@ export function AddItemForm({ open, onOpenChange, folderId }: AddItemFormProps) 
         password: '',
         url: '',
         notes: '',
+        totp: '',
         folder_id: folderId ?? NO_FOLDER,
         visible: true,
         contact: contactFields(undefined),
@@ -332,6 +378,7 @@ export function EditItemForm({ open, onOpenChange, record }: EditItemFormProps) 
         password: secret?.password ?? '',
         url: secret?.url ?? '',
         notes: secret?.notes ?? '',
+        totp: secret?.totp ?? '',
         folder_id: record.folder_id ?? NO_FOLDER,
         // A secure note may be kept blurred in the item's detail until revealed.
         visible: secret?.visible !== false,
