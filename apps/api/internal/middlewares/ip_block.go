@@ -18,7 +18,7 @@ import (
 // The keys an IP's failure count and block live under. IPBlock reads and
 // writes them, and so do the super user's manual block and the boot sync,
 // through BlockIP and UnblockIP: one write there is the same block this
-// middleware answers 429 on.
+// middleware answers 403 on.
 const (
 	ipBlockKeyPrefix = "ipblock:"
 	ipFailKeyPrefix  = "ipfail:"
@@ -60,7 +60,7 @@ func (k *redisKV) Take(key string) ([]byte, error) {
 }
 
 // BlockIP shuts ip out of the API until until — for good at a zero time — by
-// writing the key IPBlock answers 429 on. The auto-block writes it itself;
+// writing the key IPBlock answers 403 on. The auto-block writes it itself;
 // the super user's manual block and the boot sync from the database come
 // here. It answers the store's error: a block the store refused is not
 // enforced.
@@ -106,7 +106,7 @@ type IPBlockConfig struct {
 
 // IPBlock shuts out a client IP that keeps failing: guessing passwords and
 // codes, or running into the rate limiter as a bot does. A blocked IP is
-// answered 429 with Retry-After on every request until the block runs out,
+// answered 403 with Retry-After on every request until the block runs out,
 // before anything else is done for it. The rate limiter slows one client
 // down; this stops the one that does not slow down.
 //
@@ -125,7 +125,7 @@ func IPBlock(cfg IPBlockConfig, kv IPKV, logger *slog.Logger) fiber.Handler {
 			if unix, err := strconv.ParseInt(string(until), 10, 64); err == nil {
 				c.Set(fiber.HeaderRetryAfter, strconv.FormatInt(max(unix-time.Now().Unix(), 1), 10))
 			}
-			return apperr.New(apperr.KindTooManyRequests, "too many failed requests from this address, try again later")
+			return apperr.New(apperr.KindForbidden, "this address is blocked after too many failed requests, try again later")
 		}
 
 		err := c.Next()

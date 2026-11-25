@@ -45,8 +45,8 @@ func TestFailedAttemptTrailingSlash(t *testing.T) {
 		}
 	}
 	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/health", nil))
-	if err != nil || res.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("after trailing-slash failures: status=%v err=%v, want 429", res.StatusCode, err)
+	if err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("after trailing-slash failures: status=%v err=%v, want 403", res.StatusCode, err)
 	}
 
 	// Verify failedAttempt directly on trailing-slash and non-guessing paths.

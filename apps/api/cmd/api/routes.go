@@ -144,7 +144,7 @@ func routes(r *fiber.App, app *app.Application) {
 
 	// First, so a blocked IP reaches nothing else of the API, and every
 	// limiter's 429 below is seen. The KV is the application's, so a block a
-	// super user's handler writes is the one this answers 429 on.
+	// super user's handler writes is the one this answers 403 on.
 	kv := app.IPKV
 	if kv == nil {
 		kv = middlewares.NewIPKV(store)
