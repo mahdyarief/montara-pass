@@ -365,24 +365,28 @@ export default function Items({ keys, onLock, onSignOut, onSignedOut, onSettings
           </p>
         )}
 
-        <div role="tablist" aria-label="Item kind" className="view-tabs">
-          {(
-            [
-              ['vault', 'Vault'],
-              ['authenticator', 'Authenticator'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              role="tab"
-              aria-selected={view === value}
-              data-on={view === value || undefined}
-              className="view-tab"
-              onClick={() => setView(value)}
-            >
-              {label}
-            </button>
-          ))}
+        {/* Pinned while the list scrolls; the logins for this site scroll away
+            under it, and the sort bar then pins right beneath. */}
+        <div className="tabs-band">
+          <div role="tablist" aria-label="Item kind" className="view-tabs">
+            {(
+              [
+                ['vault', 'Vault'],
+                ['authenticator', 'Authenticator'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={view === value}
+                data-on={view === value || undefined}
+                className="view-tab"
+                onClick={() => setView(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {view === 'vault' && forThisSite.length > 0 && (
