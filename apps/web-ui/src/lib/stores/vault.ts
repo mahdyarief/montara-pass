@@ -2,6 +2,7 @@ import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 
 import { AUTO_LOCK_MINUTES } from '@montara-pass/shared/constants/vault'
 import { getQueryClient } from '@montara-pass/shared/react/query-client'
+import { clearTotpKeyCache } from '@montara-pass/shared/totp'
 import { useSyncExternalStore } from 'react'
 
 import { FOLDER_QUERY_KEY, ITEM_QUERY_KEY } from '../api/query-keys'
@@ -60,6 +61,9 @@ function setKeys(
   subject: string | null,
   { clearAllQueries = false }: { clearAllQueries?: boolean } = {}
 ) {
+  if (!keys || (state.subject !== null && subject !== state.subject)) {
+    clearTotpKeyCache()
+  }
   if (!keys) {
     locks++
     hadSessionOnUnlock = false
@@ -159,9 +163,13 @@ export function handleIncomingSyncEvent(raw: unknown): void {
 
   if (raw.type === 'account-switch') {
     if (
-      state.keys !== null &&
-      (state.subject === null || raw.sub === null || state.subject !== raw.sub)
+      state.keys === null ||
+      state.subject === null ||
+      raw.sub === null ||
+      state.subject !== raw.sub
     ) {
+      // Also bump `locks` when already locked so an in-flight startUnlock()
+      // begun for the previous account cannot bind its keys after switch.
       lockVaultLocally({ clearAllQueries: true })
     } else {
       getQueryClient().clear()
@@ -171,19 +179,27 @@ export function handleIncomingSyncEvent(raw: unknown): void {
 
 /**
  * Verify that an unlocked vault still belongs to the active stored session's
- * JWT `sub`. If the session is gone or belongs to a different account, locks
- * the vault and clears the React Query cache immediately.
+ * JWT `sub`. If the session is gone, unbound, or belongs to a different
+ * account, locks the vault and clears the React Query cache immediately.
  */
 export function verifyVaultSession({
   requireSession = hadSessionOnUnlock,
 }: { requireSession?: boolean } = {}): boolean {
   if (!state.keys) return true
-  if (requireSession && !hasStoredSession()) {
+  const hasSession = hasStoredSession()
+  if (requireSession && !hasSession) {
     lockVaultLocally({ clearAllQueries: true })
     return false
   }
   const currentSub = getStoredSessionSubject()
-  if (state.subject !== null && currentSub !== state.subject) {
+  if (state.subject === null) {
+    if (requireSession || hasSession || currentSub !== null) {
+      lockVaultLocally({ clearAllQueries: true })
+      return false
+    }
+    return true
+  }
+  if (currentSub !== null && currentSub !== state.subject) {
     lockVaultLocally({ clearAllQueries: true })
     return false
   }
@@ -206,14 +222,20 @@ export function assertVaultWriteSession(): VaultKeys {
  * Begins an unlock that takes a while (a key derivation, a passkey prompt) and
  * answers how to finish it: with the keys, unless the vault locked or the
  * session subject changed meanwhile. Then the keys are dropped, not restored.
+ *
+ * Pass `expectedSubject` (e.g. `userKeys.user_id` or `profile.user.id`) so an
+ * unlock started after the 15-minute access cookie expired still binds tightly
+ * to the account being unlocked and fails closed on cross-account switches.
  */
-export function startUnlock(): (keys: VaultKeys) => void {
+export function startUnlock(expectedSubject?: string | null): (keys: VaultKeys) => void {
   const begun = locks
-  const begunSubject = getStoredSessionSubject()
+  const begunSubject = expectedSubject ?? getStoredSessionSubject()
   return (keys) => {
     if (locks !== begun) return
+    if (!begunSubject) return
     const currentSubject = getStoredSessionSubject()
-    if (begunSubject !== null && currentSubject !== begunSubject) return
+    if (currentSubject !== null && currentSubject !== begunSubject) return
+    if (currentSubject === null && !hasStoredSession()) return
     setKeys(keys, currentSubject ?? begunSubject)
   }
 }

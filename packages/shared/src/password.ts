@@ -72,6 +72,9 @@ export function generatePassword(options: Partial<PasswordOptions> = {}): string
 
 export type PasswordStrength = 'weak' | 'fair' | 'strong'
 
+const MAX_BITS_SAMPLE = 256
+const MAX_BITS_PERIOD = 64
+
 /**
  * A rough strength from length and variety: the bits a guesser would need if
  * the characters were random, not counting repeats and runs like "aaa" or
@@ -83,19 +86,23 @@ export type PasswordStrength = 'weak' | 'fair' | 'strong'
 export function passwordBits(password: string): number {
   if (typeof password !== 'string' || !password) return 0
 
+  // Bound the inspected prefix and repeat period so huge repetitive inputs
+  // (up to maxItemDataLen = 65536 bytes) stay O(1) instead of O(n^2).
+  const sample = password.slice(0, MAX_BITS_SAMPLE)
+
   const pool =
-    (/[a-z]/.test(password) ? 26 : 0) +
-    (/[A-Z]/.test(password) ? 26 : 0) +
-    (/\d/.test(password) ? 10 : 0) +
-    (/[^a-zA-Z\d]/.test(password) ? 33 : 0)
+    (/[a-z]/.test(sample) ? 26 : 0) +
+    (/[A-Z]/.test(sample) ? 26 : 0) +
+    (/\d/.test(sample) ? 10 : 0) +
+    (/[^a-zA-Z\d]/.test(sample) ? 33 : 0)
 
   // The characters that add something, when a character that only repeats
   // the one `period` places before it does not. Period 0 is no repeat at all.
   const counted = (period: number) => {
     let count = 0
-    for (let i = 0; i < password.length; i++) {
-      const step = i > 0 ? password.charCodeAt(i) - password.charCodeAt(i - 1) : NaN
-      const repeats = period > 0 && i >= period && password[i] === password[i - period]
+    for (let i = 0; i < sample.length; i++) {
+      const step = i > 0 ? sample.charCodeAt(i) - sample.charCodeAt(i - 1) : NaN
+      const repeats = period > 0 && i >= period && sample[i] === sample[i - period]
       // The same character again (0), or the next one in a run like abc or 321 (±1).
       const inSequence = Math.abs(step) <= 1
       if (!repeats && !inSequence) count++
@@ -106,12 +113,16 @@ export function passwordBits(password: string): number {
   // A period counts only when at least half of what follows the first block
   // repeats it: a random password has stray matches at some distance too.
   let fewest = counted(0)
-  for (let period = 2; period <= password.length / 2; period++) {
+  const maxPeriod = Math.min(Math.floor(sample.length / 2), MAX_BITS_PERIOD)
+  for (let period = 2; period <= maxPeriod && fewest > 1; period++) {
     let matches = 0
-    for (let i = period; i < password.length; i++) {
-      if (password[i] === password[i - period]) matches++
+    for (let i = period; i < sample.length; i++) {
+      if (sample[i] === sample[i - period]) matches++
     }
-    if (matches * 2 >= password.length - period) fewest = Math.min(fewest, counted(period))
+    if (matches * 2 >= sample.length - period) {
+      fewest = Math.min(fewest, counted(period))
+      if (fewest <= 1) break
+    }
   }
 
   return Math.round(fewest * Math.log2(pool || 1))

@@ -48,6 +48,7 @@ func newServer(app *app.Application) (*fiber.App, error) {
 
 	server := fiber.New(fiber.Config{
 		AppName:          app.Config.App.Name,
+		CaseSensitive:    true,
 		ErrorHandler:     middlewares.ErrorHandler(app.Logger),
 		TrustProxy:       len(proxies) > 0,
 		TrustProxyConfig: fiber.TrustProxyConfig{Proxies: proxies},
@@ -98,7 +99,7 @@ func newServer(app *app.Application) (*fiber.App, error) {
 	// the Fiber middleware skips them to avoid duplicate headers.
 	if len(origins) > 0 {
 		server.Use(cors.New(cors.Config{
-			Next:             func(c fiber.Ctx) bool { return strings.HasPrefix(c.Path(), authBasePath) },
+			Next:             func(c fiber.Ctx) bool { return strings.HasPrefix(normalizePath(c.Path()), authBasePath) },
 			AllowOrigins:     origins,
 			AllowCredentials: true,
 		}))

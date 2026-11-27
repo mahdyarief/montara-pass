@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import type { ItemCreateRequest } from './api/dtos/vault/schema'
 import type { Models } from './api/models'
@@ -6,7 +6,7 @@ import type { Models } from './api/models'
 import { ItemEditFormSchema } from './api/dtos/vault/schema'
 import { createUserKeys, CURRENT_CIPHER_VERSION, decryptItem } from './crypto/vault'
 import { itemSubtitle, itemTileVisual, scannedTotpFields } from './item'
-import { parseOtpauth } from './totp'
+import { clearTotpKeyCache, parseOtpauth, totpCode } from './totp'
 import { linkOf } from './url'
 import { EXPORT_FORMAT, EXPORT_VERSION, parseExport } from './vault-export'
 import { importVault } from './vault-import'
@@ -105,9 +105,10 @@ describe('MFA authenticator shared flows', () => {
     expect(imported).toHaveLength(1)
     expect(imported[0].type).toBe('authenticator')
     expect(imported[0].cipher_version).toBe(CURRENT_CIPHER_VERSION)
+    expect(imported[0].id).toBeTruthy()
 
     const item: Models.Item = {
-      id: 'imported-auth',
+      id: imported[0].id!,
       created_at: NOW,
       updated_at: NOW,
       owner_id: 'alice',
@@ -182,5 +183,25 @@ describe('MFA authenticator shared flows', () => {
     expect(itemTileVisual({ type: 'authenticator', secret: { name: 'Acme' } })).toEqual({
       kind: 'type',
     })
+  })
+
+  test('SEC-30: clearTotpKeyCache evicts cached HMAC CryptoKeys', async () => {
+    clearTotpKeyCache()
+    const parsed = parseOtpauth('JBSWY3DPEHPK3PXP')!
+    const importSpy = spyOn(crypto.subtle, 'importKey')
+    try {
+      const first = await totpCode(parsed, 1_700_000_000_000)
+      const second = await totpCode(parsed, 1_700_000_000_000)
+      expect(second).toBe(first)
+      expect(importSpy).toHaveBeenCalledTimes(1)
+
+      clearTotpKeyCache()
+      const third = await totpCode(parsed, 1_700_000_000_000)
+      expect(third).toBe(first)
+      expect(importSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      importSpy.mockRestore()
+      clearTotpKeyCache()
+    }
   })
 })

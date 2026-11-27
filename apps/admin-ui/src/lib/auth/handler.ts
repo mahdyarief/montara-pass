@@ -4,6 +4,7 @@ import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import { redirect } from '@tanstack/react-router'
 
 import { HOME_PATH, SIGN_IN_PATH } from '../constants/auth'
+import { syncAdminSession } from './session-sync'
 import { hasStoredSession } from './token-storage'
 
 // Both guards only look for stored tokens (see token-storage.ts). A token
@@ -12,8 +13,7 @@ import { hasStoredSession } from './token-storage'
 
 /** For routes that need a signed-in user: everyone else goes to sign-in. */
 export function requireSession(queryClient: QueryClient = getQueryClient()) {
-  if (!hasStoredSession()) {
-    queryClient.clear()
+  if (!syncAdminSession(queryClient)) {
     throw redirect({ to: SIGN_IN_PATH, replace: true })
   }
 }

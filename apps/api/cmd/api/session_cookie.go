@@ -18,7 +18,7 @@ import (
 func sessionAudience(adminBaseURL string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		audience := config.SessionCookieFor(adminBaseURL, c.Get(fiber.HeaderOrigin)) == config.AdminSessionCookieName ||
-			strings.HasSuffix(c.Path(), "/oauth2/callback/"+oidcProvider)
+			strings.HasSuffix(normalizePath(c.Path()), "/oauth2/callback/"+oidcProvider)
 		if audience {
 			swapAdminCookieIn(c)
 		}

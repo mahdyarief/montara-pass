@@ -32,6 +32,7 @@ if (typeof globalThis.document === 'undefined') {
 }
 
 const { getQueryClient } = await import('@montara-pass/shared/react/query-client')
+const { request } = await import('../api/client-fetch')
 const { itemServices } = await import('../api/services/item')
 const { folderServices } = await import('../api/services/folder')
 const { resetPassword, signOut, storeSignIn } = await import('./email-auth')
@@ -41,6 +42,7 @@ const {
   assertVaultWriteSession,
   handleIncomingSyncEvent,
   lockVaultLocally,
+  startUnlock,
   useVaultStore,
   VAULT_SYNC_STORAGE_KEY,
   verifyVaultSession,
@@ -290,5 +292,82 @@ describe('vault subject binding and cross-tab sync (SEC-07)', () => {
           entry.key === VAULT_SYNC_STORAGE_KEY && JSON.parse(entry.value).type === 'sign-out'
       )
     ).toBe(true)
+  })
+
+  test('SEC-31: post-401 token refresh aborts replay when session switches to another account', async () => {
+    setAuthTokens({ accessToken: makeJwt('user-a'), refreshToken: 'ref-a' })
+    useVaultStore.getState().unlock(fakeKeys)
+
+    let itemWriteCalls = 0
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/items')) {
+        itemWriteCalls++
+        // Simulate Tab 2 signing into User B while User A's write returned 401.
+        setAuthTokens({ accessToken: makeJwt('user-b'), refreshToken: 'ref-b' })
+        return new Response(JSON.stringify({ message: 'unauthorized' }), { status: 401 })
+      }
+      if (url.includes('/token/refresh')) {
+        return new Response(
+          JSON.stringify({ access_token: makeJwt('user-b'), refresh_token: 'ref-b2' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response('{}', { status: 200 })
+    }) as unknown as typeof fetch
+
+    await expect(
+      request('POST', '/v1/items', { body: { encrypted_data: 'user-a-secret' } })
+    ).rejects.toThrow(/session changed/i)
+    // User A's request must NOT have been replayed under User B's token,
+    // and User B's cookies must remain intact.
+    expect(itemWriteCalls).toBe(1)
+    expect(useVaultStore.getState().keys).toBeNull()
+    expect(getStoredSessionSubject()).toBe('user-b')
+    expect(assignedUrl).toBeNull()
+  })
+
+  test('SEC-32: in-flight unlock after 15m expiry cannot bind User A keys to User B', () => {
+    // Only refresh cookie present (15m access cookie expired -> getStoredSessionSubject() === null).
+    document.cookie = 'authRefreshToken=ref-a; Path=/'
+    expect(getStoredSessionSubject()).toBeNull()
+
+    // UnlockForm begins unlocking User A's keys with expectedSubject = 'user-a'.
+    const finishA = startUnlock('user-a')
+
+    // Tab 2 signs into User B and broadcasts account-switch while Tab 1 is still locked.
+    setAuthTokens({ accessToken: makeJwt('user-b'), refreshToken: 'ref-b' })
+    handleIncomingSyncEvent({
+      type: 'account-switch',
+      sub: 'user-b',
+      sourceId: 'tab-2',
+      ts: Date.now(),
+    })
+
+    // User A's Argon2 finishes: keys must be dropped.
+    finishA(fakeKeys)
+    expect(useVaultStore.getState().keys).toBeNull()
+    expect(useVaultStore.getState().subject).toBeNull()
+
+    // Even without an incoming sync event, subject mismatch drops the keys.
+    clearAuthTokens()
+    document.cookie = 'authRefreshToken=ref-a; Path=/'
+    const finishA2 = startUnlock('user-a')
+    setAuthTokens({ accessToken: makeJwt('user-b'), refreshToken: 'ref-b' })
+    finishA2(fakeKeys)
+    expect(useVaultStore.getState().keys).toBeNull()
+
+    // Same-user post-15m unlock (no account switch) succeeds and binds to 'user-a'.
+    clearAuthTokens()
+    document.cookie = 'authRefreshToken=ref-a; Path=/'
+    const finishSameUser = startUnlock('user-a')
+    finishSameUser(fakeKeys)
+    expect(useVaultStore.getState().keys).toBe(fakeKeys)
+    expect(useVaultStore.getState().subject).toBe('user-a')
+
+    // Unbound state.subject === null fails closed immediately when a session exists.
+    useVaultStore.getState().unlock(fakeKeys, null)
+    expect(useVaultStore.getState().keys).toBeNull()
+    expect(() => assertVaultWriteSession()).toThrow()
   })
 })

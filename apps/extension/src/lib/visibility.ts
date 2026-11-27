@@ -11,6 +11,10 @@ export interface StyleSnapshot {
   webkitMaskImage?: string
   mixBlendMode: string
   transform: string
+  scale?: string
+  translate?: string
+  rotate?: string
+  zoom?: string
   pointerEvents?: string
 }
 
@@ -44,6 +48,12 @@ export function isStyleUnredressed(style: StyleSnapshot, requirePointerEvents = 
   if (style.webkitMaskImage && style.webkitMaskImage !== 'none') return false
   if (style.mixBlendMode && style.mixBlendMode !== 'normal') return false
   if (style.transform && style.transform !== 'none') return false
+  if (style.scale && style.scale !== 'none') return false
+  if (style.translate && style.translate !== 'none') return false
+  if (style.rotate && style.rotate !== 'none') return false
+  if (style.zoom && style.zoom !== 'normal' && style.zoom !== '1' && Number(style.zoom) !== 1) {
+    return false
+  }
   if (requirePointerEvents && style.pointerEvents === 'none') return false
   return true
 }
@@ -85,4 +95,44 @@ export function samplePoints(rect: RectLike, inset = 8): Array<[number, number]>
     [rect.left + dx, rect.bottom - dy],
     [rect.right - dx, rect.bottom - dy],
   ]
+}
+
+/**
+ * Tracks what the page puts in the top layer (a popover, a modal dialog,
+ * fullscreen) after our host was last raised there. Such an element sits above
+ * our frames, and with `pointer-events: none` it passes the hit test while it
+ * covers them. `inTopLayer` says whether an element is still shown.
+ */
+// ponytail: sees the light DOM only; a popover opened inside a shadow root sends
+// no event to the document. Chromium's IOv2 in the frame covers that case.
+export function watchTopLayer(
+  doc: EventTarget & { fullscreenElement?: Element | null },
+  own: unknown,
+  inTopLayer: (el: Element) => boolean
+) {
+  const above = new Set<Element>()
+  const note = (el: Element | null | undefined) => {
+    if (el && el !== own) above.add(el)
+  }
+  doc.addEventListener(
+    'beforetoggle',
+    (e) => {
+      if ((e as Event & { newState?: string }).newState === 'open') note(e.target as Element)
+    },
+    true
+  )
+  doc.addEventListener('fullscreenchange', () => note(doc.fullscreenElement), true)
+
+  return {
+    /** Our host was just raised: nothing is above it now. */
+    clear: () => above.clear(),
+    /** Whether something the page opened since may still cover our frames. */
+    covered: () => {
+      for (const el of above) {
+        if (inTopLayer(el)) return true
+        above.delete(el)
+      }
+      return false
+    },
+  }
 }

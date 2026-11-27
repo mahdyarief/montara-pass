@@ -25,6 +25,11 @@ func TestRequireTurnstile(t *testing.T) {
 	}{
 		// No token: refused before any call to Cloudflare.
 		{fiber.MethodPost, authBasePath + "/email-password/sign-up", fiber.StatusForbidden},
+		// SEC-28: mixed case and repeated trailing slashes cannot bypass Turnstile.
+		{fiber.MethodPost, authBasePath + "/Email-Password/Sign-Up//", fiber.StatusForbidden},
+		// SEC-29: magic-link sign-in requires Turnstile when ever reached.
+		{fiber.MethodPost, authBasePath + "/magic-link/sign-in", fiber.StatusForbidden},
+		{fiber.MethodPost, authBasePath + "/Magic-Link/Sign-In//", fiber.StatusForbidden},
 		{fiber.MethodPost, authBasePath + "/email-password/sign-in", fiber.StatusNoContent},
 		{fiber.MethodGet, authBasePath + "/email-password/sign-up", fiber.StatusNoContent},
 	}

@@ -37,8 +37,13 @@ export const ServerFormSchema = z
         ctx.addIssue({ code: 'custom', path: ['apiUrl'], message: NOT_HTTPS })
       }
     }
-    if ((dev || value.selfHosted) && !originOf(value.appUrl)) {
-      ctx.addIssue({ code: 'custom', path: ['appUrl'], message: NOT_A_URL })
+    if (dev || value.selfHosted) {
+      const appOrigin = originOf(value.appUrl)
+      if (!appOrigin) {
+        ctx.addIssue({ code: 'custom', path: ['appUrl'], message: NOT_A_URL })
+      } else if (!serverAllowed(appOrigin)) {
+        ctx.addIssue({ code: 'custom', path: ['appUrl'], message: NOT_HTTPS })
+      }
     }
   })
 

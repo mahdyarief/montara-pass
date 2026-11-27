@@ -2,9 +2,11 @@ import type { Models } from '@montara-pass/shared/api/models'
 import type { VaultKeys } from '@montara-pass/shared/crypto/vault'
 
 import { errorMessage } from '@montara-pass/shared/string'
+import { clearTotpKeyCache } from '@montara-pass/shared/totp'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { getUserKeys, SignedOutError, signOut } from '../lib/api'
+import { safeAppUrl } from '../lib/origin'
 import {
   jwtSub,
   loadVault,
@@ -135,11 +137,13 @@ function Stages() {
 
       if (!newVal) {
         // Vault was locked (auto-lock alarm, manual lock, or session revocation).
+        clearTotpKeyCache()
         if (stageNameRef.current === 'unlocked') boot()
         return
       }
       if (oldVal?.sub && newVal.sub !== oldVal.sub) {
         // Different account unlocked in another view.
+        clearTotpKeyCache()
         setShowSettings(false)
         boot()
         return
@@ -158,11 +162,13 @@ function Stages() {
       const newVal = tokenChange.newValue as { accessToken?: string } | undefined
 
       if (!newVal) {
+        clearTotpKeyCache()
         setShowSettings(false)
         setStage({ name: 'signed-out' })
         return
       }
       if (jwtSub(oldVal?.accessToken) !== jwtSub(newVal.accessToken)) {
+        clearTotpKeyCache()
         setShowSettings(false)
         boot()
       }
@@ -199,14 +205,19 @@ function Stages() {
   }, [stage.name])
 
   // Stable: the vault views reload whenever this callback changes.
-  const handleSignedOut = useCallback(() => setStage({ name: 'signed-out' }), [])
+  const handleSignedOut = useCallback(() => {
+    clearTotpKeyCache()
+    setStage({ name: 'signed-out' })
+  }, [])
 
   const handleLock = async () => {
+    clearTotpKeyCache()
     await lockVault()
     boot()
   }
 
   const handleSignOut = async () => {
+    clearTotpKeyCache()
     await lockVault()
     await signOut()
     setStage({ name: 'signed-out' })
@@ -262,21 +273,29 @@ function Stages() {
     case 'signed-out':
       return framed(<SignIn onSignedIn={boot} onSettings={() => setShowSettings(true)} />)
 
-    case 'no-vault':
+    case 'no-vault': {
+      const trustedAppUrl = safeAppUrl(stage.appUrl)
       return framed(
         <div className="center stack">
           <h1>No vault yet</h1>
           <p className="muted">
             Create your vault and its master password in the web app, then come back here.
           </p>
-          <a className="button" href={stage.appUrl} target="_blank" rel="noreferrer">
-            Open Montara Pass
-          </a>
+          {trustedAppUrl ? (
+            <a className="button" href={trustedAppUrl} target="_blank" rel="noreferrer">
+              Open Montara Pass
+            </a>
+          ) : (
+            <button type="button" className="secondary" onClick={() => setShowSettings(true)}>
+              Fix web app URL in Server settings
+            </button>
+          )}
           <button className="link" onClick={() => void handleSignOut()}>
             Sign out
           </button>
         </div>
       )
+    }
 
     case 'locked':
       return framed(

@@ -124,8 +124,8 @@ describe('vault security regressions', () => {
     // rotateItemKey with localKeys overrides any tampered server key for the owner
     // and can also wrap for the owner without fetching the owner from the server at all.
     const secret = { name: 'Bank', username: 'alice', password: 'pw' }
-    const created = await encryptNewItem(alice.keys, secret, 'login')
-    const item = toItem('item-sec02', 'alice', created, 1, 'login')
+    const created = await encryptNewItem(alice.keys, secret, 'login', 'item-sec02')
+    const item = toItem(created.id!, 'alice', created, 1, 'login')
 
     const tamperedAlicePub: Models.PublicKey = {
       user_id: 'alice',
@@ -300,38 +300,55 @@ describe('vault security regressions', () => {
     const alice = await createUserKeys('alice-master-password-sec15')
     const aliceUserKeys = toUserKeys('alice', alice.request)
 
-    // New v2 item binds item.type in AAD
+    // New v3 item binds item.id and item.type in AAD (SEC-15 + SEC-37)
     const secret = { name: 'Secret Note', notes: 'classified', visible: false }
-    const createdV2 = await encryptNewItem(alice.keys, secret, 'secure_note')
-    expect(createdV2.cipher_version).toBe(CURRENT_CIPHER_VERSION)
-    const v2Item = toItem('item-v2', 'alice', createdV2, 1, 'secure_note')
-    expect(await decryptItem(alice.keys, v2Item)).toEqual(secret)
+    const createdV3 = await encryptNewItem(alice.keys, secret, 'secure_note', 'item-v3')
+    expect(createdV3.cipher_version).toBe(CURRENT_CIPHER_VERSION)
+    expect(createdV3.id).toBe('item-v3')
+    const v3Item = toItem('item-v3', 'alice', createdV3, 1, 'secure_note')
+    expect(await decryptItem(alice.keys, v3Item)).toEqual(secret)
 
-    // Tampering with item.type or downgrading cipher_version fails GCM auth
-    await expect(decryptItem(alice.keys, { ...v2Item, type: 'login' })).rejects.toThrow()
+    // Tampering with item.id, item.type, or downgrading cipher_version fails GCM auth
+    await expect(decryptItem(alice.keys, { ...v3Item, id: 'other-item-id' })).rejects.toThrow()
+    await expect(decryptItem(alice.keys, { ...v3Item, type: 'login' })).rejects.toThrow()
     await expect(
-      decryptItem(alice.keys, { ...v2Item, cipher_version: LEGACY_CIPHER_VERSION })
+      decryptItem(alice.keys, { ...v3Item, cipher_version: LEGACY_CIPHER_VERSION })
     ).rejects.toThrow()
+    await expect(decryptItem(alice.keys, { ...v3Item, cipher_version: 2 })).rejects.toThrow()
 
     // Unknown cipher_version values are always rejected
-    for (const badVersion of [0, -1, 3, 99, Number.NaN]) {
+    for (const badVersion of [0, -1, 4, 99, Number.NaN]) {
       await expect(
-        decryptItem(alice.keys, { ...v2Item, cipher_version: badVersion })
+        decryptItem(alice.keys, { ...v3Item, cipher_version: badVersion })
       ).rejects.toThrow(/Unsupported item cipher version/)
     }
 
-    // v2 update keeps v2 AAD intact
-    const updatedV2Data = await encryptItemUpdate(alice.keys, v2Item, {
+    // v3 update keeps v3 id+type AAD intact
+    const updatedV3Data = await encryptItemUpdate(alice.keys, v3Item, {
       ...secret,
       notes: 'updated',
     })
-    expect(await decryptItem(alice.keys, { ...v2Item, encrypted_data: updatedV2Data })).toEqual({
+    expect(await decryptItem(alice.keys, { ...v3Item, encrypted_data: updatedV3Data })).toEqual({
       ...secret,
       notes: 'updated',
     })
     await expect(
-      decryptItem(alice.keys, { ...v2Item, type: 'login', encrypted_data: updatedV2Data })
+      decryptItem(alice.keys, { ...v3Item, id: 'other-item-id', encrypted_data: updatedV3Data })
     ).rejects.toThrow()
+    await expect(
+      decryptItem(alice.keys, { ...v3Item, type: 'login', encrypted_data: updatedV3Data })
+    ).rejects.toThrow()
+
+    // Legacy v2 item still decrypts and enforces type AAD
+    const upgradedToV2FromV3 = await encryptItemUpdate(
+      alice.keys,
+      v3Item,
+      { ...secret, notes: 'v2 compat' },
+      { cipherVersion: 2 }
+    )
+    const v2Item = { ...v3Item, cipher_version: 2, encrypted_data: upgradedToV2FromV3 }
+    expect(await decryptItem(alice.keys, v2Item)).toEqual({ ...secret, notes: 'v2 compat' })
+    await expect(decryptItem(alice.keys, { ...v2Item, type: 'login' })).rejects.toThrow()
 
     // Legacy v1 item (2-arg encryptNewItem) still works and can be upgraded explicitly
     const createdV1 = await encryptNewItem(alice.keys, secret)
@@ -491,46 +508,5 @@ describe('vault security regressions', () => {
     expect(() => parseEnvelope(makeEnvelope({ parallelism: KDF_MAX_PARALLELISM + 1 }))).toThrow(
       /parallelism/
     )
-  })
-
-  test('authenticator item:v2:authenticator AAD binding and totp schema check', async () => {
-    const alice = await createUserKeys('alice-master-password-mfa')
-    const authSecret = {
-      name: 'GitHub',
-      username: 'alice@example.com',
-      totp: 'otpauth://totp/GitHub:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30',
-      url: 'https://github.com',
-    }
-    const created = await encryptNewItem(alice.keys, authSecret, 'authenticator')
-    const authItem = toItem('auth-1', 'alice', created, 1, 'authenticator')
-    expect(await decryptItem(alice.keys, authItem)).toEqual(authSecret)
-    await expect(decryptItem(alice.keys, { ...authItem, type: 'login' })).rejects.toThrow()
-
-    const itemKey = randomBytes(AES_KEY_LENGTH)
-    const aes = await importAesKey(itemKey)
-    const badData = toBase64(
-      await seal(
-        aes,
-        utf8Encode(JSON.stringify({ name: 'BadAuth', totp: 12345 })),
-        utf8Encode('item:v2:authenticator')
-      )
-    )
-    const badWrapped = toBase64(
-      new Uint8Array(
-        await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, alice.keys.publicKey, itemKey)
-      )
-    )
-    await expect(
-      decryptItem(
-        alice.keys,
-        toItem(
-          'bad-auth',
-          'alice',
-          { encrypted_data: badData, encrypted_item_key: badWrapped, cipher_version: 2 },
-          1,
-          'authenticator'
-        )
-      )
-    ).rejects.toThrow()
   })
 })

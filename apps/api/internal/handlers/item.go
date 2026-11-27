@@ -66,8 +66,10 @@ func (h *itemHandler) List(c fiber.Ctx) error {
 
 	params := repositories.ItemListParams{UserID: uid, Offset: q.Offset, Limit: q.Limit, Type: q.Type, Trashed: q.Trashed, Favorite: q.Favorite}
 	if q.FolderID != "" {
-		// Validated as a UUID above.
-		folderID := uuid.MustParse(q.FolderID)
+		folderID, err := uuid.Parse(q.FolderID)
+		if err != nil {
+			return apperr.New(apperr.KindBadRequest, "invalid folder_id")
+		}
 		params.FolderID = &folderID
 	}
 
@@ -110,16 +112,26 @@ func (h *itemHandler) Create(c fiber.Ctx) error {
 		return err
 	}
 
+	cipherVersion := dtos.CipherVersionOrDefault(body.CipherVersion)
+	if cipherVersion < 1 || cipherVersion > constant.MaxCipherVersion {
+		return apperr.New(apperr.KindBadRequest, "cipher_version must be between 1 and %d", constant.MaxCipherVersion)
+	}
+
 	item := models.Item{
 		OwnerID:          uid,
 		Type:             body.Type,
-		CipherVersion:    dtos.CipherVersionOrDefault(body.CipherVersion),
+		CipherVersion:    cipherVersion,
 		EncryptedData:    body.EncryptedData,
 		EncryptedItemKey: body.EncryptedItemKey,
 		FolderID:         body.FolderID,
 		Favorite:         body.Favorite,
 	}
-	if item.ID, err = uuid.NewV7(); err != nil {
+	if body.ID != nil {
+		if *body.ID == uuid.Nil {
+			return apperr.New(apperr.KindBadRequest, "id must not be nil")
+		}
+		item.ID = *body.ID
+	} else if item.ID, err = uuid.NewV7(); err != nil {
 		return err
 	}
 
@@ -164,7 +176,9 @@ func (h *itemHandler) Import(c fiber.Ctx) error {
 			FolderID:         b.FolderID,
 			Favorite:         b.Favorite,
 		}
-		if items[i].ID, err = uuid.NewV7(); err != nil {
+		if b.ID != nil {
+			items[i].ID = *b.ID
+		} else if items[i].ID, err = uuid.NewV7(); err != nil {
 			return err
 		}
 	}
@@ -206,6 +220,9 @@ func (h *itemHandler) Update(c fiber.Ctx) error {
 	if !constant.CanChangeItemType(item.Type, body.Type) {
 		return apperr.New(apperr.KindBadRequest, "item type cannot be changed from %s to %s", item.Type, body.Type)
 	}
+	if body.CipherVersion < 0 || body.CipherVersion > constant.MaxCipherVersion {
+		return apperr.New(apperr.KindBadRequest, "cipher_version must be between 1 and %d", constant.MaxCipherVersion)
+	}
 	if body.CipherVersion != 0 && body.CipherVersion < item.CipherVersion {
 		return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", item.CipherVersion, body.CipherVersion)
 	}
@@ -244,6 +261,9 @@ func (h *itemHandler) RotateKey(c fiber.Ctx) error {
 	var body dtos.ItemRotateKeyBody
 	if err := lib.ValidateRequestBody(c, &body); err != nil {
 		return err
+	}
+	if body.CipherVersion < 0 || body.CipherVersion > constant.MaxCipherVersion {
+		return apperr.New(apperr.KindBadRequest, "cipher_version must be between 1 and %d", constant.MaxCipherVersion)
 	}
 	if body.CipherVersion != 0 && body.CipherVersion < item.CipherVersion {
 		return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", item.CipherVersion, body.CipherVersion)

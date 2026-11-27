@@ -68,8 +68,12 @@ func TestFailedAttemptTrailingSlash(t *testing.T) {
 
 	check(http.MethodPost, v1Prefix+"/passkeys/register/begin", http.StatusForbidden, true)
 	check(http.MethodPost, v1Prefix+"/passkeys/register/begin/", http.StatusForbidden, true)
+	// SEC-28: mixed case and repeated trailing slashes must still match.
+	check(http.MethodPost, v1Prefix+"/Passkeys/register/begin//", http.StatusForbidden, true)
 	check(http.MethodPut, v1Prefix+"/keys/", http.StatusForbidden, true)
+	check(http.MethodPut, v1Prefix+"/Keys//", http.StatusForbidden, true)
 	check(http.MethodPost, authBasePath+"/email-password/sign-in/", http.StatusUnauthorized, true)
+	check(http.MethodPost, authBasePath+"/Email-Password/Sign-In//", http.StatusUnauthorized, true)
 	check(http.MethodGet, authBasePath+"/magic-link/verify/", http.StatusForbidden, true)
 	check(http.MethodGet, v1Prefix+"/items", http.StatusUnauthorized, false)
 	// Unauthenticated 429 on /v1/items or auth guessing still counts, while
@@ -95,8 +99,17 @@ func TestFailedAttemptTrailingSlash(t *testing.T) {
 	}
 	checkAuthed(http.MethodGet, v1Prefix+"/items", http.StatusTooManyRequests, false)
 	checkAuthed(http.MethodGet, v1Prefix+"/items/", http.StatusTooManyRequests, false)
+	checkAuthed(http.MethodGet, v1Prefix+"/keys", http.StatusTooManyRequests, false)
+	checkAuthed(http.MethodPut, v1Prefix+"/keys", http.StatusTooManyRequests, true)
+	checkAuthed(http.MethodPut, v1Prefix+"/Keys//", http.StatusTooManyRequests, true)
 	checkAuthed(http.MethodGet, v1Prefix+"/keys/public", http.StatusTooManyRequests, true)
+	checkAuthed(http.MethodGet, v1Prefix+"/Keys/public//", http.StatusTooManyRequests, true)
 	checkAuthed(http.MethodPost, v1Prefix+"/passkeys/register/begin", http.StatusTooManyRequests, true)
+	checkAuthed(http.MethodPost, v1Prefix+"/Passkeys/register/begin///", http.StatusTooManyRequests, true)
+
+	if !isAuthSessionPath(authBasePath + "/Me//") {
+		t.Error("isAuthSessionPath must normalize case and repeated trailing slashes")
+	}
 }
 
 func TestAuthSessionRateLimitExemptFromGuessBucket(t *testing.T) {

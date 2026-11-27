@@ -29,6 +29,7 @@ const turnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/sitev
 var turnstileActions = map[string]string{
 	authBasePath + "/email-password/sign-up":                "sign-up",
 	authBasePath + "/email-password/request-password-reset": "password-reset",
+	authBasePath + "/magic-link/sign-in":                    "magic-link",
 }
 
 var turnstileClient = &http.Client{Timeout: 10 * time.Second}
@@ -57,7 +58,7 @@ func requireTurnstile(secret string, hostnames []string, m *middlewares.Middlewa
 
 func requireTurnstileWithCaller(secret string, hostnames []string, caller func(fiber.Ctx) *authulamodels.User) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		action, ok := turnstileActions[strings.TrimSuffix(c.Path(), "/")]
+		action, ok := turnstileActions[normalizePath(c.Path())]
 		if secret == "" || c.Method() != fiber.MethodPost || !ok {
 			return c.Next()
 		}

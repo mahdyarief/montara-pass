@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { encode } from 'uqr'
 
-import { readQr } from './qr-scan'
+import { MAX_QR_IMAGE_BYTES, readImageDimensions, readQr, readQrFromImage } from './qr-scan'
 
 const originalDocument = globalThis.document
+const originalCreateImageBitmap = globalThis.createImageBitmap
 
 afterEach(() => {
   globalThis.document = originalDocument
+  globalThis.createImageBitmap = originalCreateImageBitmap
 })
 
 function makeQrRgba(text: string, scale = 4, transparentBackground = true) {
@@ -169,5 +171,74 @@ describe('readQr', () => {
     // Second frame with identical dimensions reuses backing store without resizing.
     readQr({} as CanvasImageSource, 4000, 2000, scratch)
     expect(canvas.counts()).toEqual({ widthSets: 1, heightSets: 1 })
+  })
+
+  test('NV-01: readImageDimensions parses PNG/GIF/WebP/JPEG headers and readQrFromImage blocks bombs before createImageBitmap', async () => {
+    const makePngHeader = (w: number, h: number) => {
+      const buf = new Uint8Array(24)
+      buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+      const view = new DataView(buf.buffer)
+      view.setUint32(16, w, false)
+      view.setUint32(20, h, false)
+      return buf
+    }
+    const makeGifHeader = (w: number, h: number) => {
+      const buf = new Uint8Array(10)
+      buf.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+      const view = new DataView(buf.buffer)
+      view.setUint16(6, w, true)
+      view.setUint16(8, h, true)
+      return buf
+    }
+    const makeWebpVp8xHeader = (w: number, h: number) => {
+      const buf = new Uint8Array(30)
+      buf.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58])
+      const wm1 = w - 1
+      const hm1 = h - 1
+      buf[24] = wm1 & 0xff
+      buf[25] = (wm1 >> 8) & 0xff
+      buf[26] = (wm1 >> 16) & 0xff
+      buf[27] = hm1 & 0xff
+      buf[28] = (hm1 >> 8) & 0xff
+      buf[29] = (hm1 >> 16) & 0xff
+      return buf
+    }
+    const makeJpegHeader = (w: number, h: number) => {
+      const buf = new Uint8Array([
+        0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+      ])
+      const view = new DataView(buf.buffer)
+      view.setUint16(7, h, false)
+      view.setUint16(9, w, false)
+      return buf
+    }
+
+    expect(readImageDimensions(makePngHeader(32768, 32768))).toEqual({
+      width: 32768,
+      height: 32768,
+    })
+    expect(readImageDimensions(makeGifHeader(640, 480))).toEqual({ width: 640, height: 480 })
+    expect(readImageDimensions(makeWebpVp8xHeader(16384, 16384))).toEqual({
+      width: 16384,
+      height: 16384,
+    })
+    expect(readImageDimensions(makeJpegHeader(2000, 1000))).toEqual({ width: 2000, height: 1000 })
+
+    let bitmapCalls = 0
+    globalThis.createImageBitmap = (async () => {
+      bitmapCalls++
+      return { width: 100, height: 100, close() {} } as unknown as ImageBitmap
+    }) as typeof createImageBitmap
+
+    // 32768x32768 PNG bomb rejected before createImageBitmap
+    expect(await readQrFromImage(new Blob([makePngHeader(32768, 32768)]))).toBeNull()
+    // 6000x6000 = 36MP PNG rejected by total pixel cap before createImageBitmap
+    expect(await readQrFromImage(new Blob([makePngHeader(6000, 6000)]))).toBeNull()
+    // WebP VP8X bomb rejected before createImageBitmap
+    expect(await readQrFromImage(new Blob([makeWebpVp8xHeader(16384, 16384)]))).toBeNull()
+    // Oversized blob rejected before createImageBitmap
+    const oversized = { size: MAX_QR_IMAGE_BYTES + 1 } as Blob
+    expect(await readQrFromImage(oversized)).toBeNull()
+    expect(bitmapCalls).toBe(0)
   })
 })

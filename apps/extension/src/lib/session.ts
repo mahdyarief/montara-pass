@@ -201,8 +201,8 @@ export async function storePendingLogin(tabId: number, login: PendingLogin): Pro
  */
 export async function clearAllPending(): Promise<void> {
   await chrome.storage.session.remove(REDIRECT_RESULT_KEY)
-  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) =>
-    key.startsWith('pending:')
+  const keys = Object.keys(await chrome.storage.session.get(null)).filter(
+    (key) => key.startsWith('pending:') || key.startsWith('passkey:')
   )
   await chrome.storage.session.remove(keys)
   await Promise.all(keys.map((key) => chrome.alarms.clear(key)))

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"montara-pass/api/internal/lib/apperr"
+	"montara-pass/api/internal/lib/constant"
 	"montara-pass/api/internal/lib/validator"
 )
 
@@ -44,8 +45,8 @@ const (
 	// maxImportItems bounds the items of one import request.
 	maxImportItems = 100
 
-	defaultCipherVersion = 1
-	maxCipherVersion     = 2
+	defaultCipherVersion = constant.DefaultCipherVersion
+	maxCipherVersion     = constant.MaxCipherVersion
 	maxRevision          = math.MaxInt32
 	// The account password's limit (see authula.go).
 	maxAccountPasswordLen = 128
@@ -155,8 +156,10 @@ func (dto *ItemListQuery) Clamp() {
 }
 
 // ItemCreateBody creates an item; encrypted_item_key is the item key wrapped
-// for the creator, who becomes the owner.
+// for the creator, who becomes the owner. ID is optional so clients using
+// cipher_version 3 can bind item.id into the AEAD AAD before upload.
 type ItemCreateBody struct {
+	ID               *uuid.UUID `json:"id"`
 	Type             string     `json:"type"`
 	CipherVersion    int        `json:"cipher_version"`
 	EncryptedData    []byte     `json:"encrypted_data"`
@@ -166,6 +169,7 @@ type ItemCreateBody struct {
 }
 
 func (dto ItemCreateBody) Validate(v *validator.MapValidator) {
+	v.Field("id").UUID()
 	v.Field("type").Required().Regex(itemTypePattern)
 	v.Field("cipher_version").Int(1, maxCipherVersion)
 	v.Field("encrypted_data").Required().Base64(maxItemDataLen)
@@ -195,6 +199,12 @@ func (dto ItemImportBody) Validate(v *validator.MapValidator) {
 			if !ok {
 				continue
 			}
+			if rawID, hasID := item["id"]; hasID && rawID != nil {
+				s, ok := rawID.(string)
+				if !ok || uuid.Validate(s) != nil {
+					return fmt.Sprintf("items[%d].id must be a UUID", i), false
+				}
+			}
 			cv, exists := item["cipher_version"]
 			if !exists || cv == nil {
 				continue
@@ -213,7 +223,17 @@ func (dto ItemImportBody) CheckItems() error {
 	if len(dto.Items) == 0 || len(dto.Items) > maxImportItems {
 		return apperr.New(apperr.KindBadRequest, "items must hold 1 to %d entries", maxImportItems)
 	}
+	seenIDs := make(map[uuid.UUID]struct{}, len(dto.Items))
 	for i, it := range dto.Items {
+		if it.ID != nil {
+			if *it.ID == uuid.Nil {
+				return apperr.New(apperr.KindBadRequest, "items[%d].id must not be nil", i)
+			}
+			if _, dup := seenIDs[*it.ID]; dup {
+				return apperr.New(apperr.KindBadRequest, "items[%d].id duplicates an earlier entry", i)
+			}
+			seenIDs[*it.ID] = struct{}{}
+		}
 		if !itemTypeRe.MatchString(it.Type) ||
 			it.CipherVersion < 0 || it.CipherVersion > maxCipherVersion ||
 			len(it.EncryptedData) == 0 || len(it.EncryptedData) > maxItemDataLen ||

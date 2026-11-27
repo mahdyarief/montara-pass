@@ -16,6 +16,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 import { fillLogin, fillNewPassword } from '../lib/autofill'
 import {
   beginPasskeyCeremony,
+  cancelAllPasskeyCeremonies,
   cancelPasskeyCeremony,
   cleanupTabPasskeyCeremonies,
   expirePasskeyCeremony,
@@ -189,6 +190,43 @@ export default defineBackground({
       void chrome.storage.session.remove(pendingKey(tabId))
       void chrome.alarms.clear(pendingKey(tabId))
       void cleanupTabPasskeyCeremonies(tabId)
+    })
+
+    const tokenSubOf = (raw: unknown): string | null => {
+      const accessToken =
+        typeof raw === 'object' && raw !== null && 'accessToken' in raw
+          ? (raw as { accessToken?: unknown }).accessToken
+          : null
+      if (typeof accessToken !== 'string') return null
+      const parts = accessToken.split('.')
+      if (parts.length !== 3) return null
+      try {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))) as {
+          sub?: unknown
+        }
+        return typeof payload.sub === 'string' && payload.sub.length > 0 ? payload.sub : null
+      } catch {
+        return null
+      }
+    }
+
+    // Cancel pending passkey ceremonies and save prompts on sign-out or account switch.
+    chrome.storage.local.onChanged?.addListener((changes) => {
+      const tokenChange = changes[TOKENS_KEY]
+      if (!tokenChange) return
+      const prevSub = tokenSubOf(tokenChange.oldValue)
+      const nextSub = tokenSubOf(tokenChange.newValue)
+      if (!tokenChange.newValue || prevSub !== nextSub) {
+        void cancelAllPasskeyCeremonies()
+        void chrome.storage.session.get(null).then((all) => {
+          const pendingKeys = Object.keys(all).filter((k) => k.startsWith(PENDING_PREFIX))
+          if (pendingKeys.length > 0) {
+            void chrome.storage.session.remove(pendingKeys)
+            for (const key of pendingKeys) void chrome.alarms.clear(key)
+          }
+        })
+      }
     })
 
     // Framed extension pages in Firefox hear of session changes through a

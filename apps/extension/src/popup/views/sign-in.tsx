@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { signInWithPasskey, verifyTotpWithPasskey } from '../../lib/account-passkey'
 import { saveSignIn, signIn, signInOptions, verifyTotp } from '../../lib/api'
-import { serverAllowed } from '../../lib/origin'
+import { safeAppUrl, serverAllowed } from '../../lib/origin'
 import {
   redirectSignInSupported,
   runRedirectSignIn,
@@ -137,6 +137,8 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
     },
   })
 
+  const trustedAppUrl = safeAppUrl(appUrl)
+
   if (totpToken) {
     return (
       <TotpStep totpToken={totpToken} onSignedIn={onSignedIn} onBack={() => setTotpToken('')} />
@@ -227,10 +229,15 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
           {leavingFor === 'google' ? 'Opening Google…' : 'Continue with Google'}
         </button>
       )}
-      {!COMMUNITY && passwordLogin && (
+      {!COMMUNITY && passwordLogin && trustedAppUrl && (
         <p className="muted auth-note">
           No account yet?{' '}
-          <a className="auth-link" href={`${appUrl}/sign-up`} target="_blank" rel="noreferrer">
+          <a
+            className="auth-link"
+            href={`${trustedAppUrl}/sign-up`}
+            target="_blank"
+            rel="noreferrer"
+          >
             Create one
           </a>
         </p>
@@ -238,10 +245,10 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
 
       <div className="auth-foot">
         {/* The reset link in the email opens the web app, so the reset starts there too. */}
-        {passwordLogin && (
+        {passwordLogin && trustedAppUrl && (
           <a
             className="auth-link"
-            href={`${appUrl}/forgot-password`}
+            href={`${trustedAppUrl}/forgot-password`}
             target="_blank"
             rel="noreferrer"
           >

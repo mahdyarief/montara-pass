@@ -153,8 +153,8 @@ describe('SEC-05: per-item decrypt isolation and ErrorBoundary recovery', () => 
       updated_at: now,
     }
     const items: Models.Item[] = [
-      { ...base, id: '11111111-1111-4111-8111-111111111111', ...goodEnc },
-      { ...base, id: '22222222-2222-4222-8222-222222222222', ...poisonedEnc },
+      { ...base, id: goodEnc.id!, ...goodEnc },
+      { ...base, id: poisonedEnc.id!, ...poisonedEnc },
     ]
 
     const decrypted = await decryptItems(owner.keys, items)

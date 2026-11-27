@@ -57,6 +57,25 @@ function secondsUntilExpiry(jwt: string): number {
   }
 }
 
+/**
+ * Extract the `sub` claim from a JWT without verifying its signature (used
+ * purely for local account-binding and cross-tab mismatch detection; the API
+ * verifies every token server-side).
+ */
+export function getJwtSubject(jwt: string | null | undefined): string | null {
+  if (!jwt) return null
+  try {
+    const parts = jwt.split('.')
+    if (parts.length < 2 || !parts[1]) return null
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const payload = JSON.parse(atob(padded)) as { sub?: unknown }
+    return typeof payload.sub === 'string' && payload.sub.length > 0 ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
 /** Token storage under one app's cookie names. */
 export function createTokenStorage(names: TokenCookieNames) {
   const getStoredAccessToken = (): string | null => readCookie(names.ACCESS_TOKEN)
@@ -70,6 +89,8 @@ export function createTokenStorage(names: TokenCookieNames) {
     },
     getStoredAccessToken,
     getStoredRefreshToken,
+    /** The `sub` of the currently stored access token, or null if absent/opaque. */
+    getStoredSessionSubject: (): string | null => getJwtSubject(getStoredAccessToken()),
     /** True when a token that can still produce a session is stored. */
     hasStoredSession: (): boolean => Boolean(getStoredAccessToken() || getStoredRefreshToken()),
     /** Remove all backend-issued auth tokens from cookies. */

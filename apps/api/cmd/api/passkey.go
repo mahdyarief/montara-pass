@@ -173,18 +173,19 @@ func signInWithPasskey(auth *authula.Auth, reqCtx *authulamodels.RequestContext,
 const passkeySecondFactorPath = "/passkey/second-factor"
 
 // errNoPendingSignIn answers a second step with no sign-in waiting for it.
-var errNoPendingSignIn = errors.New("no sign-in is waiting for a second step: sign in again")
+var (
+	errNoPendingSignIn      = errors.New("no sign-in is waiting for a second step: sign in again")
+	errConflictingTOTPToken = errors.New("conflicting totp pending token")
+)
 
 // pendingSignIn is the user whose sign-in stopped at the TOTP step, from the
 // pending token in X-TOTP-Token or the totp plugin's HttpOnly cookie (a
-// redirect sign-in leaves only the cookie). It is the lookup the totp plugin
-// itself does before it accepts a code.
+// redirect sign-in leaves only the cookie). It uses the exact same resolution
+// as totpTokenToCookie and totpRateLimitKey so header and cookie cannot diverge.
 func pendingSignIn(auth *authula.Auth, r *http.Request) (userID, verificationID string, err error) {
-	token := r.Header.Get(totpTokenHeader)
-	if token == "" {
-		if c, err := r.Cookie(totpconstants.CookieTOTPPending); err == nil {
-			token = c.Value
-		}
+	token, conflict := resolveTOTPPendingTokenFromHTTP(r)
+	if conflict {
+		return "", "", errConflictingTOTPToken
 	}
 	if token == "" {
 		return "", "", errNoPendingSignIn
@@ -216,7 +217,11 @@ func registerPasskeySecondFactor(auth *authula.Auth, application *app.Applicatio
 			reqCtx, _ := authulamodels.GetRequestContext(r.Context())
 			userID, _, err := pendingSignIn(auth, r)
 			if err != nil {
-				fail(reqCtx, http.StatusUnauthorized, err.Error())
+				status := http.StatusUnauthorized
+				if errors.Is(err, errConflictingTOTPToken) {
+					status = http.StatusBadRequest
+				}
+				fail(reqCtx, status, err.Error())
 				return
 			}
 			user, err := passkeyUser(r.Context(), auth, application, userID)
@@ -257,7 +262,11 @@ func registerPasskeySecondFactor(auth *authula.Auth, application *app.Applicatio
 
 			userID, verificationID, err := pendingSignIn(auth, r)
 			if err != nil {
-				fail(reqCtx, http.StatusUnauthorized, err.Error())
+				status := http.StatusUnauthorized
+				if errors.Is(err, errConflictingTOTPToken) {
+					status = http.StatusBadRequest
+				}
+				fail(reqCtx, status, err.Error())
 				return
 			}
 			var body dtos.PasskeySignInBody

@@ -18,7 +18,7 @@ import { submitForm } from '@montara-pass/shared/react/form'
 import { errorMessage, initials } from '@montara-pass/shared/string'
 import { IconFingerprint } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import AuthShell, { authLink } from '@/components/block/auth/auth-shell'
 import { Button } from '@/components/ui/button'
@@ -115,6 +115,13 @@ function UnlockForm({ userKeys }: { userKeys: Models.UserKeys }) {
   // What unlocking said, as opposed to what the field says about itself.
   const [error, setError] = useState('')
   const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   // Only offered when a passkey seals the vault key and the browser has passkeys.
   const { data: passkeys } = useQuery({ ...queries.passkeys.list(), enabled: passkeysSupported() })
   const canUsePasskey = passkeys?.some((p) => p.encrypted_vault_key) ?? false
@@ -122,19 +129,21 @@ function UnlockForm({ userKeys }: { userKeys: Models.UserKeys }) {
   const unlockPasskey = async () => {
     setError('')
     setPasskeyBusy(true)
-    // Signing out while the passkey prompt is open must not unlock afterwards.
-    const finish = startUnlock()
+    // Signing out or switching accounts while the passkey prompt is open must
+    // not unlock afterwards, even after the 15-minute access cookie expired.
+    const finish = startUnlock(userKeys.user_id)
     try {
-      finish(await unlockWithPasskey(userKeys, passkeys ?? []))
+      const unlocked = await unlockWithPasskey(userKeys, passkeys ?? [])
+      if (mountedRef.current) finish(unlocked)
     } catch (err) {
-      if (passkeyCancelled(err)) return
+      if (passkeyCancelled(err) || !mountedRef.current) return
       setError(
         err instanceof WrongPasskeyError
           ? err.message
           : errorMessage(err, 'The vault could not be unlocked.')
       )
     } finally {
-      setPasskeyBusy(false)
+      if (mountedRef.current) setPasskeyBusy(false)
     }
   }
 
@@ -144,13 +153,15 @@ function UnlockForm({ userKeys }: { userKeys: Models.UserKeys }) {
     validators: { onDynamic: UnlockFormSchema },
     onSubmit: async ({ value }) => {
       setError('')
-      const finish = startUnlock()
+      const finish = startUnlock(userKeys.user_id)
 
       try {
         // The master password is used here and nowhere else: it is not stored
         // and not sent anywhere. Taken as typed: a space is part of it.
-        finish(await unlockVault(value.master_password, userKeys))
+        const unlocked = await unlockVault(value.master_password, userKeys)
+        if (mountedRef.current) finish(unlocked)
       } catch (err) {
+        if (!mountedRef.current) return
         setError(
           err instanceof WrongMasterPasswordError ? err.message : 'The vault could not be unlocked.'
         )
@@ -219,8 +230,16 @@ function UnlockForm({ userKeys }: { userKeys: Models.UserKeys }) {
 }
 
 function SetupForm() {
+  const { data: profile } = useQuery(queries.auth.profile())
   const mutation = useMutation(queries.keys.create())
   const [error, setError] = useState('')
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const form = useAppForm({
     defaultValues: { master_password: '', confirm_password: '' },
@@ -228,14 +247,14 @@ function SetupForm() {
     validators: { onDynamic: SetupVaultFormSchema },
     onSubmit: async ({ value }) => {
       setError('')
-      const finish = startUnlock()
+      const finish = startUnlock(profile?.user.id)
 
       try {
         const { request, keys } = await createUserKeys(value.master_password)
         await mutation.mutateAsync(request)
-        finish(keys)
+        if (mountedRef.current) finish(keys)
       } catch (err) {
-        setError(apiErrorMessage(err))
+        if (mountedRef.current) setError(apiErrorMessage(err))
       }
     },
   })
