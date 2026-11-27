@@ -30,6 +30,7 @@ import {
   SignedOutError,
   trashItem,
 } from '../../lib/api'
+import { safeAppUrl } from '../../lib/origin'
 import { getSettings } from '../../lib/storage'
 import { lastUsedAgo } from '../../lib/usage'
 import {
@@ -278,7 +279,8 @@ export default function FullVault({
   const paneOpen = pane.mode !== 'view' || selected !== null
   // Folders are kept in the web app, on its Settings page (General tab); there
   // is no editor for them here.
-  const foldersUrl = appUrl && `${appUrl.replace(/\/$/, '')}/settings`
+  const trustedAppUrl = safeAppUrl(appUrl)
+  const foldersUrl = trustedAppUrl && `${trustedAppUrl}/settings`
 
   // The tool in place of the list and the item.
   const renderTool = () => {
@@ -390,7 +392,7 @@ export default function FullVault({
       filters={FILTERS.map((f) => ({ ...f, count: counts[f.value] }))}
       filter={filter}
       tool={tool}
-      appUrl={appUrl}
+      appUrl={trustedAppUrl ?? ''}
       user={user}
       onFilter={(value) => {
         setFilter(value)

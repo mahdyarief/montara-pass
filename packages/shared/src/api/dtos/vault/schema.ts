@@ -173,6 +173,7 @@ export type FolderRequest = {
 }
 
 export type ItemCreateRequest = {
+  id?: string
   type: string
   cipher_version?: number
   encrypted_data: string

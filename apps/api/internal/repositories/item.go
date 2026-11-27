@@ -206,6 +206,9 @@ func (r *ItemRepository) Insert(ctx context.Context, items ...models.Item) error
 			`INSERT INTO items (id, owner_id, type, cipher_version, encrypted_data) VALUES `+itemPlaceholders.String(),
 			itemArgs...,
 		); err != nil {
+			if hasPgCode(err, pgUniqueViolation) {
+				return apperr.New(apperr.KindConflict, "item already exists")
+			}
 			return err
 		}
 
@@ -258,7 +261,7 @@ func (r *ItemRepository) Update(ctx context.Context, it models.Item, userID uuid
 				encrypted_data = $5, revision = revision + 1, updated_at = now()
 			WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
 				AND ($3 = '' OR type = $3 OR (type IN ('login', 'passkey') AND $3 IN ('login', 'passkey')))
-				AND ($4 = 0 OR $4 >= cipher_version)
+				AND ($4 = 0 OR ($4 >= cipher_version AND $4 <= $7))
 				AND EXISTS (
 					SELECT 1 FROM item_members
 					WHERE item_id = $1 AND user_id = $6 AND role IN ('owner', 'editor'))
@@ -269,7 +272,7 @@ func (r *ItemRepository) Update(ctx context.Context, it models.Item, userID uuid
 			EXISTS(SELECT 1 FROM updated),
 			COALESCE((SELECT type FROM existing), ''),
 			COALESCE((SELECT cipher_version FROM existing), 0)`,
-		it.ID, it.Revision, it.Type, it.CipherVersion, it.EncryptedData, userID,
+		it.ID, it.Revision, it.Type, it.CipherVersion, it.EncryptedData, userID, constant.MaxCipherVersion,
 	).Scan(&matched, &didUpdate, &curType, &curCipherVersion)
 	if err != nil {
 		return err
@@ -283,6 +286,9 @@ func (r *ItemRepository) Update(ctx context.Context, it models.Item, userID uuid
 		}
 		if it.CipherVersion != 0 && it.CipherVersion < curCipherVersion {
 			return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", curCipherVersion, it.CipherVersion)
+		}
+		if it.CipherVersion > constant.MaxCipherVersion {
+			return apperr.New(apperr.KindBadRequest, "cipher_version must be between 1 and %d", constant.MaxCipherVersion)
 		}
 		return errStaleItem
 	}
@@ -310,14 +316,14 @@ func (r *ItemRepository) RotateKey(ctx context.Context, it models.Item, keys map
 				SET cipher_version = COALESCE(NULLIF($4, 0), cipher_version),
 					encrypted_data = $5, revision = revision + 1, updated_at = now()
 				WHERE id = $1 AND owner_id = $2 AND revision = $3 AND deleted_at IS NULL
-					AND ($4 = 0 OR $4 >= cipher_version)
+					AND ($4 = 0 OR ($4 >= cipher_version AND $4 <= $6))
 				RETURNING 1
 			)
 			SELECT
 				EXISTS(SELECT 1 FROM existing),
 				EXISTS(SELECT 1 FROM updated),
 				COALESCE((SELECT cipher_version FROM existing), 0)`,
-			it.ID, it.OwnerID, it.Revision, it.CipherVersion, it.EncryptedData,
+			it.ID, it.OwnerID, it.Revision, it.CipherVersion, it.EncryptedData, constant.MaxCipherVersion,
 		).Scan(&matched, &didUpdate, &curCipherVersion)
 		if err != nil {
 			return err
@@ -328,6 +334,9 @@ func (r *ItemRepository) RotateKey(ctx context.Context, it models.Item, keys map
 		if !didUpdate {
 			if it.CipherVersion != 0 && it.CipherVersion < curCipherVersion {
 				return apperr.New(apperr.KindBadRequest, "cipher_version cannot be downgraded from %d to %d", curCipherVersion, it.CipherVersion)
+			}
+			if it.CipherVersion > constant.MaxCipherVersion {
+				return apperr.New(apperr.KindBadRequest, "cipher_version must be between 1 and %d", constant.MaxCipherVersion)
 			}
 			return errStaleItem
 		}

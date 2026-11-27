@@ -70,13 +70,21 @@ var guessPaths = []string{
 	v1Prefix + "/passkeys/register/begin",
 }
 
+// normalizePath lowercases a request path and strips all trailing slashes so
+// Fiber's path matching cannot be bypassed via mixed case or repeated slashes.
+func normalizePath(path string) string {
+	return strings.ToLower(strings.TrimRight(path, "/"))
+}
+
 func isAuthSessionPath(path string) bool {
-	trimmed := strings.TrimSuffix(path, "/")
+	trimmed := normalizePath(path)
 	return trimmed == authBasePath+"/me" || trimmed == authBasePath+"/token/refresh"
 }
 
-func isAbuseLimitPath(path string) bool {
-	return path == v1Prefix+"/passkeys/register/begin" || path == v1Prefix+"/keys/public"
+func isAbuseLimitPath(method, path string) bool {
+	return path == v1Prefix+"/passkeys/register/begin" ||
+		path == v1Prefix+"/keys/public" ||
+		(method == fiber.MethodPut && path == v1Prefix+"/keys")
 }
 
 // failedAttempt reports whether a request counts against its IP: a wrong
@@ -85,10 +93,10 @@ func isAbuseLimitPath(path string) bool {
 // not ban the office IP, and an expired access token's 401 elsewhere is a
 // client refreshing, not guessing.
 func failedAttempt(c fiber.Ctx, status int) bool {
-	path := strings.TrimSuffix(c.Path(), "/")
+	path := normalizePath(c.Path())
 	switch status {
 	case http.StatusTooManyRequests:
-		if _, err := lib.ContextGetUID(c); err == nil && !isAbuseLimitPath(path) {
+		if _, err := lib.ContextGetUID(c); err == nil && !isAbuseLimitPath(c.Method(), path) {
 			return false
 		}
 		return true
@@ -144,7 +152,7 @@ func routes(r *fiber.App, app *app.Application) {
 
 	// First, so a blocked IP reaches nothing else of the API, and every
 	// limiter's 429 below is seen. The KV is the application's, so a block a
-	// super user's handler writes is the one this answers 429 on.
+	// super user's handler writes is the one this answers 403 on.
 	kv := app.IPKV
 	if kv == nil {
 		kv = middlewares.NewIPKV(store)
@@ -194,6 +202,7 @@ func routes(r *fiber.App, app *app.Application) {
 		authGuessLimit,
 		authSessionLimit,
 		middlewares.RateLimitEmail("auth-email", authEmailRateLimit, store),
+		rejectConflictingTOTPToken(),
 		middlewares.RateLimitKey("totp", totpRateLimit, totpRateWindow, totpVerifyUser(app.Auth, m), store),
 		requirePassword(app.Auth, m, app.Config.PasswordLogin()),
 		requireTurnstile(app.Config.Auth.TurnstileSecret, splitCSV(app.Config.Auth.TurnstileHostnames), m, app.Auth),

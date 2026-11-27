@@ -234,14 +234,101 @@ func addTOTPTokenToResponse(reqCtx *authulamodels.RequestContext) error {
 // isTOTPVerify reports whether a request answers the TOTP step, with a code
 // or with a backup code.
 func isTOTPVerify(reqCtx *authulamodels.RequestContext) bool {
+	path := normalizePath(reqCtx.Path)
 	return reqCtx.Method == http.MethodPost &&
-		(reqCtx.Path == authBasePath+"/totp/verify" || reqCtx.Path == authBasePath+"/totp/verify-backup-code")
+		(path == authBasePath+"/totp/verify" || path == authBasePath+"/totp/verify-backup-code")
+}
+
+// resolveTOTPPendingTokenFromHTTP resolves the single TOTP pending token from
+// the authula.totp_pending cookie or X-TOTP-Token header. It reports conflict
+// when duplicate differing cookies are present or when both the cookie (even
+// empty) and X-TOTP-Token are present with different values.
+func resolveTOTPPendingTokenFromHTTP(r *http.Request) (token string, conflict bool) {
+	cookies := r.CookiesNamed(totpconstants.CookieTOTPPending)
+	header := r.Header.Get(totpTokenHeader)
+	if len(cookies) > 1 {
+		for _, c := range cookies[1:] {
+			if c.Value != cookies[0].Value {
+				return "", true
+			}
+		}
+	}
+	if len(cookies) > 0 {
+		if header != "" && cookies[0].Value != header {
+			return "", true
+		}
+		return cookies[0].Value, false
+	}
+	return header, false
+}
+
+// resolveTOTPPendingTokenFromFiber mirrors resolveTOTPPendingTokenFromHTTP for
+// Fiber middleware so rate limiting and Authula always inspect the same token.
+func resolveTOTPPendingTokenFromFiber(c fiber.Ctx) (token string, conflict bool) {
+	var (
+		cookieVal     string
+		cookiePresent bool
+		dupConflict   bool
+	)
+	c.Request().Header.VisitAllCookie(func(k, v []byte) {
+		if string(k) != totpconstants.CookieTOTPPending {
+			return
+		}
+		val := string(v)
+		if !cookiePresent {
+			cookiePresent = true
+			cookieVal = val
+		} else if val != cookieVal {
+			dupConflict = true
+		}
+	})
+	if dupConflict {
+		return "", true
+	}
+	header := c.Get(totpTokenHeader)
+	if cookiePresent {
+		if header != "" && cookieVal != header {
+			return "", true
+		}
+		return cookieVal, false
+	}
+	return header, false
+}
+
+// rejectConflictingTOTPToken returns 400 before the TOTP rate limiter whenever
+// a request supplies conflicting X-TOTP-Token and authula.totp_pending cookie
+// values (including an empty cookie paired with a non-empty header).
+func rejectConflictingTOTPToken() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if c.Method() != fiber.MethodPost {
+			return c.Next()
+		}
+		path := normalizePath(c.Path())
+		if !(strings.HasPrefix(path, authBasePath+"/totp/verify") ||
+			strings.HasPrefix(path, authBasePath+passkeySecondFactorPath+"/")) {
+			return c.Next()
+		}
+		if _, conflict := resolveTOTPPendingTokenFromFiber(c); conflict {
+			return apperr.New(apperr.KindBadRequest, "conflicting totp pending token")
+		}
+		return c.Next()
+	}
 }
 
 // totpTokenToCookie hands a pending token sent in totpTokenHeader to the totp
-// plugin as the cookie it reads. A cookie the browser sent itself comes first.
+// plugin as the cookie it reads. Rejects conflicting header/cookie pairs with
+// 400 and only calls AddCookie when no authula.totp_pending cookie is present.
 func totpTokenToCookie(reqCtx *authulamodels.RequestContext) error {
-	if token := reqCtx.Request.Header.Get(totpTokenHeader); token != "" {
+	token, conflict := resolveTOTPPendingTokenFromHTTP(reqCtx.Request)
+	if conflict {
+		reqCtx.SetJSONResponse(http.StatusBadRequest, map[string]any{"message": "conflicting totp pending token"})
+		reqCtx.Handled = true
+		return nil
+	}
+	if token == "" {
+		return nil
+	}
+	if _, err := reqCtx.Request.Cookie(totpconstants.CookieTOTPPending); errors.Is(err, http.ErrNoCookie) {
 		reqCtx.Request.AddCookie(&http.Cookie{Name: totpconstants.CookieTOTPPending, Value: token})
 	}
 	return nil
@@ -309,7 +396,7 @@ func totpRateLimitKey(signedInUser func(fiber.Ctx) string, pendingUser func(cont
 		if c.Method() != fiber.MethodPost {
 			return ""
 		}
-		path := c.Path()
+		path := normalizePath(c.Path())
 		if path == authBasePath+"/totp/disable" {
 			return signedInUser(c)
 		}
@@ -317,11 +404,8 @@ func totpRateLimitKey(signedInUser func(fiber.Ctx) string, pendingUser func(cont
 			strings.HasPrefix(path, authBasePath+passkeySecondFactorPath+"/")) {
 			return ""
 		}
-		token := c.Get(totpTokenHeader)
-		if token == "" {
-			token = c.Cookies(totpconstants.CookieTOTPPending)
-		}
-		if token == "" {
+		token, conflict := resolveTOTPPendingTokenFromFiber(c)
+		if conflict || token == "" {
 			return ""
 		}
 		return pendingUser(c.Context(), token)
@@ -355,7 +439,8 @@ func requirePassword(auth *authula.Auth, m *middlewares.Middlewares, passwordLog
 	totp := totprepository.NewTOTPRepository(auth.DB())
 
 	return func(c fiber.Ctx) error {
-		if c.Method() != fiber.MethodPost || !slices.Contains(passwordPaths, c.Path()) {
+		path := normalizePath(c.Path())
+		if c.Method() != fiber.MethodPost || !slices.Contains(passwordPaths, path) {
 			return c.Next()
 		}
 		userID, sessionID := m.Session(c)
@@ -375,7 +460,7 @@ func requirePassword(auth *authula.Auth, m *middlewares.Middlewares, passwordLog
 		if err := handlers.ReverifyAccount(c.Context(), auth, passwordLogin, userID, sessionID, body.Password, apperr.New(apperr.KindForbidden, "incorrect password")); err != nil {
 			return err
 		}
-		if c.Path() == authBasePath+"/totp/disable" {
+		if path == authBasePath+"/totp/disable" {
 			ok, err := totpCodeMatches(c.Context(), auth, totp, userID, body.Code)
 			if err != nil {
 				return err
@@ -500,12 +585,25 @@ func scrubUnverifiedAccount(ctx context.Context, auth *authula.Auth, userID, kee
 		}
 	}
 
-	res, err := auth.DB().ExecContext(ctx, `DELETE FROM accounts WHERE user_id = ? AND provider_id = ?`, userID, authulamodels.AuthProviderEmail.String())
+	res, err := auth.DB().ExecContext(ctx,
+		`DELETE FROM accounts WHERE user_id = ? AND provider_id IN (?, ?)`,
+		userID, authulamodels.AuthProviderEmail.String(), authulamodels.AuthProviderMagicLink.String(),
+	)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		scrubbedEmail = true
+	}
+
+	if _, err := auth.DB().ExecContext(ctx,
+		`DELETE FROM verifications WHERE user_id = ? AND type IN (?, ?, ?)`,
+		userID,
+		authulamodels.TypeEmailVerification,
+		authulamodels.TypeMagicLinkSignInRequest,
+		authulamodels.TypeMagicLinkExchangeCode,
+	); err != nil && !isUndefinedTableErr(err) {
+		return scrubbedEmail, err
 	}
 
 	totpRepo := totprepository.NewTOTPRepository(auth.DB())
@@ -588,7 +686,16 @@ func isSuccessfulOAuth2Callback(reqCtx *authulamodels.RequestContext) bool {
 func scrubUnverifiedOAuth2(auth *authula.Auth, created, linkedOAuth *createdUsers) func(*authulamodels.RequestContext) error {
 	return scrubUnverifiedOAuth2With(
 		created.has,
+		created.take,
 		linkedOAuth.take,
+		func(ctx context.Context, userID string) (bool, error) {
+			var count int
+			err := auth.DB().QueryRowContext(ctx,
+				`SELECT COUNT(*) FROM accounts WHERE user_id = ? AND provider_id IN (?, ?)`,
+				userID, authulamodels.AuthProviderEmail.String(), authulamodels.AuthProviderMagicLink.String(),
+			).Scan(&count)
+			return count > 0, err
+		},
 		func(ctx context.Context, id string) (*authulamodels.User, error) {
 			return auth.CoreServices().UserService.GetByID(ctx, id)
 		},
@@ -606,7 +713,9 @@ func scrubUnverifiedOAuth2(auth *authula.Auth, created, linkedOAuth *createdUser
 
 func scrubUnverifiedOAuth2With(
 	isNew func(string) bool,
+	clearCreated func(string) bool,
 	takeFreshLink func(string) bool,
+	hasSquatAccount func(context.Context, string) (bool, error),
 	getUser func(context.Context, string) (*authulamodels.User, error),
 	scrub func(context.Context, string, string) (bool, error),
 	markVerified func(context.Context, string) error,
@@ -632,7 +741,16 @@ func scrubUnverifiedOAuth2With(
 			return failClosed(err)
 		}
 		freshLink := takeFreshLink(reqCtx.Actor.ID)
-		if u == nil || u.EmailVerified || isNew(u.ID) {
+		if u == nil || u.EmailVerified {
+			return nil
+		}
+		// Check pre-existing email/magic_link rows before honoring isNew so a
+		// recent squat within createdTTL cannot skip scrubbing.
+		hasSquat, err := hasSquatAccount(ctx, u.ID)
+		if err != nil {
+			return failClosed(err)
+		}
+		if !hasSquat && isNew(u.ID) {
 			return nil
 		}
 
@@ -640,6 +758,7 @@ func scrubUnverifiedOAuth2With(
 		if err != nil {
 			return failClosed(err)
 		}
+		clearCreated(u.ID)
 		// Authula only links a new OAuth2/OIDC account to an existing email
 		// row when the provider asserted email_verified=true, so mark the
 		// claimed row verified once any unverified squatter state is removed.
@@ -888,11 +1007,12 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 	linkedOAuth := newCreatedUsers()
 	accountHooks := &authulamodels.ServiceHooks[authulamodels.Account]{}
 	accountHooks.RegisterAfterCreate(func(a *authulamodels.Account) error {
-		if a.ProviderID != authulamodels.AuthProviderEmail.String() &&
-			a.ProviderID != authulamodels.AuthProviderMagicLink.String() {
-			return linkedOAuth.mark(&authulamodels.User{ID: a.UserID})
+		if a.ProviderID == authulamodels.AuthProviderEmail.String() ||
+			a.ProviderID == authulamodels.AuthProviderMagicLink.String() {
+			created.take(a.UserID)
+			return nil
 		}
-		return nil
+		return linkedOAuth.mark(&authulamodels.User{ID: a.UserID})
 	})
 	userHooks := &authulamodels.ServiceHooks[authulamodels.User]{}
 	userHooks.RegisterAfterCreate(mirror)
@@ -1052,8 +1172,10 @@ func newAuth(cfg config.Config, mirror, customer func(*authulamodels.User) error
 					},
 				},
 			}),
+			// Magic-link sign-in has no UI callers and would bypass Turnstile
+			// sign-up controls if enabled without a dedicated widget flow.
 			magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
-				Enabled:   emailEnabled,
+				Enabled:   false,
 				ExpiresIn: 15 * time.Minute,
 			}),
 			// Authenticator-app codes, for users who turn them on in settings.

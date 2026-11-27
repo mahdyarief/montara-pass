@@ -12,6 +12,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { createRoot } from 'react-dom/client'
 
 import { createItem, markItemUsed, SignedOutError } from '../lib/api'
+import { initFrameVisibilityObserver, isFrameVisuallyClear } from '../lib/frame-visibility'
 import { fetchIcon } from '../lib/icon'
 import { originOf } from '../lib/origin'
 import {
@@ -35,6 +36,7 @@ import { useVaultItems } from '../popup/use-vault-items'
 document.documentElement.dataset.view = 'passkey'
 
 const PASSKEY_PREFIX = 'passkey:'
+const SETTLE_MS = 300
 
 // The content script hears only the frames it made itself: it sends each a
 // token through the frame's own window, and every message carries it back.
@@ -116,15 +118,28 @@ function PasskeyChoice({
   }, [nothing, finish])
 
   const ready = items !== null && !nothing
+  // A click that lands as the list is drawn was aimed at whatever was there before.
+  const shownAt = useRef(Infinity)
+  useEffect(() => {
+    if (ready) shownAt.current = performance.now()
+  }, [ready])
 
   const confirm = async (click: Event, item?: VaultItem) => {
-    if (!click.isTrusted || working.current) return
+    if (
+      !click.isTrusted ||
+      click.timeStamp - shownAt.current < SETTLE_MS ||
+      working.current ||
+      !isFrameVisuallyClear()
+    ) {
+      return
+    }
     working.current = true
     onWorking(true)
 
     try {
       // The consent frame must be genuinely on screen for the click to count.
-      if (page && (await toPage(page, { type: 'passkey:check' })) !== true) {
+      // Without the page, the frame cannot be checked: it does not count.
+      if (!page || (await toPage(page, { type: 'passkey:check' })) !== true) {
         finish({ error: 'NotAllowedError' })
         return
       }
@@ -300,6 +315,8 @@ function PasskeyWindow() {
     void chrome.runtime.sendMessage({ type: 'passkey:context' }).then(setPage)
   }, [])
 
+  useEffect(() => initFrameVisibilityObserver(), [])
+
   // The frame is sized by the page, which cannot see inside it.
   useEffect(() => {
     if (!page) return
@@ -320,7 +337,13 @@ function PasskeyWindow() {
 
   useEffect(() => {
     readVault()
+    const storageKey = `${PASSKEY_PREFIX}${ceremonyId}`
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+      // The ceremony was called off (sign-out, account switch, expiry): go too.
+      if (ceremonyId && storageKey in changes && !changes[storageKey].newValue) {
+        finish()
+        return
+      }
       const vaultChange = changes[VAULT_SESSION_KEY]
       if (!vaultChange) return
       const oldVal = vaultChange.oldValue as StoredVaultSession | undefined
@@ -329,7 +352,7 @@ function PasskeyWindow() {
     }
     chrome.storage.session.onChanged.addListener(onChanged)
     return () => chrome.storage.session.onChanged.removeListener(onChanged)
-  }, [readVault])
+  }, [readVault, ceremonyId, finish])
 
   const request = useMemo(() => (ceremony ? parseRequest(ceremony.request) : null), [ceremony])
   const origin = ceremony ? originOf(ceremony.url) : null

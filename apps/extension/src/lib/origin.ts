@@ -46,3 +46,9 @@ export function originOf(value: string | undefined): string | null {
     return null
   }
 }
+
+/** Returns the validated origin for a web app URL only if allowed by {@link serverAllowed}. */
+export function safeAppUrl(value: string | undefined): string | null {
+  const origin = originOf(value)
+  return origin && serverAllowed(origin) ? origin : null
+}

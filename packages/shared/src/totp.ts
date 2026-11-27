@@ -155,14 +155,33 @@ function base32Bytes(secret: string): Uint8Array<ArrayBuffer> {
 
 const MAX_HMAC_KEY_CACHE = 512
 const hmacKeyCache = new Map<string, Promise<CryptoKey>>()
+const textEncoder = new TextEncoder()
+let cacheGeneration = 0
 
-function hmacKeyFor(secret: string, algorithm: TotpAlgorithm): Promise<CryptoKey> {
-  const cacheKey = `${algorithm}:${secret}`
-  const cached = hmacKeyCache.get(cacheKey)
-  if (cached) {
-    hmacKeyCache.delete(cacheKey)
-    hmacKeyCache.set(cacheKey, cached)
-    return cached
+/**
+ * Evict every cached TOTP HMAC CryptoKey. Call whenever the vault locks, the
+ * user signs out, or the active account subject changes.
+ */
+export function clearTotpKeyCache(): void {
+  cacheGeneration++
+  hmacKeyCache.clear()
+}
+
+async function cacheKeyFor(secret: string, algorithm: TotpAlgorithm): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(`${algorithm}:${secret}`))
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function hmacKeyFor(secret: string, algorithm: TotpAlgorithm): Promise<CryptoKey> {
+  const gen = cacheGeneration
+  const cacheKey = await cacheKeyFor(secret, algorithm)
+  if (gen === cacheGeneration) {
+    const cached = hmacKeyCache.get(cacheKey)
+    if (cached) {
+      hmacKeyCache.delete(cacheKey)
+      hmacKeyCache.set(cacheKey, cached)
+      return cached
+    }
   }
   const pending = crypto.subtle
     .importKey('raw', base32Bytes(secret), { name: 'HMAC', hash: ALGORITHMS[algorithm] }, false, [
@@ -172,11 +191,13 @@ function hmacKeyFor(secret: string, algorithm: TotpAlgorithm): Promise<CryptoKey
       if (hmacKeyCache.get(cacheKey) === pending) hmacKeyCache.delete(cacheKey)
       throw error
     })
-  if (hmacKeyCache.size >= MAX_HMAC_KEY_CACHE) {
-    const oldest = hmacKeyCache.keys().next().value
-    if (oldest !== undefined) hmacKeyCache.delete(oldest)
+  if (gen === cacheGeneration) {
+    if (hmacKeyCache.size >= MAX_HMAC_KEY_CACHE) {
+      const oldest = hmacKeyCache.keys().next().value
+      if (oldest !== undefined) hmacKeyCache.delete(oldest)
+    }
+    hmacKeyCache.set(cacheKey, pending)
   }
-  hmacKeyCache.set(cacheKey, pending)
   return pending
 }
 

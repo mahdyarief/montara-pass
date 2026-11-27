@@ -553,8 +553,8 @@ func ipBlockFlow(t *testing.T, application *app.Application) {
 		t.Fatalf("wrong passwords answered %v, want 401s", statuses)
 	}
 	res := send(http.MethodGet, "/health", "")
-	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get(fiber.HeaderRetryAfter) == "" {
-		t.Fatalf("health after %d failures: %d Retry-After=%q, want 429", ipBlockMaxFailures, res.StatusCode, res.Header.Get(fiber.HeaderRetryAfter))
+	if res.StatusCode != http.StatusForbidden || res.Header.Get(fiber.HeaderRetryAfter) == "" {
+		t.Fatalf("health after %d failures: %d Retry-After=%q, want 403", ipBlockMaxFailures, res.StatusCode, res.Header.Get(fiber.HeaderRetryAfter))
 	}
 }
 

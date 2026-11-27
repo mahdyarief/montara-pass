@@ -9,7 +9,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 
 import { getBilling, getProfile, signOut } from '../../lib/api'
-import { originOf } from '../../lib/origin'
+import { originOf, safeAppUrl } from '../../lib/origin'
 import { ServerFormSchema } from '../../lib/schemas'
 import { lockVault } from '../../lib/session'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../../lib/storage'
@@ -172,6 +172,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       .find((issue) => issue?.message)
   )?.message
   const shownError = fieldError || error
+  const trustedAppUrl = safeAppUrl(saved.appUrl)
 
   return (
     <div className="settings">
@@ -205,38 +206,42 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
               </span>
             </div>
 
-            <a
-              className="set-row"
-              href={`${saved.appUrl}/profile`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <span className="set-text">
-                Manage account
-                <span className="muted">Your profile, in the web app</span>
-              </span>
-              <ExternalLinkIcon />
-            </a>
+            {trustedAppUrl && (
+              <a
+                className="set-row"
+                href={`${trustedAppUrl}/profile`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className="set-text">
+                  Manage account
+                  <span className="muted">Your profile, in the web app</span>
+                </span>
+                <ExternalLinkIcon />
+              </a>
+            )}
 
             {/* With folders, in the web app: an import may make folders, and a
                 file picker opened from the popup closes it. */}
-            <a
-              className="set-row"
-              href={`${saved.appUrl}/settings#settings-transfer`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <span className="set-text">
-                Import & export
-                <span className="muted">Move the vault to or from a file, in the web app</span>
-              </span>
-              <ExternalLinkIcon />
-            </a>
-
-            {billing !== null && !COMMUNITY && (
+            {trustedAppUrl && (
               <a
                 className="set-row"
-                href={`${saved.appUrl}/billing`}
+                href={`${trustedAppUrl}/settings#settings-transfer`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className="set-text">
+                  Import & export
+                  <span className="muted">Move the vault to or from a file, in the web app</span>
+                </span>
+                <ExternalLinkIcon />
+              </a>
+            )}
+
+            {trustedAppUrl && billing !== null && !COMMUNITY && (
+              <a
+                className="set-row"
+                href={`${trustedAppUrl}/billing`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -385,13 +390,15 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       <section className="set-section" aria-labelledby="set-other">
         <h2 id="set-other">Other</h2>
         <div className="set-card">
-          <a className="set-row" href={saved.appUrl} target="_blank" rel="noreferrer">
-            <span className="set-text">
-              Open the web app
-              <span className="muted">Folders, sharing and the trash</span>
-            </span>
-            <ExternalLinkIcon />
-          </a>
+          {trustedAppUrl && (
+            <a className="set-row" href={trustedAppUrl} target="_blank" rel="noreferrer">
+              <span className="set-text">
+                Open the web app
+                <span className="muted">Folders, sharing and the trash</span>
+              </span>
+              <ExternalLinkIcon />
+            </a>
+          )}
 
           <a className="set-row" href={DOCS_URL} target="_blank" rel="noreferrer">
             <span className="set-text">Documentation</span>

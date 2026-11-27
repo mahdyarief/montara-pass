@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"montara-pass/api/internal/lib/constant"
 	"montara-pass/api/internal/lib/validator"
 )
@@ -12,6 +14,9 @@ import (
 func TestItemImportBodyCheckItems(t *testing.T) {
 	ok := ItemCreateBody{Type: "login", EncryptedData: []byte("data"), EncryptedItemKey: []byte("key")}
 	auth := ItemCreateBody{Type: "authenticator", CipherVersion: 2, EncryptedData: []byte("data"), EncryptedItemKey: []byte("key")}
+	id1 := uuid.MustParse("01900000-0000-7000-8000-000000000001")
+	nilID := uuid.Nil
+	v3 := ItemCreateBody{ID: &id1, Type: "login", CipherVersion: 3, EncryptedData: []byte("data"), EncryptedItemKey: []byte("key")}
 	many := make([]ItemCreateBody, maxImportItems+1)
 	for i := range many {
 		many[i] = ok
@@ -22,7 +27,7 @@ func TestItemImportBodyCheckItems(t *testing.T) {
 		items []ItemCreateBody
 		want  string
 	}{
-		{"valid", []ItemCreateBody{ok, auth}, ""},
+		{"valid", []ItemCreateBody{ok, auth, v3}, ""},
 		{"empty", nil, "1 to"},
 		{"too many", many, "1 to"},
 		{"unknown type", []ItemCreateBody{ok, {Type: "bank", EncryptedData: []byte("d"), EncryptedItemKey: []byte("k")}}, "items[1]"},
@@ -30,7 +35,9 @@ func TestItemImportBodyCheckItems(t *testing.T) {
 		{"no key", []ItemCreateBody{{Type: "card", EncryptedData: []byte("d")}}, "items[0]"},
 		{"key too large", []ItemCreateBody{{Type: "card", EncryptedData: []byte("d"), EncryptedItemKey: make([]byte, maxWrappedKeyLen+1)}}, "items[0]"},
 		{"negative cipher version", []ItemCreateBody{{Type: "card", CipherVersion: -1, EncryptedData: []byte("d"), EncryptedItemKey: []byte("k")}}, "items[0]"},
-		{"unsupported cipher version 3", []ItemCreateBody{{Type: "card", CipherVersion: 3, EncryptedData: []byte("d"), EncryptedItemKey: []byte("k")}}, "items[0]"},
+		{"unsupported cipher version 4", []ItemCreateBody{{Type: "card", CipherVersion: 4, EncryptedData: []byte("d"), EncryptedItemKey: []byte("k")}}, "items[0]"},
+		{"nil id", []ItemCreateBody{{ID: &nilID, Type: "login", EncryptedData: []byte("d"), EncryptedItemKey: []byte("k")}}, "items[0].id"},
+		{"duplicate id", []ItemCreateBody{v3, v3}, "items[1].id"},
 		{"data too large", []ItemCreateBody{{Type: "card", EncryptedData: make([]byte, maxItemDataLen+1), EncryptedItemKey: []byte("k")}}, "items[0]"},
 	}
 	for _, tc := range cases {
@@ -71,8 +78,8 @@ func TestItemDTOValidation(t *testing.T) {
 			return m
 		}
 
-		if mr, ok := validate(ItemCreateBody{}.Validate, base("authenticator", float64(2))); !ok {
-			t.Fatalf("authenticator v2 should pass, got %v", mr)
+		if mr, ok := validate(ItemCreateBody{}.Validate, base("authenticator", float64(3))); !ok {
+			t.Fatalf("authenticator v3 should pass, got %v", mr)
 		}
 		if mr, ok := validate(ItemCreateBody{}.Validate, base("login", nil)); !ok {
 			t.Fatalf("omitted cipher_version should pass, got %v", mr)
@@ -80,7 +87,7 @@ func TestItemDTOValidation(t *testing.T) {
 		if CipherVersionOrDefault(0) != defaultCipherVersion || CipherVersionOrDefault(2) != 2 {
 			t.Fatalf("CipherVersionOrDefault unexpected: 0->%d 2->%d", CipherVersionOrDefault(0), CipherVersionOrDefault(2))
 		}
-		for _, bad := range []float64{0, 3, -1} {
+		for _, bad := range []float64{0, 4, -1} {
 			if mr, ok := validate(ItemCreateBody{}.Validate, base("authenticator", bad)); ok || mr["cipher_version"] == "" {
 				t.Fatalf("cipher_version=%v should fail, got ok=%v mr=%v", bad, ok, mr)
 			}
@@ -110,7 +117,7 @@ func TestItemDTOValidation(t *testing.T) {
 			t.Fatalf("import omitted cipher_version should pass, got %v", mr)
 		}
 
-		for _, bad := range []float64{0, 3, -1} {
+		for _, bad := range []float64{0, 4, -1} {
 			item := map[string]interface{}{
 				"type":               "authenticator",
 				"cipher_version":     bad,
@@ -124,7 +131,7 @@ func TestItemDTOValidation(t *testing.T) {
 	})
 
 	t.Run("ItemUpdateBody and ItemRotateKeyBody", func(t *testing.T) {
-		for _, bad := range []float64{0, 3} {
+		for _, bad := range []float64{0, 4} {
 			mr, ok := validate(ItemUpdateBody{}.Validate, map[string]interface{}{
 				"type":           "authenticator",
 				"cipher_version": bad,

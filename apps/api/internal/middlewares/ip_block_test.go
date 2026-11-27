@@ -46,7 +46,7 @@ func TestIPBlock(t *testing.T) {
 
 	app := newApp(false)
 	for _, path := range []string{"/wrong", "/ok", "/missing", "/missing", "/limited"} {
-		if res := get(app, path); res.StatusCode == http.StatusTooManyRequests && path != "/limited" {
+		if res := get(app, path); res.StatusCode == http.StatusForbidden {
 			t.Fatalf("%s blocked after two failures", path)
 		}
 	}
@@ -54,8 +54,8 @@ func TestIPBlock(t *testing.T) {
 		t.Fatalf("third failure: %d, want its own 401", res.StatusCode)
 	}
 	res := get(app, "/ok")
-	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get(fiber.HeaderRetryAfter) == "" {
-		t.Fatalf("after three failures: %d Retry-After=%q, want 429 with Retry-After", res.StatusCode, res.Header.Get(fiber.HeaderRetryAfter))
+	if res.StatusCode != http.StatusForbidden || res.Header.Get(fiber.HeaderRetryAfter) == "" {
+		t.Fatalf("after three failures: %d Retry-After=%q, want 403 with Retry-After", res.StatusCode, res.Header.Get(fiber.HeaderRetryAfter))
 	}
 
 	exempt := newApp(true)
@@ -68,7 +68,7 @@ func TestIPBlock(t *testing.T) {
 }
 
 // TestIPBlockOnBlock checks that the block a super user writes with BlockIP
-// is the one the middleware answers 429 on, that UnblockIP lets the IP
+// is the one the middleware answers 403 on, that UnblockIP lets the IP
 // through at once, and that OnBlock hears of an automatic block with how
 // many failures earned it.
 func TestIPBlockOnBlock(t *testing.T) {
@@ -108,8 +108,8 @@ func TestIPBlockOnBlock(t *testing.T) {
 
 	get("/wrong")
 	get("/wrong")
-	if res := get("/ok"); res.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("after two failures: %d, want 429", res.StatusCode)
+	if res := get("/ok"); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("after two failures: %d, want 403", res.StatusCode)
 	}
 	if blockedIP == "" || blockedFor <= 55*time.Minute {
 		t.Fatalf("OnBlock: ip=%q for=%v, want a block for about an hour", blockedIP, blockedFor)
@@ -129,8 +129,8 @@ func TestIPBlockOnBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("manually blocked ip: %d, want 429", res.StatusCode)
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("manually blocked ip: %d, want 403", res.StatusCode)
 	}
 
 	if err := UnblockIP(kv2, blockedIP); err != nil {

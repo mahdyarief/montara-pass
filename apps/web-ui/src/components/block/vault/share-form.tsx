@@ -20,7 +20,7 @@ import { queries } from '@/lib/api/queries'
 import { services } from '@/lib/api/services'
 import { getStoredSessionSubject } from '@/lib/auth/token-storage'
 import {
-  getPinnedPeerFingerprints,
+  getPinnedPeerFingerprint,
   pinPeerFingerprint,
   verifyPeerPublicKey,
   verifyRotationPeers,
@@ -73,15 +73,20 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
 
   const { data: profile } = useQuery(queries.auth.profile())
   const { data, isLoading } = useQuery({ ...queries.items.members(record.id), enabled: open })
-  const members = data?.data ?? []
+  const members = useMemo(() => data?.data ?? [], [data?.data])
 
   const ownerMember = members.find((m) => m.role === ITEM_ROLE_OWNER)
   const ownerId = profile?.user.id ?? getStoredSessionSubject() ?? ownerMember?.user_id ?? ''
 
-  const pinnedFingerprints = useMemo(
-    () => (pinsVersion >= 0 ? getPinnedPeerFingerprints(ownerId) : {}),
-    [ownerId, pinsVersion]
-  )
+  const pinnedByMember = useMemo(() => {
+    const map = new Map<string, string>()
+    if (pinsVersion < 0 || !ownerId) return map
+    for (const member of members) {
+      const fp = getPinnedPeerFingerprint(ownerId, member.user_id, member.email)
+      if (fp) map.set(member.user_id, fp)
+    }
+    return map
+  }, [ownerId, members, pinsVersion])
 
   const shareMutation = useMutation(queries.items.share(record.id))
   const roleMutation = useMutation(queries.items.setMemberRole(record.id))
@@ -105,7 +110,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
         }
         const { email, role } = parseDto(ShareFormSchema, value)
         const recipient = await lookupPublicKey(email)
-        const check = await verifyPeerPublicKey(ownerId, recipient)
+        const check = await verifyPeerPublicKey(ownerId, recipient, email)
         setPendingShare({ check, role })
       } catch (error) {
         if (isForbidden(error)) {
@@ -130,7 +135,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
         role,
         encrypted_item_key: await wrapItemKeyFor(activeKeys, record, check.peer),
       })
-      pinPeerFingerprint(ownerId, check.peer.user_id, check.fingerprint)
+      pinPeerFingerprint(ownerId, check.peer.user_id, check.fingerprint, check.peer.email)
       setPinsVersion((version) => version + 1)
       setPendingShare(null)
       toast.success(`Shared with ${check.peer.email}`)
@@ -183,7 +188,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
       )
       await rotateMutation.mutateAsync(rotated)
       for (const check of checks) {
-        pinPeerFingerprint(ownerId, check.peer.user_id, check.fingerprint)
+        pinPeerFingerprint(ownerId, check.peer.user_id, check.fingerprint, check.peer.email)
       }
       setPinsVersion((version) => version + 1)
       setPendingRotation(null)
@@ -211,7 +216,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
       }
 
       const checks = await verifyRotationPeers(ownerId, members, member.user_id, lookupPublicKey)
-      if (checks.some((check) => check.status === 'changed')) {
+      if (checks.some((check) => check.status !== 'matched')) {
         setPendingRotation({ member, checks })
         return
       }
@@ -228,11 +233,10 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
     rotateMutation.isPending ||
     roleMutation.isPending
 
-  const changedRotationPeers = pendingRotation
-    ? pendingRotation.checks.filter(
-        (check): check is Extract<PeerKeyCheck, { status: 'changed' }> => check.status === 'changed'
-      )
+  const unverifiedRotationPeers = pendingRotation
+    ? pendingRotation.checks.filter((check) => check.status !== 'matched')
     : []
+  const hasChangedRotationPeer = unverifiedRotationPeers.some((check) => check.status === 'changed')
 
   return (
     <SimpleAlertScrollableDialogForm
@@ -368,28 +372,35 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
           <div className="flex items-start gap-2">
             <IconAlertTriangle className="text-danger mt-0.5 size-4 shrink-0" aria-hidden />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-semibold">Key change detected before rotating item key</p>
+              <p className="font-semibold">
+                {hasChangedRotationPeer
+                  ? 'Key change detected before rotating item key'
+                  : 'Verify unpinned member keys before rotating item key'}
+              </p>
               <p className="text-muted-foreground text-xs">
-                Removing {pendingRotation.member.name || pendingRotation.member.email} will
-                re-encrypt this item for the remaining members, but a remaining member’s public key
-                changed from the pinned key on this device. Confirm the new fingerprint out of band
-                before continuing.
+                {hasChangedRotationPeer
+                  ? `Removing ${pendingRotation.member.name || pendingRotation.member.email} will re-encrypt this item for the remaining members, but a remaining member’s public key changed from the pinned key on this device. Confirm the new fingerprint out of band before continuing.`
+                  : `Removing ${pendingRotation.member.name || pendingRotation.member.email} will re-encrypt this item for the remaining members, including keys not yet pinned on this device. Verify each fingerprint out of band before continuing.`}
               </p>
             </div>
           </div>
 
           <div className="space-y-2.5">
-            {changedRotationPeers.map((check) => (
+            {unverifiedRotationPeers.map((check) => (
               <div key={check.peer.user_id} className="space-y-1">
                 <p className="font-medium">{check.peer.email}</p>
+                {check.status === 'changed' && (
+                  <>
+                    <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+                      Previous pinned fingerprint
+                    </p>
+                    <p className="bg-background rounded border px-2.5 py-1.5 font-mono text-[11px] break-all">
+                      {check.previousFingerprint}
+                    </p>
+                  </>
+                )}
                 <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
-                  Previous pinned fingerprint
-                </p>
-                <p className="bg-background rounded border px-2.5 py-1.5 font-mono text-[11px] break-all">
-                  {check.previousFingerprint}
-                </p>
-                <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
-                  New fingerprint
+                  {check.status === 'changed' ? 'New fingerprint' : 'Unpinned key fingerprint'}
                 </p>
                 <p className="bg-background rounded border px-2.5 py-1.5 font-mono text-[11px] break-all">
                   {check.fingerprint}
@@ -417,7 +428,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
                 void executeRemovalAndRotation(pendingRotation.member, pendingRotation.checks)
               }
             >
-              Trust new key & rotate
+              {hasChangedRotationPeer ? 'Trust new key & rotate' : 'Trust & rotate'}
             </Button>
           </div>
         </div>
@@ -437,7 +448,7 @@ export function ShareItemForm({ open, onOpenChange, record }: ShareItemFormProps
         {isLoading && <Skeleton className="h-10 w-full" />}
 
         {members.map((member) => {
-          const pinned = pinnedFingerprints[member.user_id]
+          const pinned = pinnedByMember.get(member.user_id)
           return (
             <div key={member.user_id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">

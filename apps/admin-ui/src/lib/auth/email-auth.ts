@@ -6,7 +6,8 @@ import { getQueryClient } from '@montara-pass/shared/react/query-client'
 
 import { axiosErrorMessage } from '../api/axios-error'
 import { services } from '../api/services'
-import { clearAuthTokens, setAuthTokens } from './token-storage'
+import { broadcastAdminSessionEvent, setActiveAdminSubject } from './session-sync'
+import { clearAuthTokens, getJwtSubject, setAuthTokens } from './token-storage'
 
 export const SUPER_USER_QUERY_KEY = ['super-user']
 
@@ -77,6 +78,7 @@ export async function confirmTotp(totpToken: string, code: string) {
     const { data } = await services.auth.totpVerify(totpToken, code)
     if (data.access_token) {
       setAuthTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
+      setActiveAdminSubject(getJwtSubject(data.access_token))
     }
     await services.auth.signOut({ session_id: old }).catch(() => {})
   } catch (error) {
@@ -91,9 +93,13 @@ export async function confirmTotp(totpToken: string, code: string) {
 export async function startSession(data: Pick<SignInData, 'access_token' | 'refresh_token'>) {
   getQueryClient().clear()
   if (!data.access_token) {
+    setActiveAdminSubject(null)
     throw new Error('The server did not start a session. Try signing in again.')
   }
+  const nextSub = getJwtSubject(data.access_token)
   setAuthTokens({ accessToken: data.access_token, refreshToken: data.refresh_token })
+  setActiveAdminSubject(nextSub)
+  broadcastAdminSessionEvent({ type: 'account-switch', sub: nextSub })
 
   let superUser = false
   try {
@@ -113,6 +119,8 @@ export async function signOut() {
     // Ignore: there is no session left to end.
   } finally {
     clearAuthTokens()
+    setActiveAdminSubject(null)
     getQueryClient().clear()
+    broadcastAdminSessionEvent({ type: 'sign-out' })
   }
 }

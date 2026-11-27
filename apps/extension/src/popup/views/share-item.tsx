@@ -13,8 +13,14 @@ import { errorMessage, initials } from '@montara-pass/shared/string'
 import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, getPublicKey, listItemMembers, shareItem, SignedOutError } from '../../lib/api'
-import { checkPeerPin, savePeerPin, type PeerPinCheck } from '../../lib/peer-pins'
+import {
+  checkPeerPin,
+  savePeerPin,
+  verifyRecipientEmail,
+  type PeerPinCheck,
+} from '../../lib/peer-pins'
 import { currentTokenSub } from '../../lib/session'
+import { getSettings } from '../../lib/storage'
 import { useAppForm } from '../form'
 import { ItemTile } from '../item-tile'
 
@@ -32,6 +38,7 @@ interface PendingShare {
   recipient: Models.PublicKey
   role: ShareFormDto['role']
   ownerSub: string | null
+  apiUrl: string
   pin: PeerPinCheck
 }
 
@@ -80,16 +87,21 @@ export default function ShareItem({ keys, item, onDone, onSignedOut, onNotice }:
           setError(`${email} has no vault yet. They need to sign up and create one first.`)
           return
         }
+        if (!verifyRecipientEmail(recipient, email)) {
+          setError(`The key returned by the server does not match ${email}.`)
+          return
+        }
 
-        const [fingerprint, ownerSub] = await Promise.all([
+        const [fingerprint, ownerSub, { apiUrl }] = await Promise.all([
           publicKeyFingerprint(recipient.public_key),
           currentTokenSub(),
+          getSettings(),
         ])
         const pin: PeerPinCheck = ownerSub
-          ? await checkPeerPin(ownerSub, recipient.user_id, fingerprint)
+          ? await checkPeerPin(ownerSub, recipient.user_id, fingerprint, recipient.email, apiUrl)
           : { status: 'new', fingerprint }
 
-        setPending({ recipient, role, ownerSub, pin })
+        setPending({ recipient, role, ownerSub, apiUrl, pin })
       } catch (err) {
         if (err instanceof SignedOutError) {
           onSignedOut()
@@ -115,7 +127,13 @@ export default function ShareItem({ keys, item, onDone, onSignedOut, onNotice }:
         encrypted_item_key: await wrapItemKeyFor(keys, item, pending.recipient),
       })
       if (pending.ownerSub) {
-        await savePeerPin(pending.ownerSub, pending.recipient.user_id, pending.pin.fingerprint)
+        await savePeerPin(
+          pending.ownerSub,
+          pending.recipient.user_id,
+          pending.pin.fingerprint,
+          pending.recipient.email,
+          pending.apiUrl
+        )
       }
       onNotice(`Shared with ${pending.recipient.email}`)
       setPending(null)

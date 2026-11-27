@@ -86,19 +86,27 @@ let refreshing: Promise<string> | null = null
 async function refreshAccessToken(): Promise<string> {
   const tokens = await getTokens()
   if (!tokens) throw new SignedOutError()
+  const prevSub = jwtSub(tokens.accessToken)
 
   const res = await send(`${AUTH_PATH}/token/refresh`, {
     method: 'POST',
     body: JSON.stringify({ refresh_token: tokens.refreshToken }),
   })
   if (!res.ok) {
-    await clearTokens()
+    const latestSub = jwtSub((await getTokens())?.accessToken)
+    const switchedAccount = prevSub !== null && latestSub !== null && latestSub !== prevSub
     await lockVault()
     await clearAllPending()
+    if (!switchedAccount) await clearTokens()
     throw new SignedOutError()
   }
 
   const pair = (await res.json()) as Models.TokenPair
+  const nextSub = jwtSub(pair.access_token)
+  if (prevSub !== null && nextSub !== prevSub) {
+    await lockVault()
+    await clearAllPending()
+  }
   await saveTokens({ accessToken: pair.access_token, refreshToken: pair.refresh_token })
   return pair.access_token
 }
@@ -107,6 +115,7 @@ async function refreshAccessToken(): Promise<string> {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const tokens = await getTokens()
   if (!tokens) throw new SignedOutError()
+  const initialSub = jwtSub(tokens.accessToken)
 
   // A write names itself, so the API runs it once however often it arrives:
   // the same key goes with the second try after a token refresh.
@@ -115,15 +124,31 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   let res = await send(path, init, tokens.accessToken, key)
   if (res.status === 401) {
+    // If another context already signed into a different account while this
+    // request was in flight, abort immediately without refreshing or wiping
+    // the new account's session.
+    const currentSub = jwtSub((await getTokens())?.accessToken)
+    if (initialSub !== null && currentSub !== null && currentSub !== initialSub) {
+      throw new SignedOutError()
+    }
     refreshing ??= refreshAccessToken().finally(() => {
       refreshing = null
     })
-    res = await send(path, init, await refreshing, key)
+    const nextToken = await refreshing
+    const nextSub = jwtSub(nextToken)
+    if (initialSub !== null && nextSub !== initialSub) {
+      throw new SignedOutError()
+    }
+    res = await send(path, init, nextToken, key)
 
     if (res.status === 401) {
-      await clearTokens()
-      await lockVault()
-      await clearAllPending()
+      const latestSub = jwtSub((await getTokens())?.accessToken)
+      const switchedAccount = initialSub !== null && latestSub !== null && latestSub !== initialSub
+      if (!switchedAccount) {
+        await lockVault()
+        await clearAllPending()
+        await clearTokens()
+      }
       throw new SignedOutError()
     }
   }

@@ -46,7 +46,8 @@ export {
 }
 
 export const LEGACY_CIPHER_VERSION = 1
-export const CURRENT_CIPHER_VERSION = 2
+export const V2_CIPHER_VERSION = 2
+export const CURRENT_CIPHER_VERSION = 3
 
 const PRIVATE_KEY_AAD = utf8Encode('montara-pass:private-key:v2')
 const FOLDER_NAME_AAD = utf8Encode('montara-pass:folder-name:v2')
@@ -60,11 +61,21 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0
 }
 
-function itemAad(type: string): Uint8Array<ArrayBuffer> {
+function itemAadV2(type: string): Uint8Array<ArrayBuffer> {
   if (typeof type !== 'string' || !type) {
     throw new Error('Item type is required for cipher version 2.')
   }
   return utf8Encode(`item:v2:${type}`)
+}
+
+function itemAadV3(id: string, type: string): Uint8Array<ArrayBuffer> {
+  if (typeof id !== 'string' || !id) {
+    throw new Error('Item id is required for cipher version 3.')
+  }
+  if (typeof type !== 'string' || !type) {
+    throw new Error('Item type is required for cipher version 3.')
+  }
+  return utf8Encode(`item:v3:${id}:${type}`)
 }
 
 /*
@@ -358,12 +369,16 @@ async function sealSecret(
   itemKey: Uint8Array<ArrayBuffer>,
   secret: ItemSecret,
   cipherVersion: number,
-  itemType?: string
+  itemType?: string,
+  itemId?: string
 ): Promise<string> {
   const key = await importAesKey(itemKey)
   const payload = utf8Encode(JSON.stringify(secret))
   if (cipherVersion === CURRENT_CIPHER_VERSION) {
-    return toBase64(await seal(key, payload, itemAad(itemType ?? '')))
+    return toBase64(await seal(key, payload, itemAadV3(itemId ?? '', itemType ?? '')))
+  }
+  if (cipherVersion === V2_CIPHER_VERSION) {
+    return toBase64(await seal(key, payload, itemAadV2(itemType ?? '')))
   }
   if (cipherVersion === LEGACY_CIPHER_VERSION) {
     return toBase64(await seal(key, payload))
@@ -380,15 +395,23 @@ function unwrapItemKey(keys: VaultKeys, item: Models.Item): Promise<Uint8Array<A
 export async function encryptNewItem(
   keys: VaultKeys,
   secret: ItemSecret,
-  type?: string
-): Promise<{ encrypted_data: string; encrypted_item_key: string; cipher_version: number }> {
+  type?: string,
+  id?: string
+): Promise<{
+  id?: string
+  encrypted_data: string
+  encrypted_item_key: string
+  cipher_version: number
+}> {
   const cipherVersion = type ? CURRENT_CIPHER_VERSION : LEGACY_CIPHER_VERSION
+  const itemId = type ? (id ?? crypto.randomUUID()) : undefined
   const itemKey = randomBytes(AES_KEY_LENGTH)
   const [encryptedData, wrappedKey] = await Promise.all([
-    sealSecret(itemKey, secret, cipherVersion, type),
+    sealSecret(itemKey, secret, cipherVersion, type, itemId),
     wrapForPublicKey(keys.publicKey, itemKey),
   ])
   return {
+    ...(itemId ? { id: itemId } : {}),
     encrypted_data: encryptedData,
     encrypted_item_key: toBase64(wrappedKey),
     cipher_version: cipherVersion,
@@ -404,20 +427,26 @@ export async function encryptItemUpdate(
 ): Promise<string> {
   const cipherVersion = options?.cipherVersion ?? item.cipher_version
   const itemType = options?.type ?? item.type
-  return sealSecret(await unwrapItemKey(keys, item), secret, cipherVersion, itemType)
+  return sealSecret(await unwrapItemKey(keys, item), secret, cipherVersion, itemType, item.id)
 }
 
 export async function decryptItem(keys: VaultKeys, item: Models.Item): Promise<ItemSecret> {
   const version = item.cipher_version
-  if (version !== LEGACY_CIPHER_VERSION && version !== CURRENT_CIPHER_VERSION) {
+  if (
+    version !== LEGACY_CIPHER_VERSION &&
+    version !== V2_CIPHER_VERSION &&
+    version !== CURRENT_CIPHER_VERSION
+  ) {
     throw new Error(`Unsupported item cipher version: ${version}`)
   }
   const key = await importAesKey(await unwrapItemKey(keys, item))
   const sealed = fromBase64(item.encrypted_data)
   const plaintext =
     version === CURRENT_CIPHER_VERSION
-      ? await open(key, sealed, itemAad(item.type))
-      : await open(key, sealed)
+      ? await open(key, sealed, itemAadV3(item.id, item.type))
+      : version === V2_CIPHER_VERSION
+        ? await open(key, sealed, itemAadV2(item.type))
+        : await open(key, sealed)
   return ItemSecretSchema.parse(JSON.parse(utf8Decode(plaintext)))
 }
 
@@ -495,7 +524,7 @@ export async function rotateItemKey(
 
   return {
     cipher_version: CURRENT_CIPHER_VERSION,
-    encrypted_data: await sealSecret(itemKey, secret, CURRENT_CIPHER_VERSION, item.type),
+    encrypted_data: await sealSecret(itemKey, secret, CURRENT_CIPHER_VERSION, item.type, item.id),
     revision: item.revision,
     member_keys: memberKeys,
   }

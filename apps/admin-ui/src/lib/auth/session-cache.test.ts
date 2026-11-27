@@ -29,20 +29,39 @@ if (typeof globalThis.document === 'undefined') {
 
 const { api } = await import('../api/client-fetch')
 const { SIGN_IN_PATH } = await import('../constants/auth')
-const { startSession, SUPER_USER_QUERY_KEY } = await import('./email-auth')
+const { signOut, startSession, SUPER_USER_QUERY_KEY } = await import('./email-auth')
 const { requireSession } = await import('./handler')
-const { clearAuthTokens, getStoredAccessToken, setAuthTokens } = await import('./token-storage')
+const { ADMIN_SESSION_SYNC_STORAGE_KEY, handleIncomingAdminSyncEvent, setActiveAdminSubject } =
+  await import('./session-sync')
+const { clearAuthTokens, getStoredAccessToken, getStoredSessionSubject, setAuthTokens } =
+  await import('./token-storage')
+
+function makeJwt(sub: string): string {
+  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+  const payload = btoa(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 900 }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+  return `${header}.${payload}.sig`
+}
 
 const originalAdapter = api.defaults.adapter
 
 let prevWindowDescriptor: PropertyDescriptor | undefined
 let prevDocumentDescriptor: PropertyDescriptor | undefined
 let cookieJar = ''
+let assignedUrl: string | null = null
+const storageWrites: Array<{ key: string; value: string }> = []
 
 function installBrowserMocks() {
   prevWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
   prevDocumentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   cookieJar = ''
+  assignedUrl = null
+  storageWrites.length = 0
 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
@@ -51,8 +70,17 @@ function installBrowserMocks() {
         origin: 'https://admin.example.com',
         protocol: 'https:',
         pathname: '/dashboard',
-        assign() {},
+        assign(url: string) {
+          assignedUrl = url
+        },
       },
+      localStorage: {
+        setItem(key: string, value: string) {
+          storageWrites.push({ key, value })
+        },
+        getItem: () => null,
+      },
+      addEventListener: () => {},
     },
   })
 
@@ -98,11 +126,13 @@ function restoreBrowserMocks() {
 beforeEach(() => {
   installBrowserMocks()
   clearAuthTokens()
+  setActiveAdminSubject(null)
   getQueryClient().clear()
 })
 
 afterEach(() => {
   api.defaults.adapter = originalAdapter
+  setActiveAdminSubject(null)
   getQueryClient().clear()
   restoreBrowserMocks()
 })
@@ -193,5 +223,92 @@ describe('admin-ui query cache isolation (SEC-19)', () => {
       'The server did not start a session. Try signing in again.'
     )
     expect(appQueryClient.getQueryData(['profile'])).toBeUndefined()
+  })
+
+  test('SEC-33: cross-tab sign-out and account-switch events clear admin query cache and redirect on sign-out', async () => {
+    const appQueryClient = getQueryClient()
+    setAuthTokens({ accessToken: makeJwt('admin-a'), refreshToken: 'ref-a' })
+    setActiveAdminSubject('admin-a', appQueryClient)
+    appQueryClient.setQueryData(['profile'], { email: 'admin-a@example.com' })
+    appQueryClient.setQueryData(SUPER_USER_QUERY_KEY, true)
+
+    // Remote account-switch clears Admin A's cached views.
+    handleIncomingAdminSyncEvent(
+      { type: 'account-switch', sub: 'admin-b', sourceId: 'other-tab', ts: Date.now() },
+      appQueryClient
+    )
+    expect(appQueryClient.getQueryData(['profile'])).toBeUndefined()
+    expect(appQueryClient.getQueryData(SUPER_USER_QUERY_KEY)).toBeUndefined()
+
+    // requireSession detects sub mismatch directly from cookies and clears stale cache.
+    setAuthTokens({ accessToken: makeJwt('admin-a'), refreshToken: 'ref-a' })
+    appQueryClient.setQueryData(['totp'], { enabled: true })
+    requireSession(appQueryClient)
+    expect(appQueryClient.getQueryData(['totp'])).toBeUndefined()
+
+    // Remote sign-out clears cache and redirects to sign-in.
+    appQueryClient.setQueryData(['profile'], { email: 'admin-a@example.com' })
+    handleIncomingAdminSyncEvent(
+      { type: 'sign-out', sourceId: 'other-tab', ts: Date.now() },
+      appQueryClient
+    )
+    expect(appQueryClient.getQueryData(['profile'])).toBeUndefined()
+    expect(assignedUrl).toBe(SIGN_IN_PATH)
+
+    // Local signOut broadcasts sign-out event.
+    storageWrites.length = 0
+    api.defaults.adapter = (async (config: InternalAxiosRequestConfig) => ({
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+      data: {},
+    })) as AxiosAdapter
+    await signOut()
+    expect(
+      storageWrites.some(
+        (entry) =>
+          entry.key === ADMIN_SESSION_SYNC_STORAGE_KEY &&
+          JSON.parse(entry.value).type === 'sign-out'
+      )
+    ).toBe(true)
+  })
+
+  test('SEC-31/SEC-33: post-401 refresh aborts replay on admin sub switch and 401 fallback clears cache', async () => {
+    const appQueryClient = getQueryClient()
+    setAuthTokens({ accessToken: makeJwt('admin-a'), refreshToken: 'ref-a' })
+    setActiveAdminSubject('admin-a', appQueryClient)
+    appQueryClient.setQueryData(['users'], ['alice'])
+
+    let mutationCalls = 0
+    api.defaults.adapter = (async (config: InternalAxiosRequestConfig) => {
+      if (config.url === '/v1/ip-blocks') {
+        mutationCalls++
+        // Admin B signs into Tab 2 while Admin A's write gets 401.
+        setAuthTokens({ accessToken: makeJwt('admin-b'), refreshToken: 'ref-b' })
+        const err = new Error('Unauthorized') as Error & {
+          config: InternalAxiosRequestConfig
+          response: { status: number; data: unknown }
+        }
+        err.config = config
+        err.response = { status: 401, data: { message: 'unauthorized' } }
+        throw err
+      }
+      if (config.url === '/v1/auth/token/refresh') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: { access_token: makeJwt('admin-b'), refresh_token: 'ref-b2' },
+        }
+      }
+      throw new Error(`Unexpected request: ${config.url}`)
+    }) as AxiosAdapter
+
+    await expect(api.post('/v1/ip-blocks', { ip: '1.2.3.4' })).rejects.toThrow(/session changed/i)
+    expect(mutationCalls).toBe(1)
+    expect(appQueryClient.getQueryData(['users'])).toBeUndefined()
+    expect(getStoredSessionSubject()).toBe('admin-b')
   })
 })

@@ -33,7 +33,7 @@ type Application struct {
 	// BorderPay is nil unless the IDR plans can be paid: the Cloud Edition
 	// with BORDERPAY_API_KEY set. It sells the plans priced in IDR.
 	BorderPay *borderpay.Client
-	// IPKV is where the IP blocks live: what IPBlock counts and answers 429
+	// IPKV is where the IP blocks live: what IPBlock counts and answers 403
 	// on, what a manual block writes and a lift deletes, and what a boot
 	// restores the active manual blocks into. In Redis when there is one, so
 	// replicas share it, and in memory otherwise.

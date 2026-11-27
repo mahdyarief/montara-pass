@@ -11,6 +11,38 @@ headings and no HTML, so a `##` line would show literally. It holds 3000
 characters. AMO shows what is pasted there on the add-on's Version history
 page, and Firefox shows it in the Release Notes tab of `about:addons`.
 
+## 2.18.0 (2026-11-24)
+
+**New**
+
+- **Authenticator items with live two-step codes.** Keep a site's
+  two-step sign-in secret as its own item, end-to-end encrypted like the
+  rest of the vault. The popup shows the current code with a countdown
+  and **Copy code**, and a new code each time the countdown runs out.
+- **Set one up from the QR code.** **Scan QR code on this page** in the
+  popup reads the code a site shows while you turn on two-step sign-in.
+  You can also paste a screenshot of it, pick an image in the full-screen
+  view, or type the **Setup key**.
+- **An Authenticator tab.** The popup has **Vault** and **Authenticator**
+  tabs above the list, so codes no longer mix with logins. The
+  full-screen view can show authenticators alone too.
+- **Provider logos.** Google, GitHub, Zoho, 1Password, AWS, Microsoft and
+  Outlook show their own logo. Any other provider shows its website's
+  icon, as a login does.
+
+**Privacy**
+
+- **The account stays hidden until you show it.** An authenticator's
+  account is masked in the list and in its detail, like a login's
+  username. Copying it still copies it whole.
+
+**Also**
+
+- Only time-based codes (TOTP) are supported; counter-based ones (HOTP)
+  are refused.
+- The permissions the add-on asks for are unchanged, so updating does not
+  ask again.
+
 ## 2.17.0 (2026-11-23)
 
 **Fixed**

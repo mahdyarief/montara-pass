@@ -10,6 +10,7 @@ import {
   getJwtSubject,
   getStoredAccessToken,
   getStoredRefreshToken,
+  getStoredSessionSubject,
   setAuthTokens,
 } from '../auth/token-storage'
 import { SIGN_IN_PATH } from '../constants/auth'
@@ -83,13 +84,16 @@ async function parse(res: Response): Promise<unknown> {
 
 /** Trade the stored refresh token for a new token pair and store it. */
 async function refreshTokens() {
+  const prevStoredSub = getStoredSessionSubject()
   const tokens = await request<TokenPair>('POST', `${AUTH_PATH}/token/refresh`, {
     body: { refresh_token: getStoredRefreshToken() },
   })
   const nextSub = getJwtSubject(tokens.access_token)
-  const { keys, subject: prevSub } = useVaultStore.getState()
+  const { keys, subject: prevVaultSub } = useVaultStore.getState()
   setAuthTokens({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })
-  if (keys && prevSub !== null && nextSub !== prevSub) {
+  const switchedVault = keys !== null && (prevVaultSub === null || nextSub !== prevVaultSub)
+  const switchedSession = prevStoredSub !== null && nextSub !== prevStoredSub
+  if (switchedVault || switchedSession) {
     lockVaultLocally({ clearAllQueries: true })
     broadcastVaultEvent({ type: 'account-switch', sub: nextSub })
   }
@@ -114,6 +118,10 @@ export async function request<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
+  // Capture the account subject before sending so a post-401 token refresh
+  // cannot replay one user's request under another user's newly signed-in token.
+  const initialSub = getStoredSessionSubject() ?? useVaultStore.getState().subject
+
   // A write names itself, so the API runs it once however often it arrives.
   // The key is kept when the request is sent again after a token refresh; a
   // caller that retries gives its own, the same on every try.
@@ -123,7 +131,7 @@ export async function request<T>(
 
   if (res.status === 401 && sessionExpired(path)) {
     // The access token expired: trade the refresh token for a new one, then
-    // replay the request once.
+    // replay the request once if the active session still belongs to the same account.
     if (getStoredRefreshToken()) {
       let refreshed = false
       try {
@@ -136,17 +144,27 @@ export async function request<T>(
         if (!(error instanceof ApiError && error.status >= 400 && error.status < 500)) throw error
       }
       if (refreshed) {
+        const currentSub = getStoredSessionSubject()
+        if (initialSub !== null && currentSub !== initialSub) {
+          lockVaultLocally({ clearAllQueries: true })
+          throw new Error('Your session changed. Try again.')
+        }
         res = await send(method, path, options, idempotencyKey)
       }
     }
 
-    // The session is gone for good; the error still carries the API envelope.
+    // The session is gone for good; avoid wiping cookies if another tab already
+    // switched the browser session to a different account.
     if (res.status === 401) {
-      clearAuthTokens()
+      const latestSub = getStoredSessionSubject()
+      const switchedAccount = initialSub !== null && latestSub !== null && latestSub !== initialSub
       lockVaultLocally({ clearAllQueries: true })
-      broadcastVaultEvent({ type: 'sign-out' })
-      if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
-        window.location.assign(SIGN_IN_PATH)
+      if (!switchedAccount) {
+        clearAuthTokens()
+        broadcastVaultEvent({ type: 'sign-out' })
+        if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
+          window.location.assign(SIGN_IN_PATH)
+        }
       }
     }
   }

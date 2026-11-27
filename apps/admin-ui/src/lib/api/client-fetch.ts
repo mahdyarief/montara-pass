@@ -1,14 +1,22 @@
 import type { TokenPair } from '@montara-pass/shared/api/models/user'
 
 import { AUTH_PATH } from '@montara-pass/shared/constants/api'
+import { getQueryClient } from '@montara-pass/shared/react/query-client'
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { env } from '@/config/env'
 
 import {
+  broadcastAdminSessionEvent,
+  getActiveAdminSubject,
+  setActiveAdminSubject,
+} from '../auth/session-sync'
+import {
   clearAuthTokens,
+  getJwtSubject,
   getStoredAccessToken,
   getStoredRefreshToken,
+  getStoredSessionSubject,
   setAuthTokens,
 } from '../auth/token-storage'
 import { SIGN_IN_PATH } from '../constants/auth'
@@ -29,7 +37,16 @@ export const api = axios.create({
   withCredentials: true,
 })
 
+type RetriableConfig = InternalAxiosRequestConfig & {
+  _retried?: boolean
+  _initialSub?: string | null
+}
+
 api.interceptors.request.use((config) => {
+  const retriable = config as RetriableConfig
+  if (retriable._initialSub === undefined) {
+    retriable._initialSub = getStoredSessionSubject() ?? getActiveAdminSubject()
+  }
   const accessToken = getStoredAccessToken()
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`
@@ -46,6 +63,7 @@ api.interceptors.request.use((config) => {
 
 /** Trade the stored refresh token for a new token pair and store it. */
 async function refreshTokens() {
+  const prevSub = getActiveAdminSubject() ?? getStoredSessionSubject()
   const refreshToken = getStoredRefreshToken()
   if (!refreshToken) {
     throw new Error('No refresh token')
@@ -55,13 +73,18 @@ async function refreshTokens() {
     refresh_token: refreshToken,
   })
 
+  const nextSub = getJwtSubject(res.data.access_token)
   setAuthTokens({
     accessToken: res.data.access_token,
     refreshToken: res.data.refresh_token,
   })
+  if (prevSub !== null && nextSub !== prevSub) {
+    setActiveAdminSubject(nextSub)
+    broadcastAdminSessionEvent({ type: 'account-switch', sub: nextSub })
+  } else if (nextSub !== null) {
+    setActiveAdminSubject(nextSub)
+  }
 }
-
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean }
 
 // One refresh at a time: requests that fail together wait on the same call.
 let refreshing: Promise<unknown> | null = null
@@ -90,8 +113,10 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     return Promise.reject(error)
   }
 
+  const initialSub = config._initialSub ?? null
+
   // The access token expired: trade the refresh token for a new one, then
-  // replay the request once.
+  // replay the request once only if the active session belongs to the same account.
   if (!config._retried && getStoredRefreshToken()) {
     config._retried = true
     refreshing ??= refreshTokens().finally(() => {
@@ -106,15 +131,29 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       // Refresh failed (400/401/403/etc.): fall through to clear dead tokens.
     }
     if (refreshed) {
+      const currentSub = getStoredSessionSubject()
+      if (initialSub !== null && currentSub !== initialSub) {
+        getQueryClient().clear()
+        return Promise.reject(new Error('Your session changed. Try again.'))
+      }
       return await api(config)
     }
   }
 
-  // The session is gone for good; the axios error is kept so callers can
-  // still read the API envelope.
-  clearAuthTokens()
-  if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
-    window.location.assign(SIGN_IN_PATH)
+  // The session is gone for good; avoid wiping cookies if another tab already
+  // switched the browser session to a different admin account.
+  const latestSub = getStoredSessionSubject()
+  const switchedAccount = initialSub !== null && latestSub !== null && latestSub !== initialSub
+  getQueryClient().clear()
+  if (switchedAccount) {
+    setActiveAdminSubject(latestSub)
+  } else {
+    clearAuthTokens()
+    setActiveAdminSubject(null)
+    broadcastAdminSessionEvent({ type: 'sign-out' })
+    if (typeof window !== 'undefined' && window.location.pathname !== SIGN_IN_PATH) {
+      window.location.assign(SIGN_IN_PATH)
+    }
   }
   return Promise.reject(error)
 })

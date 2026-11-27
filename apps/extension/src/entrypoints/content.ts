@@ -30,6 +30,7 @@ import {
   isStyleUnredressed,
   samplePoints,
   type RectLike,
+  watchTopLayer,
 } from '../lib/visibility'
 
 export default defineContentScript({
@@ -212,6 +213,20 @@ export default defineContentScript({
       }
     }
 
+    const shown = (el: Element, selector: string) => {
+      try {
+        return el.matches(selector)
+      } catch {
+        // No such selector here: the browser has no such top layer either.
+        return false
+      }
+    }
+    const topLayer = watchTopLayer(
+      document,
+      host,
+      (el) => el.isConnected && (shown(el, ':popover-open') || shown(el, ':modal'))
+    )
+
     /** (Re)enter the top layer, on top of anything the page put there since. */
     const raise = () => {
       if (!host.isConnected) document.documentElement.append(host)
@@ -225,6 +240,7 @@ export default defineContentScript({
       } catch {
         // No popover support: the z-index still applies.
       }
+      topLayer.clear()
     }
 
     const show = (el: HTMLInputElement) => {
@@ -304,6 +320,10 @@ export default defineContentScript({
         webkitMaskImage: style.getPropertyValue('-webkit-mask-image') || 'none',
         mixBlendMode: style.mixBlendMode,
         transform: style.transform,
+        scale: style.getPropertyValue('scale') || 'none',
+        translate: style.getPropertyValue('translate') || 'none',
+        rotate: style.getPropertyValue('rotate') || 'none',
+        zoom: style.getPropertyValue('zoom') || '1',
         pointerEvents: style.pointerEvents,
       }
     }
@@ -315,6 +335,14 @@ export default defineContentScript({
      */
     const checkVisibleNow = (target: HTMLIFrameElement | null): boolean => {
       if (!target || !target.isConnected || !host.isConnected) return false
+
+      // The page put something in the top layer after us: it may cover the
+      // frame while letting clicks through. This click does not count; the
+      // frame goes back on top for the next one.
+      if (topLayer.covered()) {
+        raise()
+        return false
+      }
 
       if (!isStyleUnredressed(readStyle(target), true)) return false
 

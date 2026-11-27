@@ -196,7 +196,9 @@ func TestScrubUnverifiedOAuth2(t *testing.T) {
 		var scrubbedUser, keptSession, verifiedUser string
 		h := scrubUnverifiedOAuth2With(
 			func(string) bool { return false },
+			func(string) bool { return false },
 			func(string) bool { return true },
+			func(context.Context, string) (bool, error) { return true, nil },
 			func(context.Context, string) (*authulamodels.User, error) {
 				return &authulamodels.User{ID: "u1", EmailVerified: false}, nil
 			},
@@ -219,11 +221,50 @@ func TestScrubUnverifiedOAuth2(t *testing.T) {
 		}
 	})
 
+	// SEC-24: a squatted email/magic_link account created within createdTTL
+	// (still present in createdUsers) must still be scrubbed, cleared from
+	// createdUsers, and marked verified on OAuth2/OIDC claim.
+	t.Run("recently squatted unverified account within createdTTL is scrubbed and cleared", func(t *testing.T) {
+		created := newCreatedUsers()
+		_ = created.mark(&authulamodels.User{ID: "u-squat"})
+		var scrubbedUser, verifiedUser string
+		h := scrubUnverifiedOAuth2With(
+			created.has,
+			created.take,
+			func(string) bool { return true },
+			func(context.Context, string) (bool, error) { return true, nil },
+			func(context.Context, string) (*authulamodels.User, error) {
+				return &authulamodels.User{ID: "u-squat", EmailVerified: false}, nil
+			},
+			func(_ context.Context, uid, _ string) (bool, error) {
+				scrubbedUser = uid
+				return true, nil
+			},
+			func(_ context.Context, uid string) error {
+				verifiedUser = uid
+				return nil
+			},
+			func(context.Context, string) error { return nil },
+		)
+		rc := newReqCtx("u-squat", "s-new")
+		if err := h(rc); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if scrubbedUser != "u-squat" || verifiedUser != "u-squat" || rc.Handled {
+			t.Fatalf("got scrubbed=%q verified=%q handled=%v", scrubbedUser, verifiedUser, rc.Handled)
+		}
+		if created.has("u-squat") {
+			t.Fatal("createdUsers marker was not cleared after scrubbing squatted account")
+		}
+	})
+
 	t.Run("legitimate returning verified user is untouched", func(t *testing.T) {
 		scrubbed := false
 		h := scrubUnverifiedOAuth2With(
 			func(string) bool { return false },
 			func(string) bool { return false },
+			func(string) bool { return false },
+			func(context.Context, string) (bool, error) { return false, nil },
 			func(context.Context, string) (*authulamodels.User, error) {
 				return &authulamodels.User{ID: "u1", EmailVerified: true}, nil
 			},
@@ -242,7 +283,9 @@ func TestScrubUnverifiedOAuth2(t *testing.T) {
 		scrubbed := false
 		h := scrubUnverifiedOAuth2With(
 			created.has,
+			created.take,
 			func(string) bool { return true },
+			func(context.Context, string) (bool, error) { return false, nil },
 			func(context.Context, string) (*authulamodels.User, error) {
 				return &authulamodels.User{ID: "u-new", EmailVerified: false}, nil
 			},
@@ -262,7 +305,9 @@ func TestScrubUnverifiedOAuth2(t *testing.T) {
 		var deletedSession string
 		h := scrubUnverifiedOAuth2With(
 			func(string) bool { return false },
+			func(string) bool { return false },
 			func(string) bool { return true },
+			func(context.Context, string) (bool, error) { return true, nil },
 			func(context.Context, string) (*authulamodels.User, error) {
 				return &authulamodels.User{ID: "u1", EmailVerified: false}, nil
 			},

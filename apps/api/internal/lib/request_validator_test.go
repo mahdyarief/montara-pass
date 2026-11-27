@@ -122,3 +122,58 @@ type intBody struct {
 }
 
 func (intBody) Validate(*validator.MapValidator) {}
+
+// SEC-23: uppercase or colliding JSON/query keys must be rejected so
+// case-insensitive struct binding cannot bypass MapValidator; json.RawMessage
+// payloads (such as WebAuthn Credential) remain opaque.
+func TestValidateRequestRejectsCaseInsensitiveAndDuplicateKeys(t *testing.T) {
+	assertBadRequest := func(t *testing.T, err error) {
+		t.Helper()
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.Status() != fiber.StatusBadRequest {
+			t.Fatalf("expected 400 apperr, got %v", err)
+		}
+	}
+
+	t.Run("uppercase cipher_version on item update rejected", func(t *testing.T) {
+		body := `{"Cipher_Version":32767,"encrypted_data":"Y2lwaGVy","revision":1}`
+		assertBadRequest(t, runBody(t, body, &dtos.ItemUpdateBody{}))
+	})
+
+	t.Run("colliding KDF keys rejected", func(t *testing.T) {
+		body := `{"kdf_salt":"MDEyMzQ1Njc4OWFiY2RlZg==","kdf_memory_kib":65536,"KDF_Memory_KiB":9999999,"kdf_iterations":3,"kdf_parallelism":4,"encrypted_vault_key":"dmF1bHQ="}`
+		assertBadRequest(t, runBody(t, body, &dtos.KDFUpdateBody{}))
+	})
+
+	t.Run("duplicate exact JSON keys rejected", func(t *testing.T) {
+		body := `{"cipher_version":2,"cipher_version":32767,"encrypted_data":"Y2lwaGVy","revision":1}`
+		assertBadRequest(t, runBody(t, body, &dtos.ItemUpdateBody{}))
+	})
+
+	t.Run("nested uppercase key in ItemImportBody.Items rejected", func(t *testing.T) {
+		body := `{"items":[{"type":"login","Cipher_Version":32767,"encrypted_data":"Y2lwaGVy","encrypted_item_key":"a2V5"}]}`
+		assertBadRequest(t, runBody(t, body, &dtos.ItemImportBody{}))
+	})
+
+	t.Run("nested uppercase key in ItemRotateKeyBody.MemberKeys rejected", func(t *testing.T) {
+		body := `{"cipher_version":2,"encrypted_data":"Y2lwaGVy","revision":1,"member_keys":[{"User_ID":"01900000-0000-7000-8000-000000000001","encrypted_item_key":"a2V5"}]}`
+		assertBadRequest(t, runBody(t, body, &dtos.ItemRotateKeyBody{}))
+	})
+
+	t.Run("PasskeyRegisterFinishBody keeps camelCase WebAuthn credential opaque", func(t *testing.T) {
+		body := `{"ceremony":"c1","name":"YubiKey","credential":{"id":"abc","rawId":"abc","type":"public-key","authenticatorAttachment":"platform","response":{"clientDataJSON":"e30","attestationObject":"oQ"}}}`
+		var dto dtos.PasskeyRegisterFinishBody
+		if err := runBody(t, body, &dto); err != nil {
+			t.Fatalf("expected valid passkey body, got %v", err)
+		}
+		if len(dto.Credential) == 0 {
+			t.Fatal("credential was not bound")
+		}
+	})
+
+	t.Run("uppercase and duplicate query params rejected", func(t *testing.T) {
+		assertBadRequest(t, runQuery(t, "/t?FOLDER_ID=not-a-uuid", &dtos.ItemListQuery{}))
+		assertBadRequest(t, runQuery(t, "/t?folder_id=01900000-0000-7000-8000-000000000001&folder_id=bad", &dtos.ItemListQuery{}))
+		assertBadRequest(t, runQuery(t, "/t?folder_id=01900000-0000-7000-8000-000000000001&FOLDER_ID=bad", &dtos.ItemListQuery{}))
+	})
+}

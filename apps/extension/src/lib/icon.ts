@@ -16,20 +16,31 @@ const MAX_LENGTH = 24_000
 /** For the whole search, so a dead site does not hold up a save. */
 const TIMEOUT_MS = 5000
 
+/** Maximum same-origin redirects followed for a single icon or HTML request. */
+const MAX_REDIRECTS = 2
+/** Maximum `<link rel="icon">` candidates probed from a page's HTML. */
+const MAX_LINKED_ICONS = 4
+
 function isPrivateOrLoopbackIpv4(octets: [number, number, number, number]): boolean {
-  const [a, b] = octets
+  const [a, b, c] = octets
   if (a === 0) return true // 0.0.0.0/8
   if (a === 127) return true // 127.0.0.0/8 loopback
   if (a === 10) return true // 10.0.0.0/8 RFC 1918
+  if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 CGNAT / shared space
   if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12 RFC 1918
   if (a === 192 && b === 168) return true // 192.168.0.0/16 RFC 1918
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true // IETF / TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15 benchmarking
+  if (a === 198 && b === 51 && c === 100) return true // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true // TEST-NET-3
   if (a === 169 && b === 254) return true // 169.254.0.0/16 link-local / metadata
+  if (a >= 224) return true // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
   return false
 }
 
 /**
- * Whether a hostname points to loopback, link-local, unspecified, or RFC 1918 /
- * ULA private IP space (including IPv4-mapped IPv6 forms).
+ * Whether a hostname points to loopback, link-local, unspecified, CGNAT,
+ * multicast, NAT64/mapped, or RFC 1918 / ULA private IP space.
  */
 export function isPrivateOrLoopbackHost(hostname: string): boolean {
   const raw = hostname.trim().toLowerCase()
@@ -52,20 +63,13 @@ export function isPrivateOrLoopbackHost(hostname: string): boolean {
 
   // IPv6 checks (canonical WHATWG URL form).
   if (bare.includes(':')) {
-    // IPv4-mapped IPv6: ::ffff:7f00:1 or ::ffff:127.0.0.1
-    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(bare)
-    if (mappedHex) {
-      const hi = parseInt(mappedHex[1], 16)
-      const lo = parseInt(mappedHex[2], 16)
-      return isPrivateOrLoopbackIpv4([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff])
-    }
-    const mappedDot = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare)
-    if (mappedDot) {
-      const octets = mappedDot.slice(1).map(Number)
-      if (octets.every((n) => n >= 0 && n <= 255)) {
-        return isPrivateOrLoopbackIpv4(octets as [number, number, number, number])
-      }
-    }
+    // Reject IPv4-mapped (::ffff:*) and IPv4-compatible (::/96) IPv6 outright.
+    if (bare.startsWith('::ffff:')) return true
+    if (/^::([0-9a-f]{1,4}:[0-9a-f]{1,4}|\d{1,3}(\.\d{1,3}){3})$/.test(bare)) return true
+    // Reject NAT64 well-known / local-use prefixes (64:ff9b::/96, 64:ff9b:1::/48).
+    if (bare.startsWith('64:ff9b:')) return true
+    // Reject discard-only (100::/64) and documentation (2001:db8::/32).
+    if (bare.startsWith('100::') || bare.startsWith('2001:db8:')) return true
 
     const firstHextet = bare.split(':')[0]
     if (firstHextet) {
@@ -75,6 +79,8 @@ export function isPrivateOrLoopbackHost(hostname: string): boolean {
         if (value >= 0xfc00 && value <= 0xfdff) return true
         // fe80::/10 (Link-Local: fe80–febf)
         if (value >= 0xfe80 && value <= 0xfebf) return true
+        // ff00::/8 (Multicast: ff00–ffff)
+        if (value >= 0xff00 && value <= 0xffff) return true
       }
     }
   }
@@ -159,17 +165,41 @@ function mergeSignals(timeoutMs: number, callerSignal?: AbortSignal): AbortSigna
 }
 
 async function get(url: string, siteUrl: string, signal: AbortSignal): Promise<FetchResult> {
-  if (!isAllowedIconUrl(url, siteUrl)) return { status: 'miss' }
-  try {
-    // No cookies and no referrer: the site learns nothing but the request.
-    const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal })
-    // Reject cross-origin, scheme-downgrade, or private-IP redirects.
-    if (res.url && !isAllowedIconUrl(res.url, siteUrl)) return { status: 'miss' }
-    if (!res.ok) return { status: res.status >= 500 ? 'error' : 'miss' }
-    return { status: 'ok', response: res }
-  } catch {
-    return { status: 'error' }
+  let currentUrl = url
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!isAllowedIconUrl(currentUrl, siteUrl)) return { status: 'miss' }
+    try {
+      // Never auto-follow redirects: validate every Location target before
+      // connecting so an untrusted site cannot bounce GETs to loopback/LAN.
+      const res = await fetch(currentUrl, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'manual',
+        signal,
+      })
+      if (res.type === 'opaqueredirect') return { status: 'miss' }
+      if (res.status >= 300 && res.status < 400) {
+        if (hop >= MAX_REDIRECTS) return { status: 'miss' }
+        const location = res.headers.get('location')
+        if (!location) return { status: 'miss' }
+        let nextUrl: string
+        try {
+          nextUrl = new URL(location, currentUrl).href
+        } catch {
+          return { status: 'miss' }
+        }
+        if (!isAllowedIconUrl(nextUrl, siteUrl)) return { status: 'miss' }
+        currentUrl = nextUrl
+        continue
+      }
+      if (res.url && !isAllowedIconUrl(res.url, siteUrl)) return { status: 'miss' }
+      if (!res.ok) return { status: res.status >= 500 ? 'error' : 'miss' }
+      return { status: 'ok', response: res }
+    } catch {
+      return { status: 'error' }
+    }
   }
+  return { status: 'miss' }
 }
 
 /** The image redrawn as a small PNG, which also drops anything it carried. */
@@ -221,7 +251,10 @@ async function linkedIcons(
       if (!href) continue
       try {
         const resolved = new URL(href, base).href
-        if (isAllowedIconUrl(resolved, siteUrl)) urls.push(resolved)
+        if (isAllowedIconUrl(resolved, siteUrl) && !urls.includes(resolved)) {
+          urls.push(resolved)
+          if (urls.length >= MAX_LINKED_ICONS) break
+        }
       } catch {
         // Ignore malformed hrefs.
       }

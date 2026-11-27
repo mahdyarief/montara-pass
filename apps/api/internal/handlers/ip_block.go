@@ -64,7 +64,7 @@ var ipBlockDurations = map[string]time.Duration{
 }
 
 // Create blocks an IP by hand, for the duration its body names, and writes
-// the key the IPBlock middleware answers 429 on, so it takes hold at once —
+// the key the IPBlock middleware answers 403 on, so it takes hold at once —
 // not just after the next boot restores the store from the database. A block
 // the store refuses is still recorded: the next boot enforces it.
 func (h *ipBlockHandler) Create(c fiber.Ctx) error {

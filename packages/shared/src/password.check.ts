@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 
 // By address, so Node finds the file without the bundler's resolution.
-const { generatePassword, halves } = (await import(
+const { generatePassword, halves, passwordBits, passwordStrength } = (await import(
   new URL('./password.ts', import.meta.url).href
 )) as typeof import('./password')
 
@@ -28,5 +28,11 @@ const [left, right] = halves([group(3), group(1), group(1), group(1)])
 // Heights 4, 2, 2, 2: the left column fills until it passes half of 10.
 assert.deepEqual([left.length, right.length], [2, 2])
 assert.deepEqual(halves([]), [[], []])
+
+// SEC-25: huge repetitive passwords stay bounded in time and score weak.
+const started = performance.now()
+assert.equal(passwordStrength('ac'.repeat(32_500)), 'weak')
+assert.ok(passwordBits('Ab1!'.repeat(16_000)) < 50)
+assert.ok(performance.now() - started < 100, 'passwordBits took too long on 65k repetitive input')
 
 console.log('password.check: ok')

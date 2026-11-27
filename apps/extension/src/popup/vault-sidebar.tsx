@@ -15,6 +15,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { setTimeZone } from '@/lib/time-zone'
 
 import { getProfile } from '../lib/api'
+import { safeAppUrl } from '../lib/origin'
 import {
   CreditCardIcon,
   ExternalLinkIcon,
@@ -80,6 +81,8 @@ export function VaultSidebar<F extends string>({
       .catch(() => {})
   }, [])
 
+  const trustedAppUrl = safeAppUrl(appUrl)
+
   const items: SidebarLink[] = [
     ...filters.map(({ value, label, icon, count }) => ({
       title: label,
@@ -97,12 +100,12 @@ export function VaultSidebar<F extends string>({
       onSelect: () => onTool(value),
     })),
     { title: 'Settings', icon: SettingsIcon, group: 'System', onSelect: onSettings },
-    ...(appUrl
+    ...(trustedAppUrl
       ? [
           {
             // Under Settings: the trash, folders, sharing and security live in the web app.
             title: 'Open web app',
-            url: appUrl,
+            url: trustedAppUrl,
             icon: ExternalLinkIcon,
             group: 'System',
           },
@@ -120,14 +123,13 @@ export function VaultSidebar<F extends string>({
 
   // As the web app's: Profile, Billing (Cloud only), Lock vault, then Sign out under a rule.
   const actions: UserMenuAction[] = [
-    ...(appUrl
+    ...(trustedAppUrl
       ? [
           {
             // The profile is a page of the web app: it opens there, in a new tab.
             label: 'Profile',
             icon: UserIcon,
-            onSelect: () =>
-              void window.open(`${appUrl.replace(/\/$/, '')}/profile`, '_blank', 'noopener'),
+            onSelect: () => void window.open(`${trustedAppUrl}/profile`, '_blank', 'noopener'),
           },
         ]
       : []),

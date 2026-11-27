@@ -55,6 +55,11 @@ export async function cleanupTabPasskeyCeremonies(tabId: number): Promise<void> 
   }
 }
 
+/** Cancel every pending passkey ceremony (e.g. on sign-out or account switch). */
+export async function cancelAllPasskeyCeremonies(): Promise<void> {
+  for (const entry of await listPasskeyCeremonies()) await finishPasskeyCeremony(entry, {})
+}
+
 export async function resolvePasskeyCeremony(
   ceremonyId: string,
   rawAnswer: unknown

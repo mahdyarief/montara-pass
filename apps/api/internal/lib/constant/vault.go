@@ -7,6 +7,12 @@ const (
 	ItemRoleViewer = "viewer"
 )
 
+// Supported item cipher versions (1 = legacy, 2 = type AAD, 3 = id+type AAD).
+const (
+	DefaultCipherVersion = 1
+	MaxCipherVersion     = 3
+)
+
 // CanChangeItemType reports whether an item of type from may be updated to to.
 // Types stay fixed except for login <-> passkey upgrades and conversions.
 func CanChangeItemType(from, to string) bool {
