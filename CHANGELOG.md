@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.19.0](https://github.com/montara-project/montara-pass/compare/v2.18.0...v2.19.0) (2026-11-27)
+
+### Bug Fixes
+
+* **api:** answer a blocked IP with 403 instead of 429 ([d23a8ab](https://github.com/montara-project/montara-pass/commit/d23a8ab3c4b80f346d3d206afec6139cc3d66306))
+* **security:** remediate audit findings SEC-22 to SEC-37 and NV-01 ([84867b9](https://github.com/montara-project/montara-pass/commit/84867b9c24f9a0002abf5a6415cf4175baefa9dc))
+
 ## [2.18.0](https://github.com/montara-project/montara-pass/compare/v2.17.0...v2.18.0) (2026-11-24)
 
 ### Features
