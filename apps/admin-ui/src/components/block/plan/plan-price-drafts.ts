@@ -59,6 +59,15 @@ export function formatDiscountInput(raw: string): string {
   return normalized
 }
 
+export function parseDiscountPercent(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return 0
+  if (!/^\d+$/.test(trimmed)) return null
+  const n = Number(trimmed)
+  if (n < 0 || n > 100) return null
+  return n
+}
+
 export function minorToInput(amount: number, currency: string): string {
   if (currency.toUpperCase() === 'IDR') {
     return formatPriceInput(String(Math.round(amount)), 'IDR')

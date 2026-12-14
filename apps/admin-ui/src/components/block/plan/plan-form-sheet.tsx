@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 import type { Models } from '@/lib/api/models'
 
 import SimpleAlertScrollableDialogForm from '@/components/block/common/simple-alert-scrollable-dialog-form'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { axiosErrorMessage } from '@/lib/api/axios-error'
@@ -14,29 +13,19 @@ import { queries } from '@/lib/api/queries'
 import { PlanFeaturesList } from './plan-features-list'
 import {
   buildInitialPriceDrafts,
-  formatDiscountInput,
-  formatPriceInput,
   type InlinePlanPriceDraft,
   inputToMinor,
-  minorToInput,
+  parseDiscountPercent,
   type ProviderPriceDraft,
 } from './plan-price-drafts'
 import { PlanPricingFields, type PriceFieldErrors } from './plan-pricing-fields'
-import { PriceAmountInput } from './price-amount-input'
+
+export { PlanPriceFormSheet } from './plan-price-form-sheet'
 
 interface PlanFormSheetProps {
   onClose: () => void
   plan?: Models.Plan | null
   isSandboxMode: boolean
-}
-
-function parseDiscountPercent(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return 0
-  if (!/^\d+$/.test(trimmed)) return null
-  const n = Number(trimmed)
-  if (n < 0 || n > 100) return null
-  return n
 }
 
 export function PlanFormSheet({ onClose, plan, isSandboxMode }: PlanFormSheetProps) {
@@ -272,246 +261,6 @@ export function PlanFormSheet({ onClose, plan, isSandboxMode }: PlanFormSheetPro
           </p>
         </div>
         <Switch id="plan-active" checked={isActive} onCheckedChange={setIsActive} />
-      </div>
-    </SimpleAlertScrollableDialogForm>
-  )
-}
-
-interface PlanPriceFormSheetProps {
-  onClose: () => void
-  plans: Models.Plan[]
-  planId?: string | null
-  price?: Models.PlanPrice | null
-  isSandboxMode: boolean
-}
-
-export function PlanPriceFormSheet({
-  onClose,
-  plans,
-  planId,
-  price,
-  isSandboxMode,
-}: PlanPriceFormSheetProps) {
-  const createPrice = useMutation(queries.planPrices.create())
-  const updatePrice = useMutation(queries.planPrices.update())
-
-  const [selectedPlanId, setSelectedPlanId] = useState(
-    price?.plan_id ?? planId ?? plans[0]?.id ?? ''
-  )
-  const [interval, setInterval] = useState<Models.BillingInterval>(price?.interval ?? 'monthly')
-  const [provider, setProvider] = useState<'borderpay' | 'lemonsqueezy'>(
-    price?.provider === 'lemonsqueezy' ? 'lemonsqueezy' : 'borderpay'
-  )
-  const currency = provider === 'borderpay' ? 'IDR' : 'USD'
-  const [amount, setAmount] = useState(price ? minorToInput(price.amount, price.currency) : '')
-  const [discountPercent, setDiscountPercent] = useState(
-    price && price.discount_percent > 0 ? String(price.discount_percent) : ''
-  )
-  const [variantId, setVariantId] = useState(price?.variant_id ?? '')
-  const [active, setActive] = useState(price?.active ?? true)
-  const [isPopular, setIsPopular] = useState(price?.is_popular ?? false)
-  const [error, setError] = useState('')
-
-  const busy = createPrice.isPending || updatePrice.isPending
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!selectedPlanId) {
-      setError('Please select a plan.')
-      return
-    }
-    const minor = inputToMinor(amount, currency)
-    if (minor === null) {
-      setError('Enter a valid price amount.')
-      return
-    }
-    const discount = parseDiscountPercent(discountPercent)
-    if (discount === null) {
-      setError('Discount must be a whole number from 0 to 100.')
-      return
-    }
-    if (
-      provider === 'lemonsqueezy' &&
-      variantId.trim() &&
-      !/^[0-9]{1,20}$/.test(variantId.trim())
-    ) {
-      setError('Variant ID must contain digits only.')
-      return
-    }
-    setError('')
-
-    try {
-      const payload: Models.PlanPriceInput = {
-        plan_id: selectedPlanId,
-        interval,
-        provider,
-        amount: minor,
-        discount_percent: discount,
-        currency,
-        variant_id: provider === 'lemonsqueezy' && variantId.trim() ? variantId.trim() : null,
-        active,
-        is_popular: isPopular,
-        is_sandbox: price ? price.is_sandbox : isSandboxMode,
-      }
-      if (price) {
-        await updatePrice.mutateAsync({ id: price.id, data: payload })
-        toast.success('Plan price updated.')
-      } else {
-        await createPrice.mutateAsync(payload)
-        toast.success('Plan price added.')
-      }
-      onClose()
-    } catch (err) {
-      toast.error(axiosErrorMessage(err))
-    }
-  }
-
-  return (
-    <SimpleAlertScrollableDialogForm
-      open
-      onOpenChange={(next) => (!next ? onClose() : undefined)}
-      title={price ? 'Edit price' : 'Add price'}
-      description="Set a billing cycle and payment method price for this plan."
-      size="md"
-      loading={busy}
-      cancelText="Cancel"
-      confirmText={price ? 'Save changes' : 'Add price'}
-      busyText="Saving…"
-      onSubmit={(e) => void handleSubmit(e)}
-    >
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="price-plan" className="text-foreground text-label font-medium">
-          Plan <span className="text-danger">*</span>
-        </label>
-        <select
-          id="price-plan"
-          disabled={Boolean(planId && !price)}
-          value={selectedPlanId}
-          onChange={(e) => setSelectedPlanId(e.target.value)}
-          className="field-box bg-field text-body h-10 w-full rounded-control px-3 outline-none disabled:opacity-60"
-        >
-          {plans.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="price-interval" className="text-foreground text-label font-medium">
-            Billing cycle
-          </label>
-          <select
-            id="price-interval"
-            value={interval}
-            onChange={(e) => setInterval(e.target.value as Models.BillingInterval)}
-            className="field-box bg-field text-body h-10 w-full rounded-control px-3 outline-none"
-          >
-            <option value="monthly">Monthly</option>
-            <option value="yearly">Yearly</option>
-            <option value="one_time">One-time</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="price-provider" className="text-foreground text-label font-medium">
-            Payment method
-          </label>
-          <select
-            id="price-provider"
-            value={provider}
-            onChange={(e) => {
-              const nextProvider = e.target.value as 'borderpay' | 'lemonsqueezy'
-              setProvider(nextProvider)
-              setAmount((prev) => {
-                if (nextProvider === 'borderpay') {
-                  return formatPriceInput(prev.split('.')[0] ?? '', 'IDR')
-                }
-                return formatPriceInput(prev.replaceAll('.', ''), 'USD')
-              })
-            }}
-            className="field-box bg-field text-body h-10 w-full rounded-control px-3 outline-none"
-          >
-            <option value="borderpay">QRIS · BorderPay (IDR)</option>
-            <option value="lemonsqueezy">Lemon Squeezy (USD)</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="price-amount" className="text-foreground text-label font-medium">
-            Price ({currency}) <span className="text-danger">*</span>
-          </label>
-          <PriceAmountInput
-            id="price-amount"
-            currency={currency}
-            value={amount}
-            onChange={setAmount}
-            placeholder={currency === 'IDR' ? '250.000' : '25'}
-            className="h-10 px-3"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="price-discount" className="text-foreground text-label font-medium">
-            Discount %
-          </label>
-          <input
-            id="price-discount"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            value={discountPercent}
-            onChange={(e) => setDiscountPercent(formatDiscountInput(e.target.value))}
-            placeholder="0"
-            className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 font-mono tabular-nums outline-none"
-          />
-        </div>
-      </div>
-
-      {provider === 'lemonsqueezy' && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="price-variant" className="text-foreground text-label font-medium">
-            Lemon Squeezy Variant ID
-          </label>
-          <input
-            id="price-variant"
-            type="text"
-            inputMode="numeric"
-            value={variantId}
-            onChange={(e) => setVariantId(e.target.value)}
-            placeholder="Optional until catalog sync"
-            className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 font-mono outline-none"
-          />
-        </div>
-      )}
-
-      {error && (
-        <p role="alert" className="text-danger text-meta">
-          {error}
-        </p>
-      )}
-
-      <div className="space-y-3 rounded-card border p-3.5">
-        <label htmlFor="price-active" className="text-foreground flex items-center gap-2 text-xs">
-          <Checkbox
-            id="price-active"
-            checked={active}
-            onCheckedChange={(checked) => setActive(checked === true)}
-          />
-          <span>On offer</span>
-        </label>
-        <label htmlFor="price-popular" className="text-foreground flex items-center gap-2 text-xs">
-          <Checkbox
-            id="price-popular"
-            checked={isPopular}
-            onCheckedChange={(checked) => setIsPopular(checked === true)}
-          />
-          <span>Highlight as popular</span>
-        </label>
       </div>
     </SimpleAlertScrollableDialogForm>
   )
