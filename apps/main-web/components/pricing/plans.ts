@@ -84,7 +84,7 @@ export const TIERS: Tier[] = [
     currency: "USD",
     kind: "recurring",
     per: "/ month",
-    action: { label: "Subscribe monthly", href: `${APP_URL}/billing?plan=pro-monthly` },
+    action: { label: "Subscribe monthly", href: `${APP_URL}/billing?plan=pro&interval=monthly` },
   },
   {
     code: "pro-yearly",
@@ -94,7 +94,7 @@ export const TIERS: Tier[] = [
     currency: "USD",
     kind: "recurring",
     per: "/ year",
-    action: { label: "Subscribe annually", href: `${APP_URL}/billing?plan=pro-yearly` },
+    action: { label: "Subscribe annually", href: `${APP_URL}/billing?plan=pro&interval=yearly` },
   },
   {
     code: "pro-lifetime",
@@ -104,7 +104,7 @@ export const TIERS: Tier[] = [
     currency: "USD",
     kind: "one_time",
     per: "once",
-    action: { label: "Buy lifetime", href: `${APP_URL}/billing?plan=pro-lifetime` },
+    action: { label: "Buy lifetime", href: `${APP_URL}/billing?plan=pro&interval=one_time` },
   },
   {
     code: "pro-monthly-idr",
@@ -116,7 +116,7 @@ export const TIERS: Tier[] = [
     per: "/ month",
     action: {
       label: "Subscribe monthly",
-      href: `${APP_URL}/billing?plan=pro-monthly-idr&currency=IDR`,
+      href: `${APP_URL}/billing?plan=pro&interval=monthly`,
     },
   },
   {
@@ -129,7 +129,7 @@ export const TIERS: Tier[] = [
     per: "/ year",
     action: {
       label: "Subscribe annually",
-      href: `${APP_URL}/billing?plan=pro-yearly-idr&currency=IDR`,
+      href: `${APP_URL}/billing?plan=pro&interval=yearly`,
     },
   },
   {
@@ -142,7 +142,7 @@ export const TIERS: Tier[] = [
     per: "once",
     action: {
       label: "Buy lifetime",
-      href: `${APP_URL}/billing?plan=pro-lifetime-idr&currency=IDR`,
+      href: `${APP_URL}/billing?plan=pro&interval=one_time`,
     },
   },
 ];

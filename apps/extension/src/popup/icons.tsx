@@ -322,3 +322,10 @@ export const TimerIcon = icon(
     <path d="M12 9v4l2 2M10 2h4" />
   </>
 )
+
+export const CoinIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M14.5 9.5a2.5 2.5 0 0 0-5 0c0 1.4 1.2 2 2.5 2.5s2.5 1.1 2.5 2.5a2.5 2.5 0 0 1-5 0M12 6.5v11" />
+  </>
+)

@@ -290,7 +290,16 @@ func routes(r *fiber.App, app *app.Application) {
 		plans := v1.Group("/plans")
 		plans.Get("/", h.Billing.ListPlans)
 		plans.Get("/all", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListAllPlans)
+		plans.Post("/", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.CreatePlan)
+		plans.Put("/:id", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.UpdatePlan)
+		plans.Delete("/:id", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.DeletePlan)
 		plans.Post("/sync", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.SyncPlans)
+
+		planPrices := v1.Group("/plan-prices", m.Authorization, apiUserLimit, m.SuperUser)
+		planPrices.Get("/", h.Billing.ListPlanPrices)
+		planPrices.Post("/", h.Billing.CreatePlanPrice)
+		planPrices.Put("/:id", h.Billing.UpdatePlanPrice)
+		planPrices.Delete("/:id", h.Billing.DeletePlanPrice)
 
 		// Every customer's subscriptions and purchases, for a super user.
 		v1.Get("/subscriptions", m.Authorization, apiUserLimit, m.SuperUser, h.Billing.ListSubscriptions)

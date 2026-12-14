@@ -379,36 +379,33 @@ export async function getBilling(): Promise<Models.BillingOverview | null> {
 }
 
 /**
- * The plans on offer, cheapest first within each kind; none where the server
- * has no billing. region is the only currency the user may buy in, where the
- * server knows their country: IDR in Indonesia, USD elsewhere.
+ * The active plans on offer with nested purchasable prices; none where the
+ * server has no billing.
  */
-export async function listPlans(): Promise<{ plans: Models.Plan[]; region?: 'USD' | 'IDR' }> {
+export async function listPlans(): Promise<Models.Plan[]> {
   try {
-    const res = await request<
-      Envelope<Models.Plan[]> & { metadata?: { currency?: 'USD' | 'IDR' } }
-    >('/v1/plans')
-    return { plans: res.data, region: res.metadata?.currency }
+    const res = await request<Envelope<Models.Plan[]>>('/v1/plans')
+    return res.data ?? []
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return { plans: [] }
+    if (error instanceof ApiError && error.status === 404) return []
     throw error
   }
 }
 
-/** Starts a subscription to a recurring plan; it answers with where to pay. */
-export async function subscribe(planId: string): Promise<Models.Subscription> {
+/** Starts a subscription to a recurring plan price; it answers with where to pay. */
+export async function subscribe(planPriceId: string): Promise<Models.Subscription> {
   const res = await request<Envelope<Models.Subscription>>('/v1/billing/subscriptions', {
     method: 'POST',
-    body: JSON.stringify({ plan_id: planId }),
+    body: JSON.stringify({ plan_price_id: planPriceId }),
   })
   return res.data
 }
 
-/** Starts the purchase of a one-time plan; it answers with where to pay. */
-export async function buy(planId: string): Promise<Models.Purchase> {
+/** Starts the purchase of a one-time plan price; it answers with where to pay. */
+export async function buy(planPriceId: string): Promise<Models.Purchase> {
   const res = await request<Envelope<Models.Purchase>>('/v1/billing/purchases', {
     method: 'POST',
-    body: JSON.stringify({ plan_id: planId }),
+    body: JSON.stringify({ plan_price_id: planPriceId }),
   })
   return res.data
 }

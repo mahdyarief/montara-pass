@@ -1,11 +1,43 @@
 import type {
+  BillingInterval as SharedBillingInterval,
   Plan as SharedPlan,
+  PlanPrice as SharedPlanPrice,
+  PlanProvider as SharedPlanProvider,
   Purchase as SharedPurchase,
   Subscription as SharedSubscription,
 } from '@montara-pass/shared/api/models/billing'
 import type { ISO8601DateString } from '@montara-pass/shared/types/time'
 
 export type Plan = SharedPlan
+export type PlanPrice = SharedPlanPrice
+export type PlanProvider = SharedPlanProvider
+export type BillingInterval = SharedBillingInterval
+
+export interface PlanInput {
+  code?: string
+  name: string
+  description?: string | null
+  features?: string[]
+  is_active: boolean
+  sort_order?: number
+}
+
+export interface PlanPriceInput {
+  plan_id: string
+  code?: string
+  name?: string
+  description?: string | null
+  interval: BillingInterval
+  provider: PlanProvider
+  amount: number
+  compare_at_amount?: number | null
+  discount_percent?: number
+  currency: string
+  variant_id?: string | null
+  active?: boolean
+  is_popular?: boolean
+  is_sandbox?: boolean
+}
 
 /** The payment store's modes: live takes real money, test does not. */
 export const STORE_MODES = ['live', 'test'] as const
@@ -65,7 +97,12 @@ export interface Account {
    * The paid plan held: a subscription in a paid period before a paid
    * one-time purchase, the latest first; null for a free account.
    */
-  plan: Pick<Plan, 'name' | 'billing' | 'billing_interval'> | null
+  plan: {
+    name: string
+    billing: 'recurring' | 'one_time'
+    interval: BillingInterval
+    billing_interval: 'month' | 'year' | null
+  } | null
   /** active once the email is verified. */
   status: 'active' | 'unverified'
   created_at: ISO8601DateString

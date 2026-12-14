@@ -1022,28 +1022,31 @@ func billing(t *testing.T, db *sql.DB, userID, superEmail string) {
 		t.Fatal(err)
 	}
 
-	var monthly, lifetime string
-	if err := db.QueryRow(`INSERT INTO plans (code, name, billing, billing_interval, amount, currency)
-		VALUES ('pro-monthly', 'Pro', 'recurring', 'month', 500, 'USD') RETURNING id`).Scan(&monthly); err != nil {
-		t.Fatalf("recurring plan: %v", err)
+	var parentPlan, monthly, lifetime string
+	if err := db.QueryRow(`INSERT INTO plans (code, name) VALUES ('pro', 'Pro') RETURNING id`).Scan(&parentPlan); err != nil {
+		t.Fatalf("parent plan: %v", err)
 	}
-	if err := db.QueryRow(`INSERT INTO plans (code, name, billing, amount, currency)
-		VALUES ('pro-lifetime', 'Pro forever', 'one_time', 9900, 'USD') RETURNING id`).Scan(&lifetime); err != nil {
-		t.Fatalf("one-time plan: %v", err)
+	if err := db.QueryRow(`INSERT INTO plan_prices (plan_id, code, name, billing, interval, billing_interval, amount, currency)
+		VALUES ($1, 'pro-monthly', 'Pro', 'recurring', 'monthly', 'month', 500, 'USD') RETURNING id`, parentPlan).Scan(&monthly); err != nil {
+		t.Fatalf("recurring plan price: %v", err)
 	}
-	if _, err := db.Exec(`INSERT INTO plans (code, name, billing, amount, currency)
-		VALUES ('no-interval', 'Broken', 'recurring', 500, 'USD')`); err == nil {
+	if err := db.QueryRow(`INSERT INTO plan_prices (plan_id, code, name, billing, interval, amount, currency)
+		VALUES ($1, 'pro-lifetime', 'Pro forever', 'one_time', 'one_time', 9900, 'USD') RETURNING id`, parentPlan).Scan(&lifetime); err != nil {
+		t.Fatalf("one-time plan price: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO plan_prices (plan_id, code, name, billing, interval, amount, currency)
+		VALUES ($1, 'no-interval', 'Broken', 'recurring', 'monthly', 500, 'USD')`, parentPlan); err == nil {
 		t.Fatal("a recurring plan without an interval was accepted")
 	}
 
-	subscribe := func(user, plan string) error {
-		_, err := db.Exec(`INSERT INTO subscriptions (user_id, plan_id, status, current_period_start, current_period_end, amount, currency)
-			VALUES ($1, $2, 'active', now(), now() + interval '1 month', 500, 'USD')`, user, plan)
+	subscribe := func(user, price string) error {
+		_, err := db.Exec(`INSERT INTO subscriptions (user_id, plan_price_id, status, current_period_start, current_period_end, amount, currency)
+			VALUES ($1, $2, 'active', now(), now() + interval '1 month', 500, 'USD')`, user, price)
 		return err
 	}
-	buy := func(user, plan string) error {
-		_, err := db.Exec(`INSERT INTO purchases (user_id, plan_id, status, amount, currency, paid_at)
-			VALUES ($1, $2, 'paid', 9900, 'USD', now())`, user, plan)
+	buy := func(user, price string) error {
+		_, err := db.Exec(`INSERT INTO purchases (user_id, plan_price_id, status, amount, currency, paid_at)
+			VALUES ($1, $2, 'paid', 9900, 'USD', now())`, user, price)
 		return err
 	}
 
@@ -1074,7 +1077,7 @@ func billing(t *testing.T, db *sql.DB, userID, superEmail string) {
 	}
 
 	// billingFlow starts from empty tables.
-	if _, err := db.Exec(`TRUNCATE subscriptions, purchases, plans`); err != nil {
+	if _, err := db.Exec(`TRUNCATE subscriptions, purchases, plan_prices, plans`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1291,44 +1294,48 @@ func billingFlow(
 	store.discountVariants = map[string][]string{"1": {"102"}}
 
 	want(http.StatusForbidden, http.MethodPost, "/v1/plans/sync", userToken, nil)
-	if status, out := call(http.MethodPost, "/v1/plans/sync", superToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 3 {
+	if status, out := call(http.MethodPost, "/v1/plans/sync", superToken, nil); status != http.StatusOK || len(out["data"].([]any)) != 2 {
 		t.Fatalf("sync: %d %v", status, out)
 	}
-	byCode := func(token, path string) map[string]map[string]any {
+	pricesByCode := func(token, path string) map[string]map[string]any {
 		t.Helper()
 		status, out := call(http.MethodGet, path, token, nil)
 		if status != http.StatusOK {
 			t.Fatalf("%s: %d %v", path, status, out)
 		}
-		plans := map[string]map[string]any{}
-		for _, p := range out["data"].([]any) {
-			plans[p.(map[string]any)["code"].(string)] = p.(map[string]any)
+		prices := map[string]map[string]any{}
+		for _, rawPlan := range out["data"].([]any) {
+			p := rawPlan.(map[string]any)
+			for _, rawPrice := range p["prices"].([]any) {
+				pr := rawPrice.(map[string]any)
+				prices[pr["code"].(string)] = pr
+			}
 		}
-		return plans
+		return prices
 	}
-	public := byCode("", "/v1/plans")
+	public := pricesByCode("", "/v1/plans")
 	plan, lifetime := public["ls-101"], public["ls-102"]
 	if len(public) != 2 || plan == nil || lifetime == nil {
-		t.Fatalf("public plans: %v", public)
+		t.Fatalf("public prices: %v", public)
 	}
 	if plan["name"] != "Pro Monthly" || plan["billing"] != "recurring" || plan["billing_interval"] != "month" ||
 		plan["amount"] != float64(300) || plan["currency"] != "USD" || plan["description"] != "The Pro plan." ||
 		lifetime["name"] != "Pro forever" || lifetime["billing"] != "one_time" || lifetime["amount"] != float64(30000) {
-		t.Fatalf("synced plans: %v %v", plan, lifetime)
+		t.Fatalf("synced prices: %v %v", plan, lifetime)
 	}
 	if _, shown := lifetime["discount_code"]; shown || lifetime["discount_amount"] != float64(6000) ||
 		lifetime["discount_payments"] != nil || plan["discount_amount"] != nil {
 		t.Fatalf("discounts: %v %v", plan, lifetime)
 	}
-	retired := byCode(superToken, "/v1/plans/all")["ls-105"]
+	retired := pricesByCode(superToken, "/v1/plans/all")["ls-105"]
 	if retired == nil || retired["active"] != false {
 		t.Fatalf("draft variant: %v", retired)
 	}
 
-	// Only a user account subscribes, to a plan on offer, of the right kind.
-	want(http.StatusForbidden, http.MethodPost, "/v1/billing/subscriptions", superToken, map[string]any{"plan_id": plan["id"]})
-	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": retired["id"]})
-	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_id": lifetime["id"]})
+	// Only a user account subscribes, to a price on offer, of the right kind.
+	want(http.StatusForbidden, http.MethodPost, "/v1/billing/subscriptions", superToken, map[string]any{"plan_price_id": plan["id"]})
+	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_price_id": retired["id"]})
+	want(http.StatusNotFound, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_price_id": lifetime["id"]})
 	want(http.StatusNotFound, http.MethodGet, "/v1/billing/portal", userToken, nil)
 
 	customer := func() *string {
@@ -1480,18 +1487,18 @@ func billingFlow(
 	// changes kind, so the yearly one stays off sale.
 	// Markdowns are set by hand and shown with the plan; a sync keeps one
 	// while the plan still costs less, and drops it once it does not.
-	if _, err := db.Exec(`UPDATE plans SET compare_at_amount = CASE code WHEN 'ls-101' THEN 350 ELSE 40000 END
+	if _, err := db.Exec(`UPDATE plan_prices SET compare_at_amount = CASE code WHEN 'ls-101' THEN 350 ELSE 40000 END
 		WHERE code IN ('ls-101', 'ls-102')`); err != nil {
 		t.Fatal(err)
 	}
-	if marked := byCode("", "/v1/plans"); marked["ls-101"]["compare_at_amount"] != float64(350) {
+	if marked := pricesByCode("", "/v1/plans"); marked["ls-101"]["compare_at_amount"] != float64(350) {
 		t.Fatalf("markdown: %v", marked["ls-101"])
 	}
 	monthlyV.price = 400
 	yearlyV.status, yearlyV.category, yearlyV.interval = "published", "one_time", ""
 	store.set(monthlyV, yearlyV)
 	want(http.StatusOK, http.MethodPost, "/v1/plans/sync", superToken, nil)
-	all := byCode(superToken, "/v1/plans/all")
+	all := pricesByCode(superToken, "/v1/plans/all")
 	if all["ls-101"]["amount"] != float64(400) || all["ls-101"]["active"] != true ||
 		all["ls-102"]["active"] != false || all["ls-105"]["active"] != false || all["ls-105"]["billing"] != "recurring" {
 		t.Fatalf("plans after the catalog changed: %v", all)
@@ -1503,12 +1510,27 @@ func billingFlow(
 		t.Fatalf("the subscription took the new price: %v", subscription)
 	}
 
-	// The overview: one customer in a paid period, three plans, one on
-	// offer, and every customer account made just now.
+	// Admin plan & plan_price CRUD + Solana USDC coming soon check.
+	createdPlan := want(http.StatusCreated, http.MethodPost, "/v1/plans", superToken, map[string]any{
+		"name":     "Team",
+		"features": []string{"Shared team vaults", "Priority support"},
+	})
+	createdPrice := want(http.StatusCreated, http.MethodPost, "/v1/plan-prices", superToken, map[string]any{
+		"plan_id":  createdPlan["id"],
+		"interval": "monthly",
+		"provider": "solana_usdc",
+		"amount":   500,
+		"currency": "USDC",
+	})
+	want(http.StatusBadRequest, http.MethodPost, "/v1/billing/subscriptions", userToken, map[string]any{"plan_price_id": createdPrice["id"]})
+	want(http.StatusOK, http.MethodDelete, "/v1/plan-prices/"+createdPrice["id"].(string), superToken, nil)
+	want(http.StatusOK, http.MethodDelete, "/v1/plans/"+createdPlan["id"].(string), superToken, nil)
+
+	// The overview: one customer in a paid period, two synced plans (Pro, Pro forever).
 	want(http.StatusForbidden, http.MethodGet, "/v1/stats", userToken, nil)
 	stats := want(http.StatusOK, http.MethodGet, "/v1/stats", superToken, nil)
 	if users, _ := stats["users"].(float64); users < 1 || stats["new_users_30d"] != stats["users"] ||
-		stats["subscribed_users"] != float64(1) || stats["plans"] != float64(3) || stats["plans_on_offer"] != float64(1) {
+		stats["subscribed_users"] != float64(1) || stats["plans"] != float64(2) || stats["plans_on_offer"] != float64(2) {
 		t.Fatalf("stats: %v", stats)
 	}
 	// The customer accounts: no super user, the subscriber holding its
@@ -1564,12 +1586,12 @@ func shareGate(
 	if err := db.QueryRow(`SELECT id FROM users WHERE email = $1`, superEmail).Scan(&superID); err != nil {
 		t.Fatal(err)
 	}
-	// The plans billingFlow put on offer, reused here.
+	// The prices billingFlow put on offer, reused here.
 	var monthly, lifetime string
-	if err := db.QueryRow(`SELECT id FROM plans WHERE code = 'ls-101'`).Scan(&monthly); err != nil {
+	if err := db.QueryRow(`SELECT id FROM plan_prices WHERE code = 'ls-101'`).Scan(&monthly); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT id FROM plans WHERE code = 'ls-102'`).Scan(&lifetime); err != nil {
+	if err := db.QueryRow(`SELECT id FROM plan_prices WHERE code = 'ls-102'`).Scan(&lifetime); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1587,7 +1609,7 @@ func shareGate(
 	subscribe := func(status, start, end string) {
 		t.Helper()
 		clearPlans()
-		if _, err := db.Exec(`INSERT INTO subscriptions (user_id, plan_id, status, current_period_start, current_period_end, amount, currency)
+		if _, err := db.Exec(`INSERT INTO subscriptions (user_id, plan_price_id, status, current_period_start, current_period_end, amount, currency)
 			VALUES ($1, $2, $3, now() + $4::interval, now() + $5::interval, 300, 'USD')`,
 			userID, monthly, status, start, end); err != nil {
 			t.Fatalf("subscription %s: %v", status, err)
@@ -1596,7 +1618,7 @@ func shareGate(
 	buy := func() {
 		t.Helper()
 		clearPlans()
-		if _, err := db.Exec(`INSERT INTO purchases (user_id, plan_id, status, amount, currency, paid_at)
+		if _, err := db.Exec(`INSERT INTO purchases (user_id, plan_price_id, status, amount, currency, paid_at)
 			VALUES ($1, $2, 'paid', 30000, 'USD', now())`, userID, lifetime); err != nil {
 			t.Fatalf("purchase: %v", err)
 		}

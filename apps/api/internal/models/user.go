@@ -42,5 +42,6 @@ type Account struct {
 type AccountPlan struct {
 	Name            string  `json:"name"`
 	Billing         string  `json:"billing"`
+	Interval        string  `json:"interval"`
 	BillingInterval *string `json:"billing_interval"`
 }

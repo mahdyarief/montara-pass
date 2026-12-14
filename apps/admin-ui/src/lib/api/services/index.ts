@@ -1,5 +1,6 @@
 import { authServices } from './auth'
 import {
+  planPriceServices,
   planServices,
   purchaseServices,
   statsServices,
@@ -11,6 +12,7 @@ import { activityServices, ipBlockServices, passkeyServices, sessionServices } f
 export const services = {
   auth: authServices,
   plans: planServices,
+  planPrices: planPriceServices,
   subscriptions: subscriptionServices,
   purchases: purchaseServices,
   stats: statsServices,

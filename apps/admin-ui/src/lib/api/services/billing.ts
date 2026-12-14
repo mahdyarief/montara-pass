@@ -1,4 +1,5 @@
 import type {
+  PlanPriceResources,
   PlanResources,
   PurchaseResources,
   StatsResources,
@@ -9,17 +10,22 @@ import type {
 import { api } from '../client-fetch'
 
 export const planServices: PlanResources = {
-  // The admin's list is /plans/all, retired plans included; /plans is the public one.
   list: () => api.get('/v1/plans/all'),
-  // The store sends nothing when its catalog changes, so a super user syncs
-  // it by hand; the API also syncs on boot and every 15 minutes.
+  create: (input) => api.post('/v1/plans', input),
+  update: (id, input) => api.put(`/v1/plans/${id}`, input),
+  remove: (id) => api.delete(`/v1/plans/${id}`),
   sync: () => api.post('/v1/plans/sync'),
 }
 
-// Read-only lists: GET with offset, limit, search and status.
+export const planPriceServices: PlanPriceResources = {
+  list: () => api.get('/v1/plan-prices'),
+  create: (input) => api.post('/v1/plan-prices', input),
+  update: (id, input) => api.put(`/v1/plan-prices/${id}`, input),
+  remove: (id) => api.delete(`/v1/plan-prices/${id}`),
+}
+
 export const subscriptionServices: SubscriptionResources = {
   list: (params) => api.get('/v1/subscriptions', { params }),
-  // A webhook Lemon Squeezy failed to deliver is made up for by hand.
   sync: () => api.post('/v1/subscriptions/sync'),
 }
 

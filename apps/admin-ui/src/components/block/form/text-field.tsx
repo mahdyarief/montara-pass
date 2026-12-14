@@ -1,3 +1,4 @@
+import { cn } from '@montara-pass/shared/cn'
 import { useFieldErrors } from '@montara-pass/shared/react/form'
 import { useFieldContext } from '@montara-pass/shared/react/form-context'
 
@@ -9,6 +10,8 @@ interface TextFieldProps {
   autoFocus?: boolean
   maxLength?: number
   spellCheck?: boolean
+  required?: boolean
+  inputClassName?: string
 }
 
 /**
@@ -23,6 +26,8 @@ export default function TextField({
   autoFocus,
   maxLength,
   spellCheck = false,
+  required = false,
+  inputClassName,
 }: TextFieldProps) {
   const field = useFieldContext<string>()
   const errors = useFieldErrors()
@@ -36,6 +41,11 @@ export default function TextField({
     <div className="flex flex-col gap-1.5">
       <label htmlFor={field.name} className="text-foreground text-label font-medium">
         {label}
+        {required && (
+          <span className="text-danger ml-1" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       <input
         id={field.name}
@@ -50,7 +60,10 @@ export default function TextField({
         spellCheck={spellCheck}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 outline-none"
+        className={cn(
+          'field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 outline-none',
+          inputClassName
+        )}
       />
       {error ? (
         <p id={errorId} role="alert" className="text-danger text-meta">

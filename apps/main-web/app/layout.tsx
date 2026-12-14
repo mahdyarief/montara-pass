@@ -14,8 +14,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           defer
-          src="https://analytics.masb0ymas.com/script.js"
-          data-website-id="b3351383-ca94-4973-85fd-dca3cac12369"
+          src="https://analytics.montara.cc.cd/script.js"
+          data-website-id="d23b9733-4d2f-4b50-aeb3-cbf66b04f62b"
         ></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

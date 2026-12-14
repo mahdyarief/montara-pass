@@ -1,5 +1,6 @@
 import { authQueries } from './auth'
 import {
+  planPriceQueries,
   planQueries,
   purchaseQueries,
   statsQueries,
@@ -11,6 +12,7 @@ import { activityQueries, ipBlockQueries, passkeyQueries, sessionQueries } from 
 export const queries = {
   auth: authQueries,
   plans: planQueries,
+  planPrices: planPriceQueries,
   subscriptions: subscriptionQueries,
   purchases: purchaseQueries,
   stats: statsQueries,

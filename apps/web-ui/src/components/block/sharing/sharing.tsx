@@ -7,6 +7,7 @@ import { ITEM_ROLE_OWNER } from '@montara-pass/shared/constants/vault'
 import { itemSubtitle } from '@montara-pass/shared/item'
 import { initials } from '@montara-pass/shared/string'
 import { IconDots, IconLayoutGrid, IconShare, IconUsers } from '@tabler/icons-react'
+import { useSelector } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useId, useMemo, useState } from 'react'
@@ -34,6 +35,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAppForm } from '@/hooks/form'
 import { useAllItems, useItem, useSharedItems } from '@/hooks/use-vault'
 import { queries } from '@/lib/api/queries'
 
@@ -111,13 +113,24 @@ export default function Sharing() {
   // its revision and wrapped key), and the picker for a new share.
   const [managingId, setManagingId] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
-  const [picked, setPicked] = useState('')
   const [choosing, setChoosing] = useState(false)
   const listId = useId()
   // Only an owner shares; the picker reads the vault once it is opened.
   const vault = useAllItems({ enabled: picking })
   const owned = (vault.data ?? []).filter((item) => item.role === ITEM_ROLE_OWNER && item.secret)
   const managedItem = useItem(managingId, { enabled: Boolean(managingId) })
+
+  const pickerForm = useAppForm({
+    defaultValues: { itemId: '' },
+    onSubmit: ({ value }) => {
+      const item = owned.find((i) => i.id === value.itemId)
+      if (!item) return
+      setPicking(false)
+      pickerForm.reset()
+      setManagingId(item.id)
+    },
+  })
+  const pickedItemId = useSelector(pickerForm.store, (state) => state.values.itemId)
   const managing =
     managedItem.data ??
     items.find((item) => item.id === managingId) ??
@@ -232,56 +245,62 @@ export default function Sharing() {
     }
     // A combobox: a vault can hold many items, so they are searched by name.
     return (
-      <Popover open={choosing} onOpenChange={setChoosing}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            mode="input"
-            role="combobox"
-            placeholder={!picked}
-            aria-expanded={choosing}
-            aria-controls={listId}
-            aria-label="Item to share"
-            className="w-full"
-          >
-            <span className="truncate">
-              {owned.find((item) => item.id === picked)?.secret?.name ?? 'Choose an item'}
-            </span>
-            <ButtonArrow />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent id={listId} className="w-(--radix-popper-anchor-width) p-0">
-          <Command>
-            <CommandInput placeholder="Search your items…" />
-            <CommandList>
-              <CommandEmpty>No item matches.</CommandEmpty>
-              <CommandGroup>
-                {owned.map((item) => (
-                  <CommandItem
-                    key={item.id}
-                    // Matched on the name and the full username (not the masked line
-                    // under the name), chosen by id.
-                    value={item.id}
-                    keywords={[item.secret!.name, item.secret!.username ?? itemSubtitle(item)]}
-                    onSelect={() => {
-                      setPicked(item.id)
-                      setChoosing(false)
-                    }}
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{item.secret!.name}</span>
-                      <span className="text-muted-foreground truncate text-xs">
-                        {itemSubtitle(item)}
-                      </span>
-                    </span>
-                    {picked === item.id && <CommandCheck />}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+      <pickerForm.AppField
+        name="itemId"
+        children={(field) => (
+          <Popover open={choosing} onOpenChange={setChoosing}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                mode="input"
+                role="combobox"
+                placeholder={!field.state.value}
+                aria-expanded={choosing}
+                aria-controls={listId}
+                aria-label="Item to share"
+                className="w-full"
+              >
+                <span className="truncate">
+                  {owned.find((item) => item.id === field.state.value)?.secret?.name ??
+                    'Choose an item'}
+                </span>
+                <ButtonArrow />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent id={listId} className="w-(--radix-popper-anchor-width) p-0">
+              <Command>
+                <CommandInput placeholder="Search your items…" />
+                <CommandList>
+                  <CommandEmpty>No item matches.</CommandEmpty>
+                  <CommandGroup>
+                    {owned.map((item) => (
+                      <CommandItem
+                        key={item.id}
+                        // Matched on the name and the full username (not the masked line
+                        // under the name), chosen by id.
+                        value={item.id}
+                        keywords={[item.secret!.name, item.secret!.username ?? itemSubtitle(item)]}
+                        onSelect={() => {
+                          field.handleChange(item.id)
+                          setChoosing(false)
+                        }}
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate">{item.secret!.name}</span>
+                          <span className="text-muted-foreground truncate text-xs">
+                            {itemSubtitle(item)}
+                          </span>
+                        </span>
+                        {field.state.value === item.id && <CommandCheck />}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+        )}
+      />
     )
   }
 
@@ -335,21 +354,17 @@ export default function Sharing() {
         open={picking}
         onOpenChange={(open) => {
           setPicking(open)
-          if (!open) setPicked('')
+          if (!open) pickerForm.reset()
         }}
         title="Share an item"
         description="Pick one of your items, then who to share it with."
         confirmText="Continue"
         // One choice to make: the dialog is no wider than it needs.
         size="sm"
-        disabled={!picked}
+        disabled={!pickedItemId}
         onSubmit={(e) => {
           e.preventDefault()
-          const item = owned.find((i) => i.id === picked)
-          if (!item) return
-          setPicking(false)
-          setPicked('')
-          setManagingId(item.id)
+          void pickerForm.handleSubmit()
         }}
       >
         {renderPicker()}

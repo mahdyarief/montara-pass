@@ -23,9 +23,9 @@ export const Route = createRootRoute({
     ],
     scripts: [
       {
-        src: 'https://analytics.masb0ymas.com/script.js',
+        src: 'https://analytics.montara.cc.cd/script.js',
         defer: true,
-        'data-website-id': '74be8335-96de-44b2-b98b-6e35863e1cf5',
+        'data-website-id': 'b3bd788f-a3dd-4432-a738-d76cdccd527a',
       },
     ],
   }),
