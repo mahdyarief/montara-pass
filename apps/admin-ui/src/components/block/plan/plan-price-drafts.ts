@@ -116,6 +116,37 @@ function toProviderDraft(price?: Models.PlanPrice): ProviderPriceDraft {
   }
 }
 
+export type PriceFieldErrors = Partial<
+  Record<`${Models.BillingInterval}.${'borderpay' | 'lemonsqueezy'}`, string>
+>
+
+export function validatePriceDrafts(drafts: InlinePlanPriceDraft[]): PriceFieldErrors {
+  const nextErrors: PriceFieldErrors = {}
+  for (const draft of drafts) {
+    for (const provider of ['borderpay', 'lemonsqueezy'] as const) {
+      const slot = draft[provider]
+      if (!slot.enabled) continue
+      const currency = provider === 'borderpay' ? 'IDR' : 'USD'
+      if (inputToMinor(slot.amount, currency) === null) {
+        nextErrors[`${draft.interval}.${provider}`] = 'Enter a valid non-negative price.'
+        continue
+      }
+      if (parseDiscountPercent(slot.discountPercent) === null) {
+        nextErrors[`${draft.interval}.${provider}`] = 'Discount must be a whole number 0 to 100.'
+        continue
+      }
+      if (
+        provider === 'lemonsqueezy' &&
+        slot.variantId.trim() &&
+        !/^[0-9]{1,20}$/.test(slot.variantId.trim())
+      ) {
+        nextErrors[`${draft.interval}.${provider}`] = 'Variant ID must contain digits only.'
+      }
+    }
+  }
+  return nextErrors
+}
+
 export function buildInitialPriceDrafts(
   existingPrices: Models.PlanPrice[],
   isSandboxMode: boolean
