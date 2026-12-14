@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images are published to ghcr.io with the same version.
 
 
+## [2.20.0](https://github.com/montara-project/montara-pass/compare/v2.19.0...v2.20.0) (2026-12-14)
+
+### Features
+
+* **admin-ui:** format plan price thousand separators and cap discount at 100% ([13ed226](https://github.com/montara-project/montara-pass/commit/13ed2260d876d897837ee7bba7917d9c073a1629))
+* **billing:** add plan catalog CRUD and payment method dialog ([ab07928](https://github.com/montara-project/montara-pass/commit/ab0792845dc9aa24b80b7e13ee4a89954615fa8e))
+
+### Bug Fixes
+
+* **deps:** bump Go and JS deps for audit findings ([b55a30c](https://github.com/montara-project/montara-pass/commit/b55a30c1fab46247ab4339c1501561cac38b07ea))
+* update security audit yml ([8675aa5](https://github.com/montara-project/montara-pass/commit/8675aa56c9b047740f2605e2c7cffc292134a438))
+
 ## [2.19.0](https://github.com/montara-project/montara-pass/compare/v2.18.0...v2.19.0) (2026-11-27)
 
 ### Bug Fixes
