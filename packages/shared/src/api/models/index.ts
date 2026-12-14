@@ -22,6 +22,9 @@ export namespace Models {
   export type ItemMember = import('./vault').ItemMember
   export type SharedItem = import('./vault').SharedItem
   export type Plan = import('./billing').Plan
+  export type PlanPrice = import('./billing').PlanPrice
+  export type PlanProvider = import('./billing').PlanProvider
+  export type BillingInterval = import('./billing').BillingInterval
   export type Subscription = import('./billing').Subscription
   export type Purchase = import('./billing').Purchase
   export type BillingOverview = import('./billing').BillingOverview

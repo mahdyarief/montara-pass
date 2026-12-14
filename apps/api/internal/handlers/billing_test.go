@@ -28,8 +28,8 @@ import (
 
 func TestApplyDiscount(t *testing.T) {
 	month, year := "month", "year"
-	plan := func(variant, billing string, interval *string, amount int64) models.Plan {
-		return models.Plan{VariantID: &variant, Billing: billing, BillingInterval: interval, Amount: amount}
+	price := func(variant, billing string, interval *string, amount int64) models.PlanPrice {
+		return models.PlanPrice{VariantID: &variant, Billing: billing, BillingInterval: interval, Amount: amount}
 	}
 	ends := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	discounts := []lemonsqueezy.Discount{
@@ -39,21 +39,19 @@ func TestApplyDiscount(t *testing.T) {
 	}
 	cases := []struct {
 		name     string
-		plan     models.Plan
+		price    models.PlanPrice
 		code     string
 		off      int64
 		payments int // 0: nil
 	}{
-		// 20% of 300 is 60, less than FIVE's 500 off, which is capped at 300.
-		{"monthly", plan("1", models.PlanRecurring, &month, 300), "FIVE", 300, 1},
-		// 20% of 3000 is 600: three months of a yearly plan is its first payment.
-		{"yearly", plan("2", models.PlanRecurring, &year, 3000), "LAUNCH20", 600, 1},
-		{"lifetime", plan("3", models.PlanOneTime, nil, 30000), "HUGE", 30000, 0},
-		{"rounded down", plan("2", models.PlanRecurring, &month, 3333), "LAUNCH20", 666, 3},
-		{"no code applies", plan("9", models.PlanOneTime, nil, 100), "FIVE", 100, 0},
+		{"monthly", price("1", models.PlanRecurring, &month, 300), "FIVE", 300, 1},
+		{"yearly", price("2", models.PlanRecurring, &year, 3000), "LAUNCH20", 600, 1},
+		{"lifetime", price("3", models.PlanOneTime, nil, 30000), "HUGE", 30000, 0},
+		{"rounded down", price("2", models.PlanRecurring, &month, 3333), "LAUNCH20", 666, 3},
+		{"no code applies", price("9", models.PlanOneTime, nil, 100), "FIVE", 100, 0},
 	}
 	for _, c := range cases {
-		p := c.plan
+		p := c.price
 		applyDiscount(&p, discounts)
 		if p.DiscountCode == nil || *p.DiscountCode != c.code || *p.DiscountAmount != c.off {
 			t.Errorf("%s: %v %v, want %s %d", c.name, p.DiscountCode, p.DiscountAmount, c.code, c.off)
@@ -64,19 +62,24 @@ func TestApplyDiscount(t *testing.T) {
 		}
 	}
 
-	bare := plan("9", models.PlanOneTime, nil, 100)
+	bare := price("9", models.PlanOneTime, nil, 100)
 	applyDiscount(&bare, discounts[:1])
 	if bare.DiscountCode != nil {
 		t.Errorf("a discount for other variants applied: %v", *bare.DiscountCode)
 	}
 
-	yearly := plan("2", models.PlanRecurring, &year, 3000)
+	yearly := price("2", models.PlanRecurring, &year, 3000)
 	applyDiscount(&yearly, discounts[:1])
 	if code, amount := yearly.Discount(ends.Add(-time.Second)); code != "LAUNCH20" || amount != 2400 {
 		t.Errorf("before it ends: %q %d", code, amount)
 	}
 	if code, amount := yearly.Discount(ends); code != "" || amount != 3000 {
 		t.Errorf("once it ended: %q %d", code, amount)
+	}
+
+	qris := models.PlanPrice{Amount: 250000, DiscountPercent: 20}
+	if code, amount := qris.Discount(time.Now()); code != "" || amount != 200000 {
+		t.Errorf("percentage discount: %q %d, want '' 200000", code, amount)
 	}
 }
 
@@ -209,22 +212,25 @@ func TestBorderPayWebhook(t *testing.T) {
 	}
 
 	subID := uuid.New()
+	planID := uuid.New().String()
+	priceID := uuid.New().String()
 	now := time.Now().UTC()
 	subRow := func() driver.Rows {
-		cols := make([]string, 30)
+		cols := make([]string, 38)
 		return &bpSingleRow{
 			cols: cols,
 			vals: []driver.Value{
-				// subscription (12): id, created_at, updated_at, user_id, plan_id, status,
-				// current_period_start, current_period_end, canceled_at, amount, currency, checkout_url
-				subID.String(), now, now, uuid.New().String(), uuid.New().String(), "pending",
-				now, now.AddDate(0, 1, 0), nil, int64(50000), "IDR", nil,
-				// plan (18): id, created_at, updated_at, code, name, description,
-				// billing, billing_interval, amount, compare_at_amount, currency, provider, active, variant_id,
-				// discount_code, discount_amount, discount_payments, discount_ends_at
-				uuid.New().String(), now, now, "pro-idr-monthly", "Pro Monthly", nil,
-				"recurring", "month", int64(50000), nil, "IDR", "borderpay", true, nil,
-				nil, nil, nil, nil,
+				// subscription (14): id, created_at, updated_at, user_id, plan_price_id, plan_id, status,
+				// current_period_start, current_period_end, canceled_at, amount, currency, checkout_url, plan_name
+				subID.String(), now, now, uuid.New().String(), priceID, planID, "pending",
+				now, now.AddDate(0, 1, 0), nil, int64(50000), "IDR", nil, "Pro",
+				// plan_price (24): id, created_at, updated_at, deleted_at, plan_id, code, name, description,
+				// billing, interval, billing_interval, amount, compare_at_amount, discount_percent, currency,
+				// provider, active, is_popular, is_sandbox, variant_id, discount_code, discount_amount,
+				// discount_payments, discount_ends_at
+				priceID, now, now, nil, planID, "pro-idr-monthly", "Pro Monthly", nil,
+				"recurring", "monthly", "month", int64(50000), nil, int64(0), "IDR",
+				"borderpay", true, false, false, nil, nil, nil, nil, nil,
 			},
 		}
 	}

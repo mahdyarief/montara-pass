@@ -13,6 +13,11 @@ export namespace Models {
   /** How long a block by hand lasts. */
   export type IPBlockDuration = '1h' | '24h' | '7d' | 'never'
   export type Plan = import('./billing').Plan
+  export type PlanPrice = import('./billing').PlanPrice
+  export type PlanProvider = import('./billing').PlanProvider
+  export type BillingInterval = import('./billing').BillingInterval
+  export type PlanInput = import('./billing').PlanInput
+  export type PlanPriceInput = import('./billing').PlanPriceInput
   export type StoreMode = import('./billing').StoreMode
   export type Customer = import('./billing').Customer
   export type Subscription = import('./billing').Subscription

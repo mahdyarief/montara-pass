@@ -3,24 +3,27 @@ import type { Models } from '@montara-pass/shared/api/models'
 import { cn } from '@montara-pass/shared/cn'
 import { formatDate } from '@montara-pass/shared/date'
 import { formatPrice } from '@montara-pass/shared/money'
-import { BILLING_NOTE, CURRENCIES, GATEWAY } from '@montara-pass/shared/plan'
 import {
   BILLING_STATUS,
-  billingTerms,
+  buildPlanOfferings,
+  effectivePriceAmount,
   hasPaidPurchase,
+  INTERVAL_LABEL,
   isSandbox,
   ownedPurchase,
   paymentPending,
   PLAN_INCLUDES,
   planName,
-  planOffer,
+  type PlanOffering,
   planPeriod,
   planSaving,
-  planTerms,
+  PROVIDER_LABEL,
+  UNIFIED_BILLING_TERMS,
 } from '@montara-pass/shared/plan'
 import { IconCheck, IconCreditCard, IconQrcode } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
 
 import { PAGE_CONTAINER } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
@@ -28,9 +31,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toastApiError } from '@/lib/api/api-error'
 import { queries } from '@/lib/api/queries'
 
+import { PaymentMethodDialog } from './payment-method-dialog'
+
 const label = 'text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase'
 
-/** A fact in the page head: a label and its value. */
 function Fact({ name, value, accent }: { name: string; value: string; accent?: boolean }) {
   return (
     <div className="bg-background flex h-[26px] items-center gap-2 rounded-md border px-2.5">
@@ -40,32 +44,20 @@ function Fact({ name, value, accent }: { name: string; value: string; accent?: b
   )
 }
 
-/**
- * Billing, Cloud Edition only: the subscription and purchases of the
- * signed-in user, and the plans on offer, in two tabs — the USD plans sold
- * through Lemon Squeezy's checkout, the IDR ones through BorderPay's QRIS.
- * Where the server knows the user's country it names the one currency they
- * may buy in (IDR in Indonesia, USD elsewhere): then only that tab shows.
- * Either checkout brings the browser back here; the payment shows once the
- * provider has told the server, so a pending one is polled for. A USD
- * subscription renews by itself; an IDR one is paid a period at a time and
- * renewed by subscribing again.
- */
-/** When an active subscription's period ends, and whether it renews then. */
 function periodNote(subscription: Models.Subscription): string {
   const end = formatDate(subscription.current_period_end)
-  // BorderPay charges once: its subscriptions end, never renew.
   const ends = Boolean(subscription.canceled_at) || subscription.plan.provider === 'borderpay'
   return ends ? `, ends ${end}` : `, renews ${end}`
 }
 
 export default function BillingBlock() {
   const {
-    plan: chosen,
+    plan: chosenCode,
+    interval: chosenInterval,
     checkout: returned,
-    currency: asked,
-  } = useSearch({ from: '/(app)/billing/' })
-  const navigate = useNavigate()
+  } = useSearch({
+    from: '/(app)/billing/',
+  })
 
   const plans = useQuery(queries.billing.plans())
   const overview = useQuery({
@@ -77,47 +69,106 @@ export default function BillingBlock() {
   const portal = useMutation({ ...queries.billing.portal(), onError: toastApiError })
   const busy = subscribe.isPending || buy.isPending
 
+  const [selectedOffering, setSelectedOffering] = useState<PlanOffering | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dismissedDeepLink, setDismissedDeepLink] = useState(false)
+
   const subscription = overview.data?.subscription ?? null
-  const purchases = overview.data?.purchases ?? []
+  const purchases = useMemo(() => overview.data?.purchases ?? [], [overview.data?.purchases])
   const lifetime = hasPaidPurchase(purchases)
-  // The tab's currency: the user's country's, where the server knows it; else
-  // the one asked for, else the one the plan the website sent the user here
-  // for is priced in, else USD.
-  const region = plans.data?.region
-  const chosenPlan = plans.data?.plans.find((plan) => plan.code === chosen)
-  const askedCurrency = asked === 'USD' || asked === 'IDR' ? asked : undefined
-  const currency = region ?? askedCurrency ?? chosenPlan?.currency ?? 'USD'
-  const onOffer = plans.data?.plans.filter((plan) => plan.currency === currency) ?? []
-  // The plan marked out: the one the website sent the user here for, when it
-  // is of this tab, or else the yearly one.
-  const featured =
-    chosenPlan?.currency === currency
-      ? chosenPlan
-      : onOffer.find((plan) => plan.billing_interval === 'year')
 
-  // Anything else the server names is sold as USD is.
-  const priced = currency === 'IDR' ? 'IDR' : 'USD'
-  const gateway = GATEWAY[priced]
-  const QrOrCard = currency === 'IDR' ? IconQrcode : IconCreditCard
+  const offerings = useMemo(() => buildPlanOfferings(plans.data ?? []), [plans.data])
 
-  // The plans: loading, none on offer, or the cards.
+  const deepLinkTarget = useMemo(() => {
+    if (!chosenCode || plans.isLoading || overview.isLoading) return null
+    const target = offerings.find(
+      (o) =>
+        (o.plan.code === chosenCode && (!chosenInterval || o.interval === chosenInterval)) ||
+        Object.values(o.prices).some((p) => p?.code === chosenCode)
+    )
+    if (!target) return null
+    const blockedRecurring = target.billing === 'recurring' && subscription !== null
+    const priceIds = Object.values(target.prices)
+      .map((p) => p?.id)
+      .filter((id): id is string => Boolean(id))
+    const owned = target.billing === 'one_time' && ownedPurchase(purchases, priceIds)
+    return !blockedRecurring && !owned ? target : null
+  }, [
+    chosenCode,
+    chosenInterval,
+    offerings,
+    overview.isLoading,
+    plans.isLoading,
+    purchases,
+    subscription,
+  ])
+
+  const featuredOffering = useMemo(() => {
+    if (chosenCode) {
+      const byPlanOrPrice = offerings.find(
+        (o) =>
+          (o.plan.code === chosenCode && (!chosenInterval || o.interval === chosenInterval)) ||
+          Object.values(o.prices).some((p) => p?.code === chosenCode)
+      )
+      if (byPlanOrPrice) return byPlanOrPrice
+    }
+    return offerings.find((o) => o.isPopular) ?? offerings.find((o) => o.interval === 'yearly')
+  }, [chosenCode, chosenInterval, offerings])
+
+  const activeOffering = selectedOffering ?? (!dismissedDeepLink ? deepLinkTarget : null)
+  const isDialogOpen = dialogOpen || (!dismissedDeepLink && deepLinkTarget !== null)
+
+  const handlePay = (price: Models.PlanPrice) => {
+    const mutate = price.billing === 'recurring' ? subscribe.mutate : buy.mutate
+    mutate(price.id)
+  }
+
+  const SubIcon = subscription?.plan.provider === 'borderpay' ? IconQrcode : IconCreditCard
+
   const renderPlans = () => {
     if (plans.isLoading) {
       return <Skeleton className="rounded-card h-52 w-full" />
     }
-    if (!onOffer.length) {
+    if (plans.isError) {
+      return (
+        <div className="rounded-card bg-panel flex flex-wrap items-center justify-between gap-3 border p-4">
+          <p className="text-danger text-[13px]">Could not load plans. Try reloading.</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void plans.refetch()}>
+            Try again
+          </Button>
+        </div>
+      )
+    }
+    if (!offerings.length) {
       return <p className="text-muted-foreground text-[13px]">No plans are on offer yet.</p>
     }
+
     return (
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-        {onOffer.map((plan) => {
-          const purchase = plan.billing === 'one_time' ? ownedPurchase(purchases, plan) : undefined
-          // One subscription at a time; another once this one has ended.
-          const subscribed = plan.billing === 'recurring' && subscription !== null
-          const marked = plan.id === featured?.id
-          const saving = planSaving(plan, onOffer)
-          const offer = planOffer(plan, formatPrice(plan.amount, plan.currency))
-          // What the plan offers: owned already, a payment to finish, or the way to buy.
+        {offerings.map((offering) => {
+          const allPlanPrices = offering.plan.prices
+          const priceList = Object.values(offering.prices).filter((p): p is Models.PlanPrice =>
+            Boolean(p)
+          )
+          const priceIds = priceList.map((p) => p.id)
+          const purchase =
+            offering.billing === 'one_time' ? ownedPurchase(purchases, priceIds) : undefined
+          const subscribed = offering.billing === 'recurring' && subscription !== null
+          const marked = offering.key === featuredOffering?.key
+
+          const primaryPrice =
+            offering.prices.borderpay ?? offering.prices.lemonsqueezy ?? priceList[0]
+          const secondaryPrice =
+            primaryPrice?.provider === 'borderpay'
+              ? offering.prices.lemonsqueezy
+              : offering.prices.borderpay
+          const saving = primaryPrice ? planSaving(primaryPrice, allPlanPrices) : null
+          const primaryAmount = primaryPrice ? effectivePriceAmount(primaryPrice) : 0
+          const secondaryAmount = secondaryPrice ? effectivePriceAmount(secondaryPrice) : null
+          const sandbox = priceList.some((p) => isSandbox(p))
+          const features =
+            offering.plan.features.length > 0 ? offering.plan.features : [...PLAN_INCLUDES]
+
           const renderAction = () => {
             if (purchase?.status === 'paid') {
               return (
@@ -131,33 +182,35 @@ export default function BillingBlock() {
                 </Button>
               )
             }
-            const recurring = plan.billing === 'recurring'
             return (
               <Button
+                type="button"
                 size="sm"
                 className={cn('mt-auto w-full', !marked && 'border')}
                 variant={marked ? 'primary' : 'secondary'}
                 disabled={busy || subscribed || overview.isLoading}
-                onClick={() => (recurring ? subscribe : buy).mutate(plan.id)}
+                onClick={() => {
+                  setSelectedOffering(offering)
+                  setDialogOpen(true)
+                }}
               >
-                {recurring ? 'Subscribe' : 'Buy once'}
+                {offering.billing === 'recurring' ? 'Subscribe' : 'Buy once'}
               </Button>
             )
           }
 
           return (
             <li
-              key={plan.id}
+              key={offering.key}
               className={cn(
                 'rounded-card bg-panel flex flex-col overflow-hidden border',
-                // The featured plan: marked on the edge, in the one token
-                // that holds 3:1 on a card in both themes (--focus:
-                // Electric Blue on light, Arctic Cyan on dark).
                 marked && 'border-focus'
               )}
             >
               <div className="border-border/60 flex items-center justify-between gap-2 border-b px-4 py-3">
-                <span className="text-[13px] font-semibold">{planName(plan)}</span>
+                <span className="text-[13px] font-semibold">
+                  {offering.plan.name} {INTERVAL_LABEL[offering.interval]}
+                </span>
                 <span className="flex items-center gap-1.5 whitespace-nowrap">
                   {saving && saving.percent >= 1 && (
                     <span
@@ -169,32 +222,60 @@ export default function BillingBlock() {
                       <span className="sr-only">Save </span>−{saving.percent}%
                     </span>
                   )}
-                  {isSandbox(plan) && (
+                  {sandbox && (
                     <span className="text-muted-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[10px]">
                       sandbox
                     </span>
                   )}
                 </span>
               </div>
-              <div className="flex flex-1 flex-col gap-2 p-4">
-                {saving && (
+
+              <div className="flex flex-1 flex-col gap-2.5 p-4">
+                {saving && primaryPrice && (
                   <p className={cn(label, 'tabular-nums')}>
                     Was{' '}
                     <s className="decoration-muted-foreground/70 normal-case">
-                      {formatPrice(saving.was, plan.currency)}
+                      {formatPrice(saving.was, primaryPrice.currency, { trimWholeDecimals: true })}
                     </s>
                   </p>
                 )}
-                <p className="flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums">
-                  <span className="text-[26px] leading-none font-semibold tracking-[-0.01em]">
-                    {formatPrice(saving?.amount ?? plan.amount, plan.currency)}
-                  </span>
-                  <span className="text-muted-foreground text-xs">{planPeriod(plan)}</span>
+
+                {primaryPrice && (
+                  <p className="flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums">
+                    <span className="text-[26px] leading-none font-semibold tracking-[-0.01em]">
+                      {formatPrice(primaryAmount, primaryPrice.currency, {
+                        trimWholeDecimals: true,
+                      })}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {planPeriod(primaryPrice)}
+                    </span>
+                  </p>
+                )}
+
+                {secondaryPrice && secondaryAmount !== null && (
+                  <p className="text-muted-foreground font-mono text-xs tabular-nums">
+                    or{' '}
+                    {formatPrice(secondaryAmount, secondaryPrice.currency, {
+                      trimWholeDecimals: true,
+                    })}{' '}
+                    via {PROVIDER_LABEL[secondaryPrice.provider]}
+                  </p>
+                )}
+
+                <p className="text-muted-foreground text-xs">
+                  {offering.plan.description ?? 'Choose QRIS or Lemon Squeezy at checkout.'}
                 </p>
-                {offer && <p className="font-mono text-xs">{offer}</p>}
-                <p className="text-muted-foreground mb-4 text-xs first-letter:uppercase">
-                  {planTerms(plan)}
-                </p>
+
+                <ul className="border-border/60 m-0 mb-3 flex list-none flex-col gap-1.5 border-t pt-3 pl-0">
+                  {features.slice(0, 4).map((item) => (
+                    <li key={item} className="text-muted-foreground flex items-start gap-2 text-xs">
+                      <IconCheck aria-hidden className="text-good mt-0.5 size-3.5 shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
                 {renderAction()}
               </div>
             </li>
@@ -204,7 +285,6 @@ export default function BillingBlock() {
     )
   }
 
-  // Beside the subscription: finish a payment, manage it, or the free tier mark.
   const renderSubscriptionAction = () => {
     if (subscription?.checkout_url) {
       return (
@@ -214,8 +294,6 @@ export default function BillingBlock() {
       )
     }
     if (subscription) {
-      // BorderPay renews nothing by itself and has no portal: an IDR
-      // subscription is renewed by subscribing again.
       const manageable =
         subscription.status === 'active' && subscription.plan.provider !== 'borderpay'
       if (!manageable) return null
@@ -245,13 +323,13 @@ export default function BillingBlock() {
           <p className={label}>Account · Billing</p>
           <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Billing</h1>
           <p className="text-muted-foreground text-[13px]">
-            Your plan, and what you have bought. Prices in {currency},{' '}
-            {currency === 'IDR' ? 'paid through' : 'charged by'} {gateway}.
+            Choose a plan, then pick QRIS or Lemon Squeezy at checkout. USDC on Solana is coming
+            soon.
           </p>
         </div>
         <dl className="m-0 flex flex-wrap gap-2">
-          <Fact name="Gateway" value={gateway} accent />
-          <Fact name="Currency" value={currency} />
+          <Fact name="Methods" value="QRIS · Lemon Squeezy" accent />
+          <Fact name="Solana" value="USDC Soon" />
         </dl>
       </header>
 
@@ -272,7 +350,7 @@ export default function BillingBlock() {
             ) : (
               <>
                 <span className="bg-background inline-flex size-8 shrink-0 items-center justify-center rounded-md border">
-                  <QrOrCard className="size-4" aria-hidden />
+                  <SubIcon className="size-4" aria-hidden />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   {subscription ? (
@@ -287,9 +365,7 @@ export default function BillingBlock() {
                     <>
                       <span className="text-[13px] font-medium">No active subscription</span>
                       <span className="text-muted-foreground text-xs">
-                        {currency === 'IDR'
-                          ? 'Pick a plan below; BorderPay sends a QRIS code to finish.'
-                          : 'Pick a plan below to unlock Pro features.'}
+                        Pick a plan below to choose QRIS or Lemon Squeezy.
                       </span>
                     </>
                   )}
@@ -301,52 +377,17 @@ export default function BillingBlock() {
         </section>
 
         <section aria-labelledby="plans" className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="plans" className={label}>
-              Plans
-            </h2>
-            {/* Only one currency is on sale where the country is known. */}
-            {!region && (
-              <div
-                role="tablist"
-                aria-label="Currency"
-                className="bg-background flex rounded-md border p-0.5"
-              >
-                {CURRENCIES.map((code) => (
-                  <button
-                    key={code}
-                    role="tab"
-                    aria-selected={currency === code}
-                    disabled={busy}
-                    onClick={() =>
-                      void navigate({ to: '.', search: (prev) => ({ ...prev, currency: code }) })
-                    }
-                    className={cn(
-                      'rounded-sm px-3 py-1 font-mono text-[11px] font-medium tracking-[0.06em] transition-colors duration-[120ms] motion-reduce:transition-none',
-                      currency === code
-                        ? 'bg-focus/15 text-focus'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {code}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <h2 id="plans" className={label}>
+            Plans
+          </h2>
           {renderPlans()}
         </section>
 
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           {[
-            { id: 'includes', title: 'Every plan includes', items: PLAN_INCLUDES, note: null },
-            {
-              id: 'how',
-              title: 'How billing works',
-              items: billingTerms(currency),
-              note: BILLING_NOTE[priced],
-            },
-          ].map(({ id, title, items, note }) => (
+            { id: 'includes', title: 'Every plan includes', items: PLAN_INCLUDES },
+            { id: 'how', title: 'How billing works', items: UNIFIED_BILLING_TERMS },
+          ].map(({ id, title, items }) => (
             <section key={id} aria-labelledby={id} className="flex flex-col gap-2.5">
               <h2 id={id} className={label}>
                 {title}
@@ -360,9 +401,6 @@ export default function BillingBlock() {
                     </li>
                   ))}
                 </ul>
-                {note && (
-                  <p className={cn(label, 'border-border/60 border-t px-4 py-2.5')}>{note}</p>
-                )}
               </div>
             </section>
           ))}
@@ -391,6 +429,20 @@ export default function BillingBlock() {
           </section>
         )}
       </div>
+
+      <PaymentMethodDialog
+        offering={activeOffering}
+        open={isDialogOpen}
+        onOpenChange={(next) => {
+          setDialogOpen(next)
+          if (!next) {
+            setSelectedOffering(null)
+            if (deepLinkTarget) setDismissedDeepLink(true)
+          }
+        }}
+        pending={busy}
+        onPay={handlePay}
+      />
     </div>
   )
 }

@@ -40,8 +40,7 @@ export function PricingPage({
   // The currency of the rows on the tape: the USD plans are paid through
   // Lemon Squeezy, the IDR ones through BorderPay's QRIS. Where the visitor's
   // country is known, only its currency is on sale.
-  const [tab, setCurrency] = useState<"USD" | "IDR">("USD");
-  const currency = region ?? tab;
+  const [currency, setCurrency] = useState<"USD" | "IDR">(region ?? "USD");
   const rows = tiers.filter((tier) => tier.kind === "free" || tier.currency === currency);
   const yearly = rows.find((tier) => tier.per === "/ year");
   const selected =
@@ -56,30 +55,22 @@ export function PricingPage({
         <section className="tape">
           <div className="tape-head">
             <p className="tape-slug">Montara Pass — pricing</p>
-            <p className="tape-slug flex items-center gap-2">
-              billed in
-              {region ? (
-                <span className="font-mono">{region}</span>
-              ) : (
-                <span role="group" aria-label="Currency" className="inline-flex gap-1">
-                  {(["USD", "IDR"] as const).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setCurrency(code)}
-                      aria-pressed={currency === code}
-                      className={`rounded-full border px-2 py-0.5 font-mono text-[11px] tracking-[0.12em] uppercase ${
-                        currency === code
-                          ? "border-accent-bright text-accent-bright"
-                          : "border-line text-mist hover:text-accent-bright"
-                      }`}
-                    >
-                      {code}
-                    </button>
-                  ))}
-                </span>
-              )}
-            </p>
+            <div className="tape-slug tape-currency">
+              preview in
+              <span role="group" aria-label="Currency" className="inline-flex gap-1">
+                {(["USD", "IDR"] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setCurrency(code)}
+                    aria-pressed={currency === code}
+                    className="tape-currency-btn"
+                  >
+                    {code}
+                  </button>
+                ))}
+              </span>
+            </div>
           </div>
 
           <h1 className="tape-title">Four prices. One vault.</h1>
@@ -207,6 +198,10 @@ const billingIDR = [
     text: "The lifetime plan is one payment. It does not renew, and it does not expire.",
   },
   { icon: ReceiptIcon, text: "We do not refund. There is no trial period on the paid tiers." },
+  {
+    icon: CreditCardIcon,
+    text: "USDC on Solana is coming soon as an additional payment option alongside QRIS and Lemon Squeezy.",
+  },
 ];
 
 const billing = [
@@ -223,6 +218,10 @@ const billing = [
     text: "The lifetime plan is one payment. It does not renew, and it does not expire.",
   },
   { icon: ReceiptIcon, text: "We do not refund. There is no trial period on the paid tiers." },
+  {
+    icon: CreditCardIcon,
+    text: "USDC on Solana is coming soon as an additional payment option alongside QRIS and Lemon Squeezy.",
+  },
 ];
 
 const heading = "font-heading text-2xl font-medium tracking-tight";

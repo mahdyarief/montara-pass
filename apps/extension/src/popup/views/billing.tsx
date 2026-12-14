@@ -1,23 +1,26 @@
 import type { Models } from '@montara-pass/shared/api/models'
 
 import { formatPrice } from '@montara-pass/shared/money'
-import { BILLING_NOTE, CURRENCIES, GATEWAY } from '@montara-pass/shared/plan'
 import {
   BILLING_STATUS,
-  billingTerms,
+  buildPlanOfferings,
+  effectivePriceAmount,
   hasPaidPurchase,
+  INTERVAL_LABEL,
   isSandbox,
   ownedPurchase,
   paymentPending,
   PLAN_INCLUDES,
   planName,
-  planOffer,
+  type PlanOffering,
   planPeriod,
   planSaving,
   planTerms,
+  PROVIDER_LABEL,
+  UNIFIED_BILLING_TERMS,
 } from '@montara-pass/shared/plan'
 import { errorMessage } from '@montara-pass/shared/string'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   buy,
@@ -27,45 +30,32 @@ import {
   SignedOutError,
   subscribe,
 } from '../../lib/api'
-import { CheckIcon, CreditCardIcon, QrIcon } from '../icons'
+import { CheckIcon, CloseIcon, CoinIcon, CreditCardIcon, QrIcon } from '../icons'
 
 interface BillingProps {
-  /** The session ended underneath the page. */
   onSignedOut: () => void
 }
 
+type PaymentChoice = 'borderpay' | 'lemonsqueezy' | 'solana_usdc'
+
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
-/** Payments happen at the plan's provider, in a tab of their own. */
 function open(url: string) {
   window.open(url, '_blank', 'noopener')
 }
 
-/**
- * Billing, Cloud Edition only: the signed-in user's subscription and
- * purchases, and the plans on offer, in two tabs — the USD plans sold
- * through Lemon Squeezy's checkout, the IDR ones through BorderPay's QRIS.
- * Where the server knows the user's country it names the one currency they
- * may buy in (IDR in Indonesia, USD elsewhere): then only that tab shows.
- * Paying opens the plan's provider in a new tab; this page reads the outcome
- * again when it is back in front, and every few seconds while a payment is
- * pending.
- */
 export default function Billing({ onSignedOut }: BillingProps) {
   const [plans, setPlans] = useState<Models.Plan[]>([])
-  // The only currency on sale to this user, where the server knows their country.
-  const [region, setRegion] = useState<'USD' | 'IDR'>()
-  // undefined while it loads; null where the server has no billing.
   const [overview, setOverview] = useState<Models.BillingOverview | null>()
   const [error, setError] = useState('')
-  // What is being started: a plan's id, or the portal.
   const [busy, setBusy] = useState<string | null>(null)
+  const [chosenOffering, setChosenOffering] = useState<PlanOffering | null>(null)
+  const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>('borderpay')
 
   const load = useCallback(async () => {
     try {
       const [onOffer, mine] = await Promise.all([listPlans(), getBilling()])
-      setPlans(onOffer.plans)
-      setRegion(onOffer.region)
+      setPlans(onOffer)
       setOverview(mine)
       setError('')
     } catch (err) {
@@ -93,12 +83,23 @@ export default function Billing({ onSignedOut }: BillingProps) {
     return () => clearInterval(timer)
   }, [pending, load])
 
-  /** Starts something that ends at Lemon Squeezy, then reads the page again. */
+  useEffect(() => {
+    if (!chosenOffering) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && busy === null) {
+        setChosenOffering(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [chosenOffering, busy])
+
   const start = async (key: string, begin: () => Promise<string | null>) => {
     setBusy(key)
     try {
       const url = await begin()
       if (url) open(url)
+      setChosenOffering(null)
       await load()
     } catch (err) {
       if (err instanceof SignedOutError) onSignedOut()
@@ -108,17 +109,23 @@ export default function Billing({ onSignedOut }: BillingProps) {
     }
   }
 
+  const offerings = useMemo(() => buildPlanOfferings(plans), [plans])
+  const featured = useMemo(
+    () => offerings.find((o) => o.isPopular) ?? offerings.find((o) => o.interval === 'yearly'),
+    [offerings]
+  )
   const lifetime = hasPaidPurchase(purchases)
-  // The tab's currency, and the plans on offer in it.
-  const [tab, setCurrency] = useState<'USD' | 'IDR'>('USD')
-  const currency = region ?? tab
-  const onOffer = plans.filter((plan) => plan.currency === currency)
-  // The plan marked out, as on the web app's billing page: the yearly one.
-  const featured = onOffer.find((plan) => plan.billing_interval === 'year')
 
-  const gateway = GATEWAY[currency]
+  const openChooser = (offering: PlanOffering) => {
+    const defaultChoice: PaymentChoice = offering.prices.borderpay
+      ? 'borderpay'
+      : offering.prices.lemonsqueezy?.variant_id
+        ? 'lemonsqueezy'
+        : 'solana_usdc'
+    setPaymentChoice(defaultChoice)
+    setChosenOffering(offering)
+  }
 
-  // Beside the subscription: finish a payment, manage it, or the free tier mark.
   const renderSubscriptionAction = () => {
     if (subscription?.checkout_url) {
       return (
@@ -131,8 +138,6 @@ export default function Billing({ onSignedOut }: BillingProps) {
       return (
         subscription.status === 'active' &&
         subscription.plan.provider !== 'borderpay' && (
-          // BorderPay renews nothing by itself and has no portal:
-          // an IDR subscription is renewed by subscribing again.
           <button
             className="secondary small"
             disabled={busy !== null}
@@ -146,7 +151,158 @@ export default function Billing({ onSignedOut }: BillingProps) {
     return !lifetime && <span className="billing-pill">Free tier</span>
   }
 
-  // Loading, the error, or the page.
+  const renderPaymentDialog = () => {
+    if (!chosenOffering) return null
+    const qris = chosenOffering.prices.borderpay
+    const ls = chosenOffering.prices.lemonsqueezy
+    const lsAvailable = Boolean(ls && ls.variant_id)
+    const options: Array<{
+      id: PaymentChoice
+      label: string
+      subtitle: string
+      icon: typeof QrIcon
+      price?: Models.PlanPrice
+      available: boolean
+      soon?: boolean
+      note: string
+    }> = [
+      {
+        id: 'borderpay',
+        label: 'QRIS',
+        subtitle: 'BorderPay · Indonesian banks & e-wallets',
+        icon: QrIcon,
+        price: qris,
+        available: Boolean(qris),
+        note: qris ? planTerms(qris) : 'Not configured for this plan yet.',
+      },
+      {
+        id: 'lemonsqueezy',
+        label: 'Lemon Squeezy',
+        subtitle: 'Card, PayPal, or Apple Pay',
+        icon: CreditCardIcon,
+        price: ls,
+        available: lsAvailable,
+        note: lsAvailable && ls ? planTerms(ls) : 'Not configured for this plan yet.',
+      },
+      {
+        id: 'solana_usdc',
+        label: 'USDC (Solana)',
+        subtitle: 'Pay with USDC on the Solana network',
+        icon: CoinIcon,
+        available: false,
+        soon: true,
+        note: 'Coming soon',
+      },
+    ]
+    const active = options.find((o) => o.id === paymentChoice && o.available)
+    const activePrice = active?.price
+
+    return (
+      <div className="pay-dialog-backdrop">
+        <button
+          type="button"
+          className="pay-dialog-scrim"
+          aria-label="Close payment method dialog"
+          disabled={busy !== null}
+          onClick={() => setChosenOffering(null)}
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pay-dialog-title"
+          className="pay-dialog"
+        >
+          <div className="pay-dialog-head">
+            <div>
+              <h2 id="pay-dialog-title">Choose payment method</h2>
+              <p className="muted">
+                {chosenOffering.plan.name} · {INTERVAL_LABEL[chosenOffering.interval]}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close dialog"
+              disabled={busy !== null}
+              onClick={() => setChosenOffering(null)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+
+          <div role="radiogroup" aria-label="Payment method" className="pay-methods">
+            {options.map((opt) => {
+              const selected = paymentChoice === opt.id && opt.available
+              const effective = opt.price ? effectivePriceAmount(opt.price) : null
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={!opt.available || busy !== null}
+                  data-selected={selected || undefined}
+                  className="pay-method"
+                  onClick={() => opt.available && setPaymentChoice(opt.id)}
+                >
+                  <span className="pay-method-icon">
+                    <opt.icon />
+                  </span>
+                  <span className="pay-method-copy">
+                    <span className="pay-method-title">
+                      {opt.label}
+                      {opt.soon && <span className="plan-chip">Soon</span>}
+                    </span>
+                    <span className="pay-method-sub">{opt.subtitle}</span>
+                    <span className="pay-method-sub">{opt.note}</span>
+                  </span>
+                  <span className="pay-method-amount">
+                    {opt.price && effective !== null
+                      ? formatPrice(effective, opt.price.currency, { trimWholeDecimals: true })
+                      : opt.soon
+                        ? 'USDC'
+                        : null}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="pay-dialog-foot">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy !== null}
+              onClick={() => setChosenOffering(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!activePrice || busy !== null}
+              onClick={() => {
+                if (!activePrice) return
+                void start(activePrice.id, async () =>
+                  activePrice.billing === 'recurring'
+                    ? (await subscribe(activePrice.id)).checkout_url
+                    : (await buy(activePrice.id)).checkout_url
+                )
+              }}
+            >
+              {busy !== null
+                ? 'Opening…'
+                : active && activePrice
+                  ? `Pay ${formatPrice(effectivePriceAmount(activePrice), activePrice.currency, {
+                      trimWholeDecimals: true,
+                    })} with ${active.label}`
+                  : 'Select a payment method'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const renderBody = () => {
     if (overview === undefined) {
       return !error && <p className="muted">Loading…</p>
@@ -161,7 +317,9 @@ export default function Billing({ onSignedOut }: BillingProps) {
             Subscription
           </h2>
           <div className="field-group billing-row">
-            <span className="tile">{currency === 'IDR' ? <QrIcon /> : <CreditCardIcon />}</span>
+            <span className="tile">
+              {subscription?.plan.provider === 'borderpay' ? <QrIcon /> : <CreditCardIcon />}
+            </span>
             <span className="item-text">
               {subscription ? (
                 <>
@@ -169,18 +327,13 @@ export default function Billing({ onSignedOut }: BillingProps) {
                   <span className="muted">
                     {BILLING_STATUS[subscription.status]}
                     {subscription.status === 'active' &&
-                      // BorderPay charges once: its subscriptions end, never renew.
                       `, ${subscription.canceled_at || subscription.plan.provider === 'borderpay' ? 'ends' : 'renews'} ${DATE.format(new Date(subscription.current_period_end))}`}
                   </span>
                 </>
               ) : (
                 <>
                   <span className="item-name">No active subscription</span>
-                  <span className="muted">
-                    {currency === 'IDR'
-                      ? 'Pick a plan below; BorderPay sends a QRIS code to finish.'
-                      : 'Pick a plan below to unlock Pro features.'}
-                  </span>
+                  <span className="muted">Pick a plan below to choose QRIS or Lemon Squeezy.</span>
                 </>
               )}
             </span>
@@ -193,39 +346,29 @@ export default function Billing({ onSignedOut }: BillingProps) {
             <h2 id="billing-plans" className="eyebrow">
               Plans
             </h2>
-            {/* Only one currency is on sale where the country is known. */}
-            {!region && (
-              <div role="tablist" aria-label="Currency" className="plan-tabs">
-                {CURRENCIES.map((code) => (
-                  <button
-                    key={code}
-                    role="tab"
-                    aria-selected={currency === code}
-                    disabled={busy !== null}
-                    className="plan-tab"
-                    data-on={currency === code || undefined}
-                    onClick={() => setCurrency(code)}
-                  >
-                    {code}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-          {onOffer.length === 0 ? (
+          {offerings.length === 0 ? (
             <p className="muted">No plans are on offer yet.</p>
           ) : (
             <ul className="plan-grid">
-              {onOffer.map((plan) => {
+              {offerings.map((offering) => {
+                const priceList = Object.values(offering.prices).filter(
+                  (p): p is Models.PlanPrice => Boolean(p)
+                )
+                const priceIds = priceList.map((p) => p.id)
                 const purchase =
-                  plan.billing === 'one_time' ? ownedPurchase(purchases, plan) : undefined
-                // One subscription at a time; another once this one has ended.
-                const subscribed = plan.billing === 'recurring' && subscription !== null
-                const marked = plan.id === featured?.id
-                const saving = planSaving(plan, onOffer)
-                const offer = planOffer(plan, formatPrice(plan.amount, plan.currency))
-                const action = plan.billing === 'recurring' ? 'Subscribe' : 'Buy once'
-                // What the plan offers: owned already, a payment to finish, or the way to buy.
+                  offering.billing === 'one_time' ? ownedPurchase(purchases, priceIds) : undefined
+                const subscribed = offering.billing === 'recurring' && subscription !== null
+                const marked = offering.key === featured?.key
+                const primaryPrice =
+                  offering.prices.borderpay ?? offering.prices.lemonsqueezy ?? priceList[0]
+                const secondaryPrice =
+                  primaryPrice?.provider === 'borderpay'
+                    ? offering.prices.lemonsqueezy
+                    : offering.prices.borderpay
+                const saving = primaryPrice ? planSaving(primaryPrice, offering.plan.prices) : null
+                const action = offering.billing === 'recurring' ? 'Subscribe' : 'Buy once'
+
                 const renderAction = () => {
                   if (purchase?.status === 'paid') {
                     return <span className="muted plan-action">You own this.</span>
@@ -241,44 +384,60 @@ export default function Billing({ onSignedOut }: BillingProps) {
                     <button
                       className={marked ? 'plan-action' : 'secondary plan-action'}
                       disabled={busy !== null || subscribed}
-                      onClick={() =>
-                        void start(plan.id, async () =>
-                          plan.billing === 'recurring'
-                            ? (await subscribe(plan.id)).checkout_url
-                            : (await buy(plan.id)).checkout_url
-                        )
-                      }
+                      onClick={() => openChooser(offering)}
                     >
-                      {busy === plan.id ? 'Opening…' : action}
+                      {action}
                     </button>
                   )
                 }
 
                 return (
-                  <li key={plan.id} className="plan-card" data-featured={marked || undefined}>
+                  <li key={offering.key} className="plan-card" data-featured={marked || undefined}>
                     <span className="plan-head">
-                      <span className="item-name">{planName(plan)}</span>
+                      <span className="item-name">
+                        {offering.plan.name} {INTERVAL_LABEL[offering.interval]}
+                      </span>
                       <span className="plan-chips">
                         {saving && saving.percent >= 1 && (
                           <span className="plan-chip plan-save">
                             <span className="visually-hidden">Save </span>−{saving.percent}%
                           </span>
                         )}
-                        {isSandbox(plan) && <span className="plan-chip">sandbox</span>}
+                        {priceList.some((p) => isSandbox(p)) && (
+                          <span className="plan-chip">sandbox</span>
+                        )}
                       </span>
                     </span>
                     <span className="plan-body">
-                      {saving && (
+                      {saving && primaryPrice && (
                         <span className="eyebrow">
-                          Was <s className="plan-was">{formatPrice(saving.was, plan.currency)}</s>
+                          Was{' '}
+                          <s className="plan-was">
+                            {formatPrice(saving.was, primaryPrice.currency, {
+                              trimWholeDecimals: true,
+                            })}
+                          </s>
                         </span>
                       )}
-                      <span className="plan-price">
-                        {formatPrice(saving?.amount ?? plan.amount, plan.currency)}{' '}
-                        <small>{planPeriod(plan)}</small>
-                      </span>
-                      {offer && <span className="plan-offer">{offer}</span>}
-                      <span className="plan-terms">{planTerms(plan)}</span>
+                      {primaryPrice && (
+                        <span className="plan-price">
+                          {formatPrice(effectivePriceAmount(primaryPrice), primaryPrice.currency, {
+                            trimWholeDecimals: true,
+                          })}{' '}
+                          <small>{planPeriod(primaryPrice)}</small>
+                        </span>
+                      )}
+                      {secondaryPrice && (
+                        <span className="plan-terms">
+                          or{' '}
+                          {formatPrice(
+                            effectivePriceAmount(secondaryPrice),
+                            secondaryPrice.currency,
+                            { trimWholeDecimals: true }
+                          )}{' '}
+                          via {PROVIDER_LABEL[secondaryPrice.provider]}
+                        </span>
+                      )}
                       {renderAction()}
                     </span>
                   </li>
@@ -287,9 +446,8 @@ export default function Billing({ onSignedOut }: BillingProps) {
             </ul>
           )}
           <p className="muted billing-hint">
-            {currency === 'IDR'
-              ? 'Paying opens BorderPay, which shows a QRIS code, in a new tab. This page updates once the payment has gone through.'
-              : 'Paying opens Lemon Squeezy in a new tab. This page updates once the payment has gone through.'}
+            Choose a plan to pick QRIS (BorderPay) or Lemon Squeezy in a new tab. USDC on Solana is
+            coming soon.
           </p>
         </section>
 
@@ -299,15 +457,13 @@ export default function Billing({ onSignedOut }: BillingProps) {
               id: 'billing-includes',
               title: 'Every plan includes',
               items: PLAN_INCLUDES,
-              note: null,
             },
             {
               id: 'billing-how',
               title: 'How billing works',
-              items: billingTerms(currency),
-              note: BILLING_NOTE[currency],
+              items: UNIFIED_BILLING_TERMS,
             },
-          ].map(({ id, title, items, note }) => (
+          ].map(({ id, title, items }) => (
             <section key={id} className="billing-section" aria-labelledby={id}>
               <h2 id={id} className="eyebrow">
                 {title}
@@ -321,7 +477,6 @@ export default function Billing({ onSignedOut }: BillingProps) {
                     </li>
                   ))}
                 </ul>
-                {note && <p className="field-group-foot">{note}</p>}
               </div>
             </section>
           ))}
@@ -346,6 +501,8 @@ export default function Billing({ onSignedOut }: BillingProps) {
             </ul>
           </section>
         )}
+
+        {renderPaymentDialog()}
       </>
     )
   }
@@ -357,18 +514,17 @@ export default function Billing({ onSignedOut }: BillingProps) {
           <p className="eyebrow">Account · Billing</p>
           <h1>Billing</h1>
           <p className="muted">
-            Your plan, and what you have bought. Prices in {currency},{' '}
-            {currency === 'IDR' ? 'paid through' : 'charged by'} {gateway}.
+            Your plan, and what you have bought. Pay with QRIS or Lemon Squeezy (USDC Solana soon).
           </p>
         </div>
         <dl className="health-stats">
           <div>
-            <dt>Gateway</dt>
-            <dd className="billing-gateway">{gateway}</dd>
+            <dt>Methods</dt>
+            <dd className="billing-gateway">QRIS · Lemon Squeezy</dd>
           </div>
           <div>
-            <dt>Currency</dt>
-            <dd>{currency}</dd>
+            <dt>Solana</dt>
+            <dd>USDC Soon</dd>
           </div>
         </dl>
       </header>

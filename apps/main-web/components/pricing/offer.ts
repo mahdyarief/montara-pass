@@ -3,129 +3,116 @@ import { headers } from "next/headers";
 import { API_URL, APP_URL } from "@/components/links";
 import { formatAmount, type Tier, TIERS } from "@/components/pricing/plans";
 
-/**
- * The tiers the page lists: the two free rows, plus one row per plan the hosted
- * service has on offer.
- *
- * Read from the same endpoint the home page's Cloud card reads
- * (`apps/main-web/components/home/pricing.tsx`), so the two surfaces cannot
- * disagree. The API orders plans cheapest first within each billing kind
- * (`apps/api` repositories/billing.go), which is the order the tape wants.
- *
- * Until plans are seeded the API answers with none, and the authored rows in
- * `plans.ts` stand in so the page is complete. When they are seeded, the live
- * amounts and names replace the authored ones.
- */
-
-/** A plan as `GET /v1/plans` serves it (apps/api internal/models/billing.go); only the fields the site reads. */
-interface Plan {
+interface PlanPrice {
+  id: string;
   code: string;
+  name: string;
   billing: "recurring" | "one_time";
+  interval: "monthly" | "yearly" | "one_time";
   billing_interval: "month" | "year" | null;
-  /** In the currency's minor unit. */
   amount: number;
   currency: string;
-  /** Who takes the payment: BorderPay charges once, Lemon Squeezy renews. */
-  provider: "lemonsqueezy" | "borderpay";
-  /** What it is marked down from, set by hand; null for none. */
+  provider: "lemonsqueezy" | "borderpay" | "solana_usdc";
+  active: boolean;
+  is_sandbox: boolean;
   compare_at_amount: number | null;
-  /**
-   * A public discount code, filled in at checkout: what it takes off, how many
-   * payments it takes it off (null: all of them), and when it ends (null:
-   * never). Null for none.
-   */
+  discount_percent: number;
   discount_amount: number | null;
   discount_payments: number | null;
   discount_ends_at: string | null;
 }
 
-const FREE_TIERS = TIERS.filter((tier) => tier.kind === "free");
-
-// dd/MM/yyyy, as the web app's billing page writes the same date.
-const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
-
-/** What a plan's discount code takes off, while it runs; 0 for none. */
-function discountOff(plan: Plan): number {
-  const ended = plan.discount_ends_at !== null && Date.parse(plan.discount_ends_at) <= Date.now();
-  return ended ? 0 : (plan.discount_amount ?? 0);
+interface Plan {
+  code: string;
+  name: string;
+  is_active: boolean;
+  prices: PlanPrice[];
 }
 
-/**
- * The plan's offer, read as the web app's billing cards read it
- * (`planSaving` and `planOffer` in packages/shared/src/plan.ts): the first
- * payment after a running code, against its compare-at price or else its own,
- * and which payments the code takes off and until when. None when it costs
- * no less.
- */
-function offerOf(plan: Plan, per: string): Tier["offer"] {
-  const off = discountOff(plan);
-  const amount = plan.amount - off;
-  const was = Math.max(plan.compare_at_amount ?? 0, off ? plan.amount : 0);
+const FREE_TIERS = TIERS.filter((tier) => tier.kind === "free");
+
+const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
+
+function discountOff(price: PlanPrice): number {
+  const ended = price.discount_ends_at !== null && Date.parse(price.discount_ends_at) <= Date.now();
+  const codeOff = ended ? 0 : (price.discount_amount ?? 0);
+  if (codeOff > 0) return Math.min(codeOff, price.amount);
+  if (price.discount_percent > 0 && price.discount_percent <= 100) {
+    return Math.floor((price.amount * price.discount_percent) / 100);
+  }
+  return 0;
+}
+
+function offerOf(price: PlanPrice, per: string): Tier["offer"] {
+  const off = discountOff(price);
+  const amount = Math.max(price.amount - off, 0);
+  const was = Math.max(price.compare_at_amount ?? 0, off ? price.amount : 0);
   if (was <= amount) return undefined;
 
   const parts: string[] = [];
-  const n = plan.discount_payments;
-  if (off && plan.billing_interval && n !== null) {
-    const unit = n === 1 ? plan.billing_interval : `${n} ${plan.billing_interval}s`;
-    parts.push(`first ${unit}, then ${formatAmount(plan.amount, plan.currency)} ${per}`);
+  const n = price.discount_payments;
+  if (price.discount_amount && price.billing_interval && n !== null) {
+    const unit = n === 1 ? price.billing_interval : `${n} ${price.billing_interval}s`;
+    parts.push(`first ${unit}, then ${formatAmount(price.amount, price.currency)} ${per}`);
   }
-  if (off && plan.discount_ends_at) {
-    parts.push(`offer ends ${DATE.format(new Date(plan.discount_ends_at))}`);
+  if (price.discount_amount && price.discount_ends_at) {
+    parts.push(`offer ends ${DATE.format(new Date(price.discount_ends_at))}`);
   }
   return { amount, was, terms: parts.length ? parts.join(" · ") : null };
 }
 
-/** A live plan as a tape row. */
-function fromPlan(plan: Plan): Tier {
-  const oneTime = plan.billing === "one_time";
-  const yearly = plan.billing_interval === "year";
+function fromPrice(plan: Plan, price: PlanPrice): Tier {
+  const oneTime = price.billing === "one_time";
+  const yearly = price.interval === "yearly";
   const per = oneTime ? "once" : yearly ? "/ year" : "/ month";
-  const borderPay = plan.provider === "borderpay";
+  const borderPay = price.provider === "borderpay";
   return {
-    code: plan.code,
-    // The API's names carry the product and the store's environment
-    // ("Montara Pass Pro Monthly - Sandbox"); the tape names the tier alone.
-    name: `Pro ${oneTime ? "Lifetime" : yearly ? "Yearly" : "Monthly"}`,
+    code: price.code,
+    name: `${plan.name} ${oneTime ? "Lifetime" : yearly ? "Yearly" : "Monthly"}`,
     terms: oneTime
       ? "all features · one payment · does not renew"
       : borderPay
-        ? // BorderPay charges once: the user subscribes again to renew.
-          "all features · one period · renew by subscribing again"
+        ? "all features · one period · renew by subscribing again"
         : `all features · renews ${yearly ? "yearly" : "monthly"} · cancel any time`,
-    amount: plan.amount,
-    offer: offerOf(plan, per),
-    currency: plan.currency,
-    kind: plan.billing,
+    amount: price.amount,
+    offer: offerOf(price, per),
+    currency: price.currency,
+    kind: price.billing,
     per,
     action: {
       label: oneTime ? "Buy lifetime" : `Subscribe ${yearly ? "annually" : "monthly"}`,
-      href: `${APP_URL}/billing?plan=${encodeURIComponent(plan.code)}`,
+      href: `${APP_URL}/billing?plan=${encodeURIComponent(plan.code)}&interval=${encodeURIComponent(price.interval)}`,
     },
   };
 }
 
 /**
- * The tiers, for a server component to hand its page. The plans are public and
- * read again at most every five minutes; the API does not answer this site's
- * origin from the browser (CORS is off unless configured), so they are read
- * here only. An API that does not answer leaves the authored rows.
+ * The tiers, for a server component to hand its page. Reads active plans and
+ * their active non-sandbox prices from `GET /v1/plans`, falling back to
+ * authored `TIERS` if the API is unreachable or no plans are seeded yet.
  */
 export async function getTiers(): Promise<Tier[]> {
   try {
     const res = await fetch(`${API_URL}/v1/plans`, { next: { revalidate: 300 } });
     if (!res.ok) return TIERS;
-    const plans = ((await res.json()) as { data?: Plan[] }).data;
-    return plans?.length ? [...FREE_TIERS, ...plans.map(fromPlan)] : TIERS;
+    const plans = ((await res.json()) as { data?: Plan[] }).data ?? [];
+    const paid = plans
+      .filter((plan) => plan.is_active)
+      .flatMap((plan) =>
+        (plan.prices ?? [])
+          .filter((price) => price.active && !price.is_sandbox && price.provider !== "solana_usdc")
+          .map((price) => fromPrice(plan, price))
+      );
+    return paid.length ? [...FREE_TIERS, ...paid] : TIERS;
   } catch {
     return TIERS;
   }
 }
 
 /**
- * The only currency on sale to the visitor, from the country Cloudflare names
- * in cf-ipcountry: IDR in Indonesia, through BorderPay, USD everywhere else,
- * as the API enforces at checkout. undefined without the header (local dev),
- * where both are shown.
+ * Optional initial currency tab hint from Cloudflare's country header. Never
+ * locks out the other currency: visitors can always switch freely and pick
+ * QRIS or Lemon Squeezy at checkout.
  */
 export async function visitorRegion(): Promise<"USD" | "IDR" | undefined> {
   const country = (await headers()).get("cf-ipcountry")?.toUpperCase();

@@ -163,6 +163,33 @@ summary::-webkit-details-marker {
     color: var(--color-mist);
   }
 
+  .tape-currency {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tape-currency-btn {
+    border: 1px solid var(--color-line);
+    border-radius: 9999px;
+    padding: 0.125rem 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-mist);
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .tape-currency-btn:hover,
+  .tape-currency-btn[aria-pressed="true"] {
+    border-color: var(--color-accent-bright);
+    color: var(--color-accent-bright);
+  }
+
   .tape-title {
     margin-top: 1.125rem;
     font-family: var(--font-heading);

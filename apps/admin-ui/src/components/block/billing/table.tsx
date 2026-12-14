@@ -38,8 +38,7 @@ export function StoreSourceField({ onChange }: { onChange?: () => void }) {
   return (
     <div className="bg-background flex h-8 items-center gap-2 rounded-md border px-2.5">
       <span aria-hidden className={cn('size-1.5 rounded-full bg-current', tone)} />
-      <span className="text-muted-foreground text-xs">Source</span>
-      <span className="font-mono text-meta font-medium tracking-[0.2px]">Lemon Squeezy</span>
+      <span className="text-muted-foreground text-xs">Catalog</span>
       <span aria-hidden className="bg-border h-3.5 w-px" />
       <Select
         value={mode}
