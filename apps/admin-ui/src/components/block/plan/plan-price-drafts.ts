@@ -22,18 +22,66 @@ export const ALL_BILLING_INTERVALS: readonly Models.BillingInterval[] = [
   'one_time',
 ]
 
+function addThousandSeparators(digits: string, separator: '.' | ','): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, separator)
+}
+
+export function formatPriceInput(raw: string, currency: string): string {
+  if (currency.toUpperCase() === 'IDR') {
+    const digits = raw.replace(/\D/g, '')
+    if (!digits) return ''
+    const normalized = digits.replace(/^0+(?=\d)/, '')
+    return addThousandSeparators(normalized, '.')
+  }
+
+  const cleaned = raw.replace(/[^\d.]/g, '')
+  if (!cleaned) return ''
+  const dotIndex = cleaned.indexOf('.')
+  const hasDot = dotIndex !== -1
+  const intRaw = hasDot ? cleaned.slice(0, dotIndex) : cleaned
+  const fracRaw = hasDot
+    ? cleaned
+        .slice(dotIndex + 1)
+        .replace(/\./g, '')
+        .slice(0, 2)
+    : ''
+  const intNormalized = intRaw === '' && hasDot ? '0' : intRaw.replace(/^0+(?=\d)/, '')
+  const intPart = addThousandSeparators(intNormalized, ',')
+  return hasDot ? `${intPart}.${fracRaw}` : intPart
+}
+
+export function formatDiscountInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  const normalized = digits.replace(/^0+(?=\d)/, '')
+  const num = Number(normalized)
+  if (num > 100) return '100'
+  return normalized
+}
+
 export function minorToInput(amount: number, currency: string): string {
-  if (currency.toUpperCase() === 'IDR') return String(Math.round(amount))
+  if (currency.toUpperCase() === 'IDR') {
+    return formatPriceInput(String(Math.round(amount)), 'IDR')
+  }
   const major = amount / 100
-  return Number.isInteger(major) ? String(major) : major.toFixed(2)
+  const raw = Number.isInteger(major) ? String(major) : major.toFixed(2)
+  return formatPriceInput(raw, currency)
 }
 
 export function inputToMinor(raw: string, currency: string): number | null {
-  const cleaned = raw.trim().replaceAll(',', '')
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (currency.toUpperCase() === 'IDR') {
+    const cleaned = trimmed.replace(/[.,\s]/g, '')
+    if (!/^\d+$/.test(cleaned)) return null
+    const num = Number(cleaned)
+    if (!Number.isFinite(num) || num < 0) return null
+    return Math.round(num)
+  }
+  const cleaned = trimmed.replaceAll(',', '')
   if (!cleaned) return null
   const num = Number(cleaned)
   if (!Number.isFinite(num) || num < 0) return null
-  if (currency.toUpperCase() === 'IDR') return Math.round(num)
   return Math.round(num * 100)
 }
 

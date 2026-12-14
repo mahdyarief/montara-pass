@@ -3,7 +3,12 @@ import type { Models } from '@/lib/api/models'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 
-import type { InlinePlanPriceDraft, ProviderPriceDraft } from './plan-price-drafts'
+import {
+  formatDiscountInput,
+  type InlinePlanPriceDraft,
+  type ProviderPriceDraft,
+} from './plan-price-drafts'
+import { PriceAmountInput } from './price-amount-input'
 
 const INTERVAL_META: Record<Models.BillingInterval, { label: string; hint: string }> = {
   monthly: { label: 'Monthly', hint: 'Recurring bill every month' },
@@ -114,21 +119,18 @@ export function PlanPricingFields({ drafts, onChange, errors }: PlanPricingField
                           >
                             Price (Rp)
                           </label>
-                          <input
+                          <PriceAmountInput
                             id={`bp-amount-${draft.interval}`}
-                            type="text"
-                            inputMode="numeric"
+                            currency="IDR"
                             value={draft.borderpay.amount}
                             aria-invalid={bpErr ? true : undefined}
-                            onChange={(e) =>
+                            onChange={(amount) =>
                               onChange(
-                                patchProvider(drafts, draft.interval, 'borderpay', {
-                                  amount: e.target.value,
-                                })
+                                patchProvider(drafts, draft.interval, 'borderpay', { amount })
                               )
                             }
-                            placeholder="250000"
-                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono outline-none"
+                            placeholder="250.000"
+                            className="h-9 px-2.5"
                           />
                         </div>
                         <div className="flex flex-col gap-1">
@@ -142,16 +144,17 @@ export function PlanPricingFields({ drafts, onChange, errors }: PlanPricingField
                             id={`bp-discount-${draft.interval}`}
                             type="text"
                             inputMode="numeric"
+                            autoComplete="off"
                             value={draft.borderpay.discountPercent}
                             onChange={(e) =>
                               onChange(
                                 patchProvider(drafts, draft.interval, 'borderpay', {
-                                  discountPercent: e.target.value,
+                                  discountPercent: formatDiscountInput(e.target.value),
                                 })
                               )
                             }
                             placeholder="0"
-                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono outline-none"
+                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono tabular-nums outline-none"
                           />
                         </div>
                       </div>
@@ -212,21 +215,18 @@ export function PlanPricingFields({ drafts, onChange, errors }: PlanPricingField
                           >
                             Price (USD)
                           </label>
-                          <input
+                          <PriceAmountInput
                             id={`ls-amount-${draft.interval}`}
-                            type="text"
-                            inputMode="decimal"
+                            currency="USD"
                             value={draft.lemonsqueezy.amount}
                             aria-invalid={lsErr ? true : undefined}
-                            onChange={(e) =>
+                            onChange={(amount) =>
                               onChange(
-                                patchProvider(drafts, draft.interval, 'lemonsqueezy', {
-                                  amount: e.target.value,
-                                })
+                                patchProvider(drafts, draft.interval, 'lemonsqueezy', { amount })
                               )
                             }
                             placeholder="25"
-                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono outline-none"
+                            className="h-9 px-2.5"
                           />
                         </div>
                         <div className="flex flex-col gap-1">
@@ -240,16 +240,17 @@ export function PlanPricingFields({ drafts, onChange, errors }: PlanPricingField
                             id={`ls-discount-${draft.interval}`}
                             type="text"
                             inputMode="numeric"
+                            autoComplete="off"
                             value={draft.lemonsqueezy.discountPercent}
                             onChange={(e) =>
                               onChange(
                                 patchProvider(drafts, draft.interval, 'lemonsqueezy', {
-                                  discountPercent: e.target.value,
+                                  discountPercent: formatDiscountInput(e.target.value),
                                 })
                               )
                             }
                             placeholder="0"
-                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono outline-none"
+                            className="field-box bg-field text-body placeholder:text-muted-foreground h-9 w-full rounded-control px-2.5 font-mono tabular-nums outline-none"
                           />
                         </div>
                       </div>

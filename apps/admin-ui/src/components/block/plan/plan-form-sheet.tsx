@@ -14,12 +14,15 @@ import { queries } from '@/lib/api/queries'
 import { PlanFeaturesList } from './plan-features-list'
 import {
   buildInitialPriceDrafts,
+  formatDiscountInput,
+  formatPriceInput,
   type InlinePlanPriceDraft,
   inputToMinor,
   minorToInput,
   type ProviderPriceDraft,
 } from './plan-price-drafts'
 import { PlanPricingFields, type PriceFieldErrors } from './plan-pricing-fields'
+import { PriceAmountInput } from './price-amount-input'
 
 interface PlanFormSheetProps {
   onClose: () => void
@@ -419,7 +422,16 @@ export function PlanPriceFormSheet({
           <select
             id="price-provider"
             value={provider}
-            onChange={(e) => setProvider(e.target.value as 'borderpay' | 'lemonsqueezy')}
+            onChange={(e) => {
+              const nextProvider = e.target.value as 'borderpay' | 'lemonsqueezy'
+              setProvider(nextProvider)
+              setAmount((prev) => {
+                if (nextProvider === 'borderpay') {
+                  return formatPriceInput(prev.split('.')[0] ?? '', 'IDR')
+                }
+                return formatPriceInput(prev.replaceAll('.', ''), 'USD')
+              })
+            }}
             className="field-box bg-field text-body h-10 w-full rounded-control px-3 outline-none"
           >
             <option value="borderpay">QRIS · BorderPay (IDR)</option>
@@ -433,14 +445,13 @@ export function PlanPriceFormSheet({
           <label htmlFor="price-amount" className="text-foreground text-label font-medium">
             Price ({currency}) <span className="text-danger">*</span>
           </label>
-          <input
+          <PriceAmountInput
             id="price-amount"
-            type="text"
-            inputMode={currency === 'IDR' ? 'numeric' : 'decimal'}
+            currency={currency}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder={currency === 'IDR' ? '250000' : '25'}
-            className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 font-mono outline-none"
+            onChange={setAmount}
+            placeholder={currency === 'IDR' ? '250.000' : '25'}
+            className="h-10 px-3"
           />
         </div>
 
@@ -452,10 +463,11 @@ export function PlanPriceFormSheet({
             id="price-discount"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             value={discountPercent}
-            onChange={(e) => setDiscountPercent(e.target.value)}
+            onChange={(e) => setDiscountPercent(formatDiscountInput(e.target.value))}
             placeholder="0"
-            className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 font-mono outline-none"
+            className="field-box bg-field text-body placeholder:text-muted-foreground h-10 w-full rounded-control px-3 font-mono tabular-nums outline-none"
           />
         </div>
       </div>
