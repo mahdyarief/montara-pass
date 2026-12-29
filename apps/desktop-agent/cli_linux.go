@@ -12,7 +12,9 @@ import (
 	"golang.org/x/term"
 )
 
-const usage = `montara-pass daemon
+const usage = `montara-pass daemon [--auto-unlock]
+montara-pass service seal HTTPS_API_URL EMAIL [HTTPS_APP_URL]
+montara-pass vault resume
 montara-pass service install | remove
 montara-pass vault unlock HTTPS_API_URL EMAIL [HTTPS_APP_URL]
 montara-pass vault status | lock | logout | update | profiles | forget --yes
@@ -44,6 +46,12 @@ func linuxCommand(args []string) error {
 	if args[0] == "--help" {
 		fmt.Println(usage)
 		return nil
+	}
+	if len(args) == 2 && args[0] == "daemon" && args[1] == "--auto-unlock" {
+		return automaticDaemon()
+	}
+	if (len(args) == 4 || len(args) == 5) && args[0] == "service" && args[1] == "seal" {
+		return sealCredentials(args[2:])
 	}
 	if len(args) == 1 && args[0] == "daemon" {
 		return runAgent(daemon)
@@ -94,7 +102,7 @@ func linuxCommand(args []string) error {
 			fmt.Println(msg)
 		}
 		return err
-	case "status", "profiles", "lock", "logout":
+	case "status", "profiles", "lock", "logout", "resume":
 		if len(a) != 0 {
 			return bad
 		}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Admin client for the dedicated system service. No sudoers changes needed.
+set -eu
+case "${1:-}" in
+  status|list|get|lock|logout|resume) ;;
+  *) echo 'usage: montara-vault status | list [FILTER] | get UUID FIELD | lock | logout | resume' >&2; exit 2 ;;
+esac
+exec /usr/bin/sudo -n -u montara-vault /usr/bin/env XDG_RUNTIME_DIR=/run/montara-vault /usr/local/libexec/montara-pass vault "$@"

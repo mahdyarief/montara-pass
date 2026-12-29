@@ -30,11 +30,16 @@ func sameUser(c *net.UnixConn) bool {
 }
 
 func daemon(h *hub) error {
+	d := &headless{hub: h}
+	return serveControls(d.dispatch)
+}
+
+func serveControls(dispatch func(controlRequest) (controlResult, error)) error {
 	path, err := controlPath()
 	if err != nil {
 		return err
 	}
-	// runAgent already holds the per-user instance lock.
+	// The caller holds the instance lock.
 	if info, e := os.Lstat(path); e == nil && info.Mode()&os.ModeSocket != 0 {
 		if err = os.Remove(path); err != nil {
 			return err
@@ -45,7 +50,7 @@ func daemon(h *hub) error {
 		return err
 	}
 	defer l.Close()
-	d := &headless{hub: h}
+
 	slots := make(chan struct{}, 16)
 	for {
 		c, e := l.AcceptUnix()
@@ -65,7 +70,7 @@ func daemon(h *hub) error {
 				if json.NewDecoder(io.LimitReader(c, 128<<10)).Decode(&q) != nil {
 					return
 				}
-				result, e := d.dispatch(q)
+				result, e := dispatch(q)
 				if e != nil {
 					result = controlResult{Error: e.Error()}
 				}

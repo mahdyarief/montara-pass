@@ -33,10 +33,34 @@ Use the API base URL without `/v1`. The last URL defaults to the API URL. For pa
 
 - `list` returns one JSON object per line with ID, type and name. `get` selects one of `name`, `username`, `url`, `notes` or `password`. A terminal shows a quoted value. A pipe gets the exact value without a trailing newline. Keep that output away from logs and chat.
 - `add` creates a login. `passwd` updates a login password in the vault and preserves other fields. It does not change the password on the website. `trash UUID --yes` moves an owned item to trash. Restore it in the web app.
-- `vault lock` clears local access, including paired browsers. `vault logout` also requests server sign-out while unlocked. Restart, 15 minutes of inactivity or a rejected access token require a fresh unlock. The agent does not store a refresh token or automatically unlock. A write already accepted by the API may complete during a lock.
+- `vault lock` clears local access, including paired browsers. `vault logout` also requests server sign-out while unlocked. Restart, 15 minutes of inactivity or a rejected access token require a fresh unlock. The default daemon does not store a refresh token or automatically unlock. A write already accepted by the API may complete during a lock.
 - To pair a local browser, register the installed binary with `montara-pass install EXTENSION_ID`, unlock by CLI, then connect the signed-out extension. Use `vault approve CODE`, `vault profiles`, `vault revoke CODE` or `vault forget --yes`. Approving grants full vault access. Remote browsers cannot connect over the network.
 - The user service starts at login and follows the user's systemd session lifetime. Check it with `systemctl --user status montara-pass.service`. For manual operation without systemd, keep `./montara-pass daemon` running in a separate terminal. A daemon and a tray cannot run together.
 - Run the installed `montara-pass vault update` and restart with `systemctl --user restart montara-pass.service`. Run `montara-pass service remove` to disable and remove the unit. The executable and paired profile settings remain.
+
+### Optional Linux auto-unlock with TPM 2.0
+
+This separate system service starts locked at boot. The first `list` or `get` signs in over HTTPS. Idle expiry after 15 minutes permits a new sign-in. A rejected access token allows one retry. Failed logins have a one-minute cooldown. The service refuses writes, browser pairing and interactive challenges. Keep the default manual service for accounts requiring interactive approval.
+
+Use a trusted machine with systemd, TPM 2.0 and a dedicated system user. Only use a vault whose contents can be entrusted to administrators and the service user. Anyone with that authority can retrieve secrets. The service receives the decrypted credential from systemd for its lifetime, including while locked. The encrypted file is bound to both the OS installation and TPM. Keep independent recovery access before changing firmware, TPM or OS. No OTP seed is stored.
+
+From this directory after building on Linux, install once as follows. Review the files and check that the paths and service account are unused. The helper prompts via a private terminal. It emits ciphertext only and requires both keys.
+
+```sh
+set -eo pipefail
+systemd-analyze has-tpm2
+sudo useradd --system --home-dir /var/lib/montara-vault --no-create-home --shell /usr/sbin/nologin montara-vault
+sudo install -Dm755 dist/montara-pass /usr/local/libexec/montara-pass
+sudo install -Dm755 montara-vault /usr/local/bin/montara-vault
+sudo install -Dm644 montara-vault.service /etc/systemd/system/montara-vault.service
+sudo /usr/local/libexec/montara-pass service seal https://api.example.org user@example.org https://pass.example.org |
+  sudo install -Dm600 /dev/stdin /etc/credstore.encrypted/montara-pass
+sudo systemctl daemon-reload
+sudo systemctl enable --now montara-vault.service
+montara-vault status
+```
+
+The helper uses existing noninteractive sudo access to the service user. It adds no sudoers grants. Run `montara-vault list [FILTER]` or `montara-vault get UUID FIELD` only with a trusted output destination. `montara-vault lock` and `montara-vault logout` pause automatic access across restarts. Logout also requests server sign-out for an active session. Use `montara-vault resume` to allow the next read. To disable, run `sudo systemctl disable --now montara-vault.service` and remove the encrypted credential. To rotate credentials, seal again to a new file, replace the encrypted file after successful encryption and restart the service.
 
 ## Graphical install
 
