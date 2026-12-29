@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +31,41 @@ func main() {
 	}
 }
 
+// Finder-launched browsers and shells may have different temporary
+// directories. Use a stable short path within the macOS user's home.
+func socketPath(platform string) (string, error) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if platform == "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(home) {
+			return "", errors.New("need an absolute home path")
+		}
+		dir = filepath.Join(home, ".montara-pass")
+		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+			return "", err
+		}
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !filepath.IsAbs(dir) || !info.IsDir() || info.Mode().Perm()&0077 != 0 || int(info.Sys().(*syscall.Stat_t).Uid) != os.Getuid() {
+		return "", errors.New("need a private runtime directory owned by this user")
+	}
+	path := filepath.Join(dir, name+".sock")
+	if platform == "darwin" && len(path) >= 104 {
+		return "", errors.New("home path too long for the macOS agent socket")
+	}
+	return path, nil
+}
+
+func browsers(platform string) []string {
+	if platform == "darwin" {
+		return []string{"Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge"}
+	}
+	return []string{"google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"}
+}
+
 func run(args []string) error {
 	if len(args) >= 2 && args[0] == "install" {
 		return install(args[1:])
@@ -37,12 +73,10 @@ func run(args []string) error {
 	if len(args) != 1 || (args[0] != "serve" && !origin.MatchString(args[0])) {
 		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | serve")
 	}
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	info, err := os.Lstat(dir)
-	if err != nil || !filepath.IsAbs(dir) || !info.IsDir() || info.Mode().Perm()&0077 != 0 || int(info.Sys().(*syscall.Stat_t).Uid) != os.Getuid() {
-		return errors.New("need a private XDG_RUNTIME_DIR owned by this user")
+	path, err := socketPath(runtime.GOOS)
+	if err != nil {
+		return err
 	}
-	path := filepath.Join(dir, name+".sock")
 	if args[0] == "serve" {
 		return serve(path)
 	}
@@ -79,7 +113,7 @@ func install(ids []string) error {
 	if err != nil {
 		return err
 	}
-	for _, browser := range []string{"google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"} {
+	for _, browser := range browsers(runtime.GOOS) {
 		dir := filepath.Join(config, browser, "NativeMessagingHosts")
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err

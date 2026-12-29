@@ -55,8 +55,8 @@ export default function Desktop() {
                 status.code +
                 ' in your agent terminal within 2 minutes to share vault keys.'
               : status.state === 'error'
-                ? 'Check your login and that the Linux agent is installed and running.'
-                : 'Share vault keys with approved profiles on this Linux desktop.'}
+                ? 'Check your login and that the desktop agent is installed and running.'
+                : 'Share vault keys with approved profiles on this Mac or Linux desktop.'}
         </span>
       </span>
       <button type="button" className="link" disabled={busy} onClick={() => void toggle()}>

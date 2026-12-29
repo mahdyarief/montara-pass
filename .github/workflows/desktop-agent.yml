@@ -1,0 +1,24 @@
+name: Desktop agent
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop-agent/**'
+      - '.github/workflows/desktop-agent.yml'
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/desktop-agent
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: go test -race ./...
+      - run: ./package.sh
+      - run: python3 smoke.py
