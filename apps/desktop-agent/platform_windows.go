@@ -39,8 +39,8 @@ func registerHost(body []byte) error {
 	if err = os.WriteFile(path, body, 0600); err != nil {
 		return err
 	}
-	for _, browser := range []string{`Google\Chrome`, `Chromium`, `Microsoft\Edge`, `BraveSoftware\Brave-Browser`} {
-		sub := `Software\` + browser + `\NativeMessagingHosts\` + name
+	for _, browser := range targets {
+		sub := `Software\` + browser.root + `\NativeMessagingHosts\` + name
 		k, _, err := registry.CreateKey(registry.CURRENT_USER, sub, registry.SET_VALUE)
 		if err != nil {
 			return err

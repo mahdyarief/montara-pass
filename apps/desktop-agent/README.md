@@ -33,11 +33,17 @@ Use the API base URL without `/v1`. The last URL defaults to the API URL. For pa
 ## Graphical install
 
 1. Download the desktop package for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract any archives into separate folders. Keep the extension folder in a stable location.
-2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. Copy the extension IDs from those pages.
+2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. On Linux and macOS, copy the extension IDs from those pages.
 3. Quit any previous agent. On Linux, run `./Montara-Pass-Setup.sh` in the extracted agent directory. The tray and installer use system Python 3, PyGObject and GTK 3. Ayatana AppIndicator is optional. A control window opens on desktops without a tray host.
 4. On macOS open `Montara-Pass-Setup.app` instead. Use `darwin-arm64` for Apple Silicon or `darwin-amd64` for Intel. The menu bar item reads **MP**. These preview packages have no Apple Developer ID signature or notarization. If macOS blocks the preview, build locally from reviewed source.
-5. On Windows, double-click `montara-pass-windows-amd64.exe` for x64 or `montara-pass-windows-arm64.exe` for ARM64. Setup and tray use Windows PowerShell and WinForms. Install as your normal user. The preview has no Authenticode signature. If blocked, build from reviewed source or contact your administrator.
-6. Enter only trusted extension IDs, separated by spaces. Setup installs `%LOCALAPPDATA%\MontaraPass\montara-pass.exe` on Windows or `~/.local/bin/montara-pass` on Linux and macOS, replaces its host allowlist, enables start at user login and starts the tray. Windows registers the manifest under the current user’s registry keys. Linux and macOS write manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
+5. On Windows, double-click `montara-pass-windows-amd64.exe` for x64 or `montara-pass-windows-arm64.exe` for ARM64. Choose **Install and start at sign-in** or **Install without automatic startup**. The native Windows dialog shows browsers found in standard locations. Setup registers the desktop preview ID for all four supported browsers, including browsers installed later. Use your normal user. The tray and shortcut integration use Windows PowerShell. Open **Montara Pass** from Start to relaunch the tray. The preview has no Authenticode signature. If blocked, build from reviewed source or contact your administrator.
+6. On Linux or macOS, enter only trusted extension IDs separated by spaces. Setup installs `%LOCALAPPDATA%\MontaraPass\montara-pass.exe` on Windows or `~/.local/bin/montara-pass` on Linux and macOS, replaces its host allowlist, applies the startup preference and starts the tray. Windows registers the manifest under the current user’s registry keys. Linux and macOS write manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
+
+### Windows preview upgrades
+
+The matching `montara-pass-chrome.zip` has a stable ID, `homhaaihiipdhiajfodojkenmincopfm`. The public manifest key gives the unpacked extension a consistent ID. It does not authenticate the downloaded code. Verify the release and approve only the code displayed in a trusted profile.
+
+If your old extension ID differs, keep that profile and extension installed until you have confirmed account access. Quit the old tray agent, install the new EXE, extract the matching ZIP to a **new folder** and load it unpacked. Sign in and pair again. The installer does not transfer the old extension's local settings or install the browser extension for you. Existing custom native host IDs are replaced. To retain custom IDs, use the installed binary's `install` command with the full list of trusted IDs.
 
 ## Pair and unlock
 
@@ -54,7 +60,7 @@ Tray mode checks the origin repository at launch and once a day. **Check for upd
 
 To uninstall, forget all profiles, disable start at login, quit and remove the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
 
-On Windows, after disabling login startup and quitting, remove the `com.montara.pass` key under each browser’s `HKCU\Software\<browser>\NativeMessagingHosts` and remove `%LOCALAPPDATA%\MontaraPass`. Browser paths are `Google\Chrome`, `Chromium`, `Microsoft\Edge` and `BraveSoftware\Brave-Browser`.
+On Windows, quit the tray agent and open **Settings → Apps → Installed apps → Montara Pass → Uninstall**. This keeps the web vault and browser extensions. For manual cleanup of an older preview, after disabling login startup and quitting, remove the `com.montara.pass` key under each browser’s `HKCU\Software\<browser>\NativeMessagingHosts` and remove `%LOCALAPPDATA%\MontaraPass`. Browser paths are `Google\Chrome`, `Chromium`, `Microsoft\Edge` and `BraveSoftware\Brave-Browser`.
 
 ## Security boundaries
 
@@ -64,7 +70,7 @@ The extension stores a random pairing capability in profile-local storage. The a
 
 ## Build and test
 
-Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.26.12 or newer and run
+Build the matching ZIP contents with `MONTARA_DESKTOP_PREVIEW=1 bun run build:extension` from the repository root. In this directory, use Go 1.26.12 or newer and run
 
 ```sh
 go test -race ./...
@@ -72,6 +78,7 @@ go test -race ./...
 python3 smoke.py
 # Linux with Bun workspace dependencies and OpenSSL
 python3 smoke_headless.py
+# Windows packaging reads the original PNGs from apps/extension/public/icons.
 GOOS=windows GOARCH=amd64 ./package.sh dist/windows
 GOOS=windows GOARCH=arm64 ./package.sh dist/windows
 GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64

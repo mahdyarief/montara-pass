@@ -2,8 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -20,20 +18,13 @@ func showWindowsError(caption string, err error) {
 	windows.MessageBox(0, message, title, windows.MB_ICONERROR)
 }
 
-func setup() (err error) {
-	defer func() { showWindowsError("Montara Pass Setup", err) }()
-	gui, err := windowsUI(nil)
-	if err != nil {
-		return err
+func init() {
+	platformCommand = func(args []string) error {
+		if len(args) == 1 && args[0] == "uninstall" {
+			return uninstall()
+		}
+		return errors.New("unknown Windows command")
 	}
-	out, err := gui.Output()
-	if err != nil {
-		return fmt.Errorf("cannot open setup in Windows PowerShell: %w", err)
-	}
-	if strings.TrimRight(string(out), "\r\n") == "" {
-		return nil // Cancelled.
-	}
-	return setupAgent(strings.Fields(string(out)))
 }
 
 var trayProcAttr *syscall.SysProcAttr
@@ -41,7 +32,7 @@ var trayProcAttr *syscall.SysProcAttr
 func prepareSetup() (string, error) {
 	if conn, err := connectAgent(); err == nil {
 		conn.Close()
-		return "", errors.New("quit the running Montara Pass agent before reinstalling")
+		return "", errors.New("quit the running Montara Pass agent from the notification area first")
 	}
 	return installedPath()
 }

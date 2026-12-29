@@ -33,7 +33,7 @@ func main() {
 var platformCommand func([]string) error
 
 func run(args []string) error {
-	if platformCommand != nil && len(args) > 0 && (args[0] == "daemon" || args[0] == "service" || args[0] == "vault" || args[0] == "--help") {
+	if platformCommand != nil && len(args) > 0 && ((runtime.GOOS == "windows" && args[0] == "uninstall") || args[0] == "daemon" || args[0] == "service" || args[0] == "vault" || args[0] == "--help") {
 		return platformCommand(args)
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "setup") {

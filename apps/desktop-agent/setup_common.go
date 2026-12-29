@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-func setupAgent(ids []string) error {
+func setupAgent(ids []string) error { return installAgent(ids, true) }
+func installAgent(ids []string, start bool) error {
 	if len(ids) == 0 {
 		return errors.New("enter a trusted extension ID")
 	}
@@ -43,7 +44,10 @@ func setupAgent(ids []string) error {
 	if out, err := exec.Command(binary, append([]string{"install"}, ids...)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("browser setup failed (%w) %s", err, out)
 	}
-	if err := autostart(true); err != nil {
+	if err := registerApplication(binary); err != nil {
+		return err
+	}
+	if err := autostart(start); err != nil {
 		return err
 	}
 	cmd := exec.Command(binary, "tray")

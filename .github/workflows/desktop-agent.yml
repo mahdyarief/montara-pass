@@ -60,6 +60,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
+      - run: go run ./cmd/winassets
       - run: go test ./...
       - run: go build -o montara-pass.exe -ldflags="-H windowsgui" .
       - run: python smoke_windows.py
+      - run: python smoke_setup.py

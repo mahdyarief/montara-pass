@@ -12,6 +12,7 @@ esac
 version=${BUILD_VERSION:-0}
 case "$version" in *[!0-9]*) exit 1 ;; esac
 if [ "$platform" = windows ]; then
+  GOOS=$(go env GOHOSTOS) GOARCH=$(go env GOHOSTARCH) go run ./cmd/winassets
   exe="$out/montara-pass-windows-$arch.exe"
   CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H windowsgui -X main.buildVersion=$version -X main.previewChannel=true" -o "$exe" .
   size=$(wc -c < "$exe")

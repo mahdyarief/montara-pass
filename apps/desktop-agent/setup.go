@@ -130,3 +130,5 @@ func autostart(enabled bool) error {
 	}
 	return setupWrite(path, strings.NewReader(startupEntry(runtime.GOOS, binary)), 0600)
 }
+
+func registerApplication(string) error { return nil }

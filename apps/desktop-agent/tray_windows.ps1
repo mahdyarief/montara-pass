@@ -6,16 +6,6 @@ Add-Type -AssemblyName System.Windows.Forms
 $writer = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $writer.AutoFlush = $true
 
-if ($env:MONTARA_MENU -eq 'null') {
-    $prompt = @'
-Install Montara Pass for this user and start it at login.
-Enter trusted Chromium extension IDs separated by spaces.
-This replaces the previous list.
-'@
-    $writer.WriteLine([Microsoft.VisualBasic.Interaction]::InputBox($prompt, 'Montara Pass Setup'))
-    return
-}
-
 $actions = ConvertFrom-Json -InputObject $env:MONTARA_MENU
 $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
 $title = 'Montara Pass'
@@ -60,7 +50,7 @@ try {
         $item.add_Click({ Invoke-TrayAction $this.Tag })
     }
     $icon.Text = $title
-    $icon.Icon = [System.Drawing.SystemIcons]::Shield
+    $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($env:MONTARA_EXE)
     $icon.ContextMenuStrip = $menu
     $icon.Visible = $true
     $timer.Start()
