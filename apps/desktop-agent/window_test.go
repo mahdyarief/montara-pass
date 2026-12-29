@@ -46,7 +46,7 @@ func TestDesktopFixture(t *testing.T) {
 	if !strings.HasPrefix(api, "https://127.0.0.1:") {
 		t.Skip("run via smoke_headless.py")
 	}
-	d := &headless{hub: newHub()}
+	d := &headless{hub: newHub(), device: testStore(t)}
 	call := func(q windowRequest) map[string]any {
 		t.Helper()
 		r := d.windowReply(q)
@@ -55,10 +55,17 @@ func TestDesktopFixture(t *testing.T) {
 		}
 		return r
 	}
-	login := windowRequest{Op: "unlock", API: api, Email: "demo@example.test", Password: "account", Code: "123456", Master: "test-master"}
+	login := windowRequest{Mode: "auto", Op: "unlock", API: api, Email: "demo@example.test", Password: "account", Code: "123456", Master: "test-master"}
 	if call(login)["unlocked"] != true {
 		t.Fatal("sign-in failed")
 	}
+	call(windowRequest{Op: "lock"})
+	d = &headless{hub: newHub(), device: d.device}
+	if err := d.restoreDevice(true); err != nil {
+		t.Fatal("auto restore", err)
+	}
+	call(windowRequest{Op: "lock"})
+	call(windowRequest{Op: "restore"})
 	rows := call(windowRequest{Op: "list"})["items"].([]json.RawMessage)
 	var q windowRequest
 	if len(rows) != 1 || json.Unmarshal(rows[0], &q) != nil || q.Name != "Example" {
@@ -80,7 +87,7 @@ func TestDesktopFixture(t *testing.T) {
 	if call(q)["item"].(map[string]any)["password"] != "changed" {
 		t.Fatal("round trip")
 	}
-	if call(windowRequest{Op: "logout"})["unlocked"] != false {
+	if call(windowRequest{Op: "logout"})["unlocked"] != false || d.device.mode() != "" {
 		t.Fatal("logout")
 	}
 }

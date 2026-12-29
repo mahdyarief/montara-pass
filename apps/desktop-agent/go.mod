@@ -4,6 +4,7 @@ go 1.26.12
 
 require (
 	github.com/Microsoft/go-winio v0.6.2
+	github.com/ebitengine/purego v0.10.1
 	github.com/rodrigocfd/windigo v0.2.7
 	github.com/tc-hib/winres v0.2.1
 	golang.org/x/crypto v0.60.0

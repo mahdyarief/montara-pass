@@ -6,9 +6,20 @@ Use the vault directly without installing a browser extension. This online previ
 2. Enter your trusted HTTPS API base URL without `/v1`. For optional browser pairing, enter the matching web app URL too. Check both addresses before entering any credentials.
 3. Enter your account email, account password and vault master password. Include your current authenticator or recovery code if two-step sign-in is enabled. The desktop client decrypts your vault locally.
 4. Search by name, use **Refresh** to sync, or create and edit logins, secure notes and authenticators. Login passwords can be generated and copied. Authenticator entries accept Base32 keys and TOTP URIs. Other item types are read-only in the editor. Owners can move items to trash. Restore in the web app.
-5. Closing the vault window or locking it clears the active desktop session and locks paired profiles. Use **Sign out** before closing to also request server sign-out. Re-enter credentials after locking, 15 minutes of inactivity or token expiry. No offline cache or remembered password. Clipboard history managers may retain copies.
+5. Closing the vault window or locking it clears the active desktop session and locks paired profiles. Use **Sign out** before closing to also request server sign-out. Manual mode requires credentials after locking, 15 minutes of inactivity or token expiry. There is no offline vault or saved account or master password in the graphical app. Clipboard history managers may retain copies.
 
 The optional extension adds browser autofill and site passkeys. The agent uses Chromium Native Messaging with a per-user Unix socket or Windows named pipe. There is no HTTP listener. The desktop window communicates over private pipes. Browser profiles never receive desktop UI commands.
+
+## Windows and macOS device settings
+
+Lock the desktop vault to reach **Device settings after sign-in**. Choose a mode before entering your credentials. Your choice takes effect after successful manual sign-in.
+
+- **Manual** is the default. Signing in this way removes a previous saved session.
+- **Remember this device** with automatic unlock restores the vault when the tray starts at OS login. Enable **Start at login** in the tray for this to happen. Starting the tray manually has the same effect. Use **Unlock saved vault** when the vault has locked or the desktop was opened directly.
+- **Require Windows Hello** or **Require Touch ID** verifies you at enrollment and each saved unlock. This mode never opens the vault automatically. Windows Hello can offer a PIN. Cancellation or an unavailable verifier leaves the vault locked. Sign in manually to switch modes.
+- **Lock** keeps the saved session. **Sign out** removes it and requests server sign-out. Use **Forget device** on the locked screen to remove saved access locally before uninstalling. A fresh sign-in may be required after session revocation, expiry, server key changes or OS key access changes.
+
+A random AES-GCM key protected by Windows DPAPI (current user) or the Mac login Keychain encrypts the refresh token, vault key and server binding. Montara Pass checks the selected verification policy before loading that key. This is an application check, not a hardware-bound biometric restriction on the underlying storage. Use only a private OS account. Processes with access to your OS account or Keychain may be able to recover saved data. Auto-unlock also makes an active session available to already-approved companion profiles. The Mac may request Keychain authorization, especially after updating an unsigned binary.
 
 ## Headless Linux over SSH
 

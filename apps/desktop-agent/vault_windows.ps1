@@ -65,6 +65,10 @@ $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]
     <Border Width="464" VerticalAlignment="Center" Margin="0,15" Padding="28,18,28,24" Background="White" CornerRadius="12">
      <StackPanel>
       <TextBlock Text="Unlock your vault" FontSize="24" FontWeight="SemiBold"/>
+      <DockPanel Name="Saved" Visibility="Collapsed" Margin="0,12,0,4">
+       <Button Name="Forget" Content="Forget device" DockPanel.Dock="Right"/>
+       <Button Name="Restore" Content="Unlock saved vault" Margin="0" Background="#08776E" Foreground="White"/>
+      </DockPanel>
       <Label Content="API base URL (HTTPS)"/><TextBox Name="Api"/>
       <Label Content="App URL (optional for browser pairing)"/><TextBox Name="App"/>
       <Label Content="Email"/><TextBox Name="Email"/>
@@ -79,6 +83,13 @@ $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]
        <Grid><PasswordBox Name="Master"/><TextBox Name="PlainMaster" Visibility="Collapsed"/></Grid>
       </DockPanel>
       <Label Content="Account OTP or recovery code (if required)"/><PasswordBox Name="Code"/>
+      <Label Content="Device settings after sign-in"/>
+      <ComboBox Name="DeviceMode" SelectedIndex="0" Padding="8,6">
+       <ComboBoxItem Content="Manual · forget any saved session" Tag=""/>
+       <ComboBoxItem Content="Remember this device · unlock at Windows sign-in" Tag="auto"/>
+       <ComboBoxItem Content="Remember this device · require Windows Hello" Tag="verify"/>
+      </ComboBox>
+      <TextBlock Foreground="#385468" TextWrapping="Wrap" Margin="0,6,0,0" Text="Use only on a private PC. Automatic unlock needs startup enabled. Windows Hello may offer a PIN."/>
       <Button Name="Unlock" Content="Unlock vault" IsDefault="True" Background="#08776E" Foreground="White" Margin="0,22,0,0"/>
      </StackPanel>
     </Border>
@@ -299,12 +310,16 @@ function Receive-Response($reply) {
         }
     }
     $window.IsEnabled = $true
+    Show-Control $ui.Saved ([bool]$reply.device)
+    $ui.Restore.Content = if ($reply.device -eq 'verify') { 'Use Windows Hello' } else { 'Unlock saved vault' }
     if (!$reply.unlocked) {
         if ($script:open -or $op -ne 'status') {
             Set-Locked
             Set-Message 'Vault locked'
         }
-        if ($op -eq 'logout') {
+        if ($op -eq 'forget-device' -and $reply.ok) { Set-Message 'Saved sign-in removed' }
+        if ($op -in 'logout','forget-device') {
+            $ui.DeviceMode.SelectedIndex = 0
             $ui.Email.Clear()
             $ui.Api.Clear()
             $ui.App.Clear()
@@ -362,8 +377,14 @@ foreach ($key in 'ItemName','User','Url','Notes','PlainSecret','PlainSeed') {
 }
 $ui.Secret.Add_PasswordChanged($changed)
 $ui.Seed.Add_PasswordChanged($changed)
+$ui.Restore.Add_Click({ Send-Request @{op='restore'} })
+$ui.Forget.Add_Click({
+    if ([Windows.MessageBox]::Show($window, 'Remove saved sign-in from this device?', 'Montara Pass', 'YesNo', 'Question', 'No') -eq 'Yes') {
+        Send-Request @{op='forget-device'}
+    }
+})
 $ui.Unlock.Add_Click({
-    Send-Request @{op='unlock'; api=$ui.Api.Text.Trim(); app=$ui.App.Text.Trim()
+    Send-Request @{op='unlock'; mode=[string]$ui.DeviceMode.SelectedItem.Tag; api=$ui.Api.Text.Trim(); app=$ui.App.Text.Trim()
         email=$ui.Email.Text.Trim(); password=(Read-Secret Account)
         master=(Read-Secret Master); code=$ui.Code.Password.Trim()}
 })

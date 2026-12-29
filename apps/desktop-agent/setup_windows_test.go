@@ -72,3 +72,19 @@ func TestWindowsVault(t *testing.T) {
 		t.Fatalf("desktop launch: %v %s", err, out)
 	}
 }
+
+func TestDPAPI(t *testing.T) {
+	key := []byte(strings.Repeat("x", 32))
+	b, err := dpapi(key, true)
+	if err != nil || string(b) == string(key) {
+		t.Fatal("DPAPI protect", err)
+	}
+	raw, err := dpapi(b, false)
+	if err != nil || string(raw) != string(key) {
+		t.Fatal("DPAPI recover", err)
+	}
+	b[0] ^= 1
+	if _, err = dpapi(b, false); err == nil {
+		t.Fatal("corrupt data accepted")
+	}
+}

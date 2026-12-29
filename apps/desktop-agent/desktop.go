@@ -10,6 +10,16 @@ import (
 // launcher sends a wakeup, never credentials or a vault operation.
 func desktopTray(h *hub, show bool) error {
 	d := &headless{hub: h}
+	if nativeDevice != nil {
+		d.device = nativeDevice(h.path)
+		if !show && d.device.mode() == "auto" {
+			// Only the startup tray restores automatically. Reopening a locked
+			// window always requires an explicit action.
+			if err := d.restoreDevice(true); err != nil {
+				log.Print("Saved sign-in unavailable; open the vault to sign in")
+			}
+		}
+	}
 	wake := make(chan struct{}, 1)
 	h.Lock()
 	h.launch = wake

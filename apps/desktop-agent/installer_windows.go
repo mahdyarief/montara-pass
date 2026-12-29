@@ -179,7 +179,7 @@ func uninstall() (err error) {
 	if err = autostart(false); err != nil {
 		return err
 	}
-	for _, p := range []string{manifest, filepath.Join(dir, "profiles.json"), path + ".previous", path + ".update-lock"} {
+	for _, p := range []string{manifest, filepath.Join(dir, "device.json"), filepath.Join(dir, "profiles.json"), path + ".previous", path + ".update-lock"} {
 		if e := os.Remove(p); e != nil && !os.IsNotExist(e) {
 			return e
 		}

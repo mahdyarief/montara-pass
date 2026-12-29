@@ -8,6 +8,7 @@ const { request, keys } = await createUserKeys('test-master')
 const login = await encryptNewItem(keys, { name: 'Example', password: 'old' }, 'login')
 let item = { ...login, type: 'login', role: 'owner', revision: 1 } as Item
 const ok = Response.json.bind(Response)
+let generation = 0
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -24,7 +25,11 @@ const server = Bun.serve({
       req.headers.get('X-TOTP-Token') === 'challenge' &&
       body.code === '123456'
     ) {
-      return ok({ access_token: 'test-access' })
+      return ok({ access_token: 'test-access', refresh_token: 'token-' + generation })
+    }
+    if (path === '/v1/auth/token/refresh' && body.refresh_token === 'token-' + generation) {
+      generation++
+      return ok({ access_token: 'test-access', refresh_token: 'token-' + generation })
     }
     if (req.headers.get('Authorization') !== 'Bearer test-access') return denied
     if (path === '/v1/keys') return ok({ data: { ...request, kdf: 'argon2id', user_id: 'test' } })

@@ -13,6 +13,7 @@ import (
 // Private child pipes only. Neither native messaging nor the CLI socket
 // accepts these requests. Never serialize a complete decrypted item.
 type windowRequest struct {
+	Mode                                                 string
 	Op, API, App, Email, Master, Code                    string
 	ID, Type, Name, Username, URL, Password, Notes, TOTP string
 	Revision                                             int
@@ -25,11 +26,12 @@ func (d *headless) windowReply(q windowRequest) map[string]any {
 	status, _ := d.dispatch(controlRequest{Op: "status"})
 	unlocked := status.Output == "unlocked"
 	if err != nil {
-		return map[string]any{"ok": false, "unlocked": unlocked, "error": err.Error()}
+		return map[string]any{"ok": false, "unlocked": unlocked, "error": err.Error(), "device": d.device.mode()}
 	}
 	if !unlocked {
 		q.response = map[string]any{}
 	}
+	q.response["device"] = d.device.mode()
 	q.response["ok"] = true
 	q.response["unlocked"] = unlocked
 	q.response["error"] = ""
@@ -39,13 +41,33 @@ func (d *headless) windowCommand(q *windowRequest) error {
 	switch q.Op {
 	case "status":
 		return nil
+	case "restore":
+		return d.restoreDevice(false)
+	case "forget-device":
+		return d.device.forget()
 	case "lock", "logout":
+		if q.Op == "logout" {
+			if err := d.device.forget(); err != nil {
+				_, _ = d.dispatch(controlRequest{Op: "logout"})
+				return err
+			}
+		}
 		_, err := d.dispatch(controlRequest{Op: q.Op})
 		return err
 	case "unlock":
 		status, _ := d.dispatch(controlRequest{Op: "status"})
 		if status.Output != "locked" {
 			return errors.New("lock the shared session in the tray first")
+		}
+		if q.Mode != "" {
+			if d.device == nil || !validMode(q.Mode) {
+				return errors.New("unsupported device unlock mode")
+			}
+			if q.Mode == "verify" {
+				if e := d.device.verify(); e != nil {
+					return e
+				}
+			}
 		}
 		s := &loginSession{API: strings.TrimRight(strings.TrimSpace(q.API), "/"), App: strings.TrimRight(strings.TrimSpace(q.App), "/")}
 		if s.App == "" {
@@ -66,7 +88,17 @@ func (d *headless) windowCommand(q *windowRequest) error {
 			return nil, errors.New("unsupported sign-in challenge")
 		})
 		if err == nil {
+			if q.Mode != "" {
+				err = d.device.enroll(q.Mode, s)
+			} else {
+				err = d.device.forget()
+			}
+		}
+		if err == nil {
 			err = d.activate(s, status.Epoch)
+			if err != nil && q.Mode != "" {
+				_ = d.device.forget()
+			}
 		}
 		if err != nil && s.Access != "" {
 			_ = s.signOut()

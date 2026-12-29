@@ -22,6 +22,8 @@ var expired = errors.New("session expired; unlock again")
 var itemID = regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
 
 type loginSession struct {
+	refresh                string
+	binding                [32]byte
 	API, App, User, Access string
 	Keys                   material
 }
@@ -84,8 +86,9 @@ func (s *loginSession) signIn(email string, readSecret func(string) ([]byte, err
 	}
 	ctx := context.Background()
 	var auth struct {
-		Access string `json:"access_token"`
-		OTP    string `json:"totp_token"`
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+		OTP     string `json:"totp_token"`
 	}
 	err = s.request(ctx, "POST", "auth/email-password/sign-in", map[string]string{"email": email, "password": string(pass)}, &auth, "")
 	clear(pass)
@@ -111,6 +114,7 @@ func (s *loginSession) signIn(email string, readSecret func(string) ([]byte, err
 		return errors.New("sign-in incomplete")
 	}
 	s.Access = auth.Access
+	s.refresh = auth.Refresh
 	var res struct{ Data keySet }
 	if err = s.request(ctx, "GET", "keys", nil, &res, ""); err != nil {
 		return err
@@ -124,6 +128,7 @@ func (s *loginSession) signIn(email string, readSecret func(string) ([]byte, err
 	}
 	defer clear(master)
 	s.User = res.Data.User
+	s.binding = sha256.Sum256(res.Data.Vault)
 	s.Keys, err = res.Data.unlock(master)
 	return err
 }

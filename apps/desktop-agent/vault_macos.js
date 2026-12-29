@@ -52,6 +52,12 @@ function run() {
       const line = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(reply, $.NSUTF8StringEncoding))
       if (!line || !line.endsWith('\n')) continue
       const response = JSON.parse(line)
+      restore.hidden = forget.hidden = !response.device
+      restore.title = response.device === 'verify' ? 'Use Touch ID' : 'Unlock saved vault'
+      if (body.op === 'logout' || body.op === 'forget-device') {
+        device.selectItemAtIndex(0)
+        if (response.ok) message.stringValue = 'Saved sign-in removed.'
+      }
       if (response.unlocked !== unlocked) {
         unlocked = response.unlocked
         showSession()
@@ -189,8 +195,29 @@ function run() {
   const message = label(root, '', 24, 11, 812)
   message.textColor = $.NSColor.labelColor
   const signIn = add(root, $.NSView, 210, 42, 440, 580)
-  label(signIn, 'Montara Pass', 10, 521, 420, 28)
-  label(signIn, 'Sign in to unlock your vault', 10, 490, 420)
+  label(signIn, 'Montara Pass', 10, 540, 420, 26)
+  const restore = button(signIn, 'Unlock saved vault', 6, 499, 236, () =>
+    request({ op: 'restore' })
+  )
+  const forget = button(signIn, 'Forget device', 242, 499, 192, () => {
+    const alert = $.NSAlert.alloc.init
+    alert.messageText = 'Remove saved sign-in from this device?'
+    alert.addButtonWithTitle('Cancel')
+    alert.addButtonWithTitle('Forget device')
+    if (alert.runModal === $.NSAlertSecondButtonReturn) request({ op: 'forget-device' })
+  })
+  restore.hidden = forget.hidden = true
+  label(signIn, 'Device settings after sign-in', 10, 87, 420)
+  const device = $.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(6, 55, 428, 30), false)
+  signIn.addSubview(device)
+  for (const title of [
+    'Manual · forget any saved session',
+    'Remember this device · unlock at Mac login',
+    'Remember this device · require Touch ID',
+  ])
+    device.addItemWithTitle(title)
+  device.selectItemAtIndex(0)
+  label(signIn, 'Private Macs only. Auto-unlock needs start at login.', 10, 36, 420, 11)
   const credentials = {}
   ;[
     ['api', 'API base URL (HTTPS)'],
@@ -200,7 +227,7 @@ function run() {
     ['master', 'Vault master password'],
     ['code', 'Account OTP or recovery code (optional)'],
   ].forEach(([key, caption], i) => {
-    const y = 428 - i * 68
+    const y = 444 - i * 66
     label(signIn, caption, 10, y + 28, 420)
     if (i >= 3) credentials[key] = secret(signIn, 10, y, 420)
     else {
@@ -216,8 +243,8 @@ function run() {
   function clearCredentials() {
     Object.keys(credentials).forEach((key) => credentials[key].set('', true))
   }
-  const unlock = button(signIn, 'Unlock vault', 8, 28, 424, () => {
-    const body = { op: 'unlock' }
+  const unlock = button(signIn, 'Unlock vault', 8, 0, 424, () => {
+    const body = { op: 'unlock', mode: ['', 'auto', 'verify'][device.indexOfSelectedItem] }
     Object.keys(credentials).forEach((key) => {
       body[key] = credentials[key].get()
     })

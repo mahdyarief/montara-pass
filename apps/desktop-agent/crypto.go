@@ -69,6 +69,9 @@ func (k keySet) unlock(password []byte) (material, error) {
 	if err != nil {
 		return material{}, errors.New("incorrect master password or invalid vault")
 	}
+	return k.openWithVault(vault)
+}
+func (k keySet) openWithVault(vault []byte) (material, error) {
 	private, err := unseal(vault, k.Private, "montara-pass:private-key:v2")
 	if err != nil {
 		private, err = unseal(vault, k.Private, "")
