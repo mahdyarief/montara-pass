@@ -76,6 +76,7 @@ func (home fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error
 func TestSignedUpdate(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("LOCALAPPDATA", home)
 	t.Setenv("PATH", home+":/usr/bin:/bin")
 	write := func(path string, b []byte) {
 		t.Helper()
@@ -89,11 +90,16 @@ func TestSignedUpdate(t *testing.T) {
 	if _, err := releaseData(context.Background(), 2, releaseAPI); err == nil {
 		t.Fatal("size cap ignored")
 	}
-	if err := os.MkdirAll(filepath.Join(home, ".local", "bin"), 0700); err != nil {
+	path, e := installedPath()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(home, ".local", "bin", "montara-pass")
-	write(".local/bin/montara-pass", []byte("old"))
+	if e = os.WriteFile(path, []byte("old"), 0700); e != nil {
+		t.Fatal(e)
+	}
 	old, v, ch := runningAgent, buildVersion, previewChannel
 	defer func() { runningAgent, buildVersion, previewChannel = old, v, ch }()
 	var err error
@@ -110,8 +116,13 @@ func TestSignedUpdate(t *testing.T) {
 		t.Fatalf("stable: %s %v", msg, err)
 	}
 	previewChannel = "true"
-	name := "montara-pass-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
+	name := releaseAsset()
 	good := updateFixture(t, "montara-pass", tar.TypeReg)
+	expected := "new"
+	if runtime.GOOS == "windows" {
+		expected = "MZnew"
+		good = []byte(expected)
+	}
 	sign := func(tag string, archive []byte) {
 		sums := fmt.Sprintf("%x  %s\n", sha256.Sum256(archive), name)
 		write("SHA256SUMS", []byte(sums))
@@ -143,10 +154,10 @@ func TestSignedUpdate(t *testing.T) {
 	if _, err := checkSignedUpdate(pub); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(path); err != nil || string(b) != "new" {
+	if b, err := os.ReadFile(path); err != nil || string(b) != expected {
 		t.Fatal("missing update")
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0700 || os.SameFile(runningAgent, info) {
+	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) || os.SameFile(runningAgent, info) {
 		t.Fatal("expected new executable")
 	}
 	if _, err := checkSignedUpdate(pub); err == nil {

@@ -2,21 +2,15 @@ package main
 
 import (
 	"bufio"
-	_ "embed"
+
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
-	"runtime"
+
 	"strings"
 )
-
-//go:embed tray_linux.py
-var gtkTray string
-
-//go:embed tray_mac.js
-var macTray string
 
 type trayAction struct {
 	Label, Command, Prompt string
@@ -66,18 +60,7 @@ func trayRequest(action trayAction, input string) (string, error) {
 	return action.Command, nil
 }
 
-func runTray(command func(string) string) error {
-	menu := trayMenu(runtime.GOOS)
-	config, err := json.Marshal(menu)
-	if err != nil {
-		return err
-	}
-	var gui *exec.Cmd
-	if runtime.GOOS == "darwin" {
-		gui = exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", macTray, string(config))
-	} else {
-		gui = exec.Command("/usr/bin/python3", "-I", "-c", gtkTray, string(config))
-	}
+func handleTray(gui *exec.Cmd, menu []trayAction, command func(string) string) error {
 	gui.Stderr = os.Stderr
 	in, err := gui.StdinPipe()
 	if err != nil {

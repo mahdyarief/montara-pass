@@ -11,6 +11,7 @@ import (
 
 func TestPersistedPair(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	load := func() *hub {
 		h, err := openHub()

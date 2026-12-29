@@ -12,58 +12,22 @@ import (
 	"log"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
 const name = "com.montara.pass"
 
+var parentWindow = regexp.MustCompile("^--parent-window=[0-9]+$")
 var origin = regexp.MustCompile("^chrome-extension://[a-p]{32}/$")
 
 func main() {
-	syscall.Umask(0077)
+	restrictFiles()
 	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
-}
-
-// Finder-launched browsers and shells may have different temporary
-// directories. Use a stable short path within the macOS user's home.
-func socketPath(platform string) (string, error) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if platform == "darwin" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		if !filepath.IsAbs(home) {
-			return "", errors.New("need an absolute home path")
-		}
-		dir = filepath.Join(home, ".montara-pass")
-		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
-			return "", err
-		}
-	}
-	info, err := os.Lstat(dir)
-	if err != nil || !filepath.IsAbs(dir) || !info.IsDir() || info.Mode().Perm()&0077 != 0 || int(info.Sys().(*syscall.Stat_t).Uid) != os.Getuid() {
-		return "", errors.New("need a private runtime directory owned by this user")
-	}
-	path := filepath.Join(dir, name+".sock")
-	if platform == "darwin" && len(path) >= 104 {
-		return "", errors.New("home path too long for the macOS agent socket")
-	}
-	return path, nil
-}
-
-func browsers(platform string) []string {
-	if platform == "darwin" {
-		return []string{"Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge"}
-	}
-	return []string{"google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"}
 }
 
 func run(args []string) error {
@@ -73,17 +37,16 @@ func run(args []string) error {
 	if len(args) >= 2 && args[0] == "install" {
 		return install(args[1:])
 	}
+	if runtime.GOOS == "windows" && len(args) == 2 && origin.MatchString(args[0]) && parentWindow.MatchString(args[1]) {
+		args = args[:1]
+	}
 	if len(args) != 1 || (args[0] != "serve" && args[0] != "tray" && !origin.MatchString(args[0])) {
 		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | setup | tray | serve")
 	}
-	path, err := socketPath(runtime.GOOS)
-	if err != nil {
-		return err
-	}
 	if args[0] == "serve" || args[0] == "tray" {
-		return serve(path, args[0] == "tray")
+		return serve(args[0] == "tray")
 	}
-	conn, err := net.Dial("unix", path)
+	conn, err := connectAgent()
 	if err != nil {
 		return err
 	}
@@ -121,48 +84,19 @@ func install(ids []string) error {
 	if err != nil {
 		return err
 	}
-	config, err := os.UserConfigDir()
-	if err != nil {
-		return err
-	}
 	body, err := json.MarshalIndent(map[string]any{"name": name, "description": "Montara Pass Desktop Agent", "type": "stdio", "path": exe, "allowed_origins": origins}, "", "  ")
 	if err != nil {
 		return err
 	}
-	for _, browser := range browsers(runtime.GOOS) {
-		dir := filepath.Join(config, browser, "NativeMessagingHosts")
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return err
-		}
-		path := filepath.Join(dir, name+".json")
-		if err := os.WriteFile(path, body, 0600); err != nil {
-			return err
-		}
-		fmt.Println(path)
-	}
-	return nil
+	return registerHost(body)
 }
 
-func serve(path string, tray bool) error {
-	// Serialize startup before removing a stale socket left by a crash.
-	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+func serve(tray bool) error {
+	l, closeAgent, err := listenAgent()
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		return errors.New("agent already running")
-	}
-	if info, e := os.Lstat(path); e == nil && info.Mode()&os.ModeSocket != 0 {
-		if err := os.Remove(path); err != nil {
-			return err
-		}
-	}
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		return err
-	}
-	defer l.Close()
+	defer closeAgent()
 	h, err := openHub()
 	if err != nil {
 		return err

@@ -25,16 +25,16 @@ type trust struct {
 }
 
 func openHub() (*hub, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := agentConfig()
 	if err != nil {
 		return nil, err
 	}
-	dir = filepath.Join(dir, name)
+
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
 	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || !privateConfig(info) {
 		return nil, errors.New("need a private agent configuration directory")
 	}
 	h := newHub()

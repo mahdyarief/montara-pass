@@ -22,3 +22,23 @@ jobs:
       - run: go test -race ./...
       - run: ./package.sh
       - run: python3 smoke.py
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: '0'
+    defaults:
+      run:
+        working-directory: apps/desktop-agent
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: go test ./...
+      - run: go build -o montara-pass.exe -ldflags="-H windowsgui" .
+      - run: python smoke_windows.py

@@ -18,7 +18,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -105,20 +104,19 @@ func checkSignedUpdate(key ed25519.PublicKey) (string, error) {
 	if version == 0 {
 		return "", errors.New("updates require a versioned release build")
 	}
-	home, err := os.UserHomeDir()
+	path, err := installedPath()
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(home, ".local", "bin", "montara-pass")
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path+".update-lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
-	if err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = lockFile(file); err != nil {
 		return "", errors.New("update already in progress")
 	}
-	if info, err := file.Stat(); err != nil || runningAgent == nil || !os.SameFile(runningAgent, info) {
+	if info, err := os.Stat(path); err != nil || runningAgent == nil || !os.SameFile(runningAgent, info) {
 		return "", errors.New("start the installed agent before checking for updates")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -156,7 +154,7 @@ func checkSignedUpdate(key ed25519.PublicKey) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name := "montara-pass-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
+	name := releaseAsset()
 	digest, err := signedDigest(key, tag, name, sums, sig)
 	if err != nil {
 		return "", err
@@ -191,27 +189,44 @@ func signedDigest(key ed25519.PublicKey, tag, name string, sums, sig []byte) (st
 	return digest, nil
 }
 
+func releaseAsset() string {
+	ext := ".tar.gz"
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	return "montara-pass-" + runtime.GOOS + "-" + runtime.GOARCH + ext
+}
+
 func replaceAgent(path string, original os.FileInfo, archive []byte, digest string) error {
 	if fmt.Sprintf("%x", sha256.Sum256(archive)) != digest {
 		return errors.New("release checksum mismatch")
 	}
-	gz, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
-		return err
-	}
-	defer gz.Close()
-	// The binary is the first member. Never extract installer wrappers or links.
-	tr := tar.NewReader(io.LimitReader(gz, updateLimit+65536))
-	header, err := tr.Next()
-	if err != nil || header.Name != "montara-pass" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size >= updateLimit {
-		return errors.New("invalid agent archive")
+	var payload io.Reader = bytes.NewReader(archive)
+	size := int64(len(archive))
+	if runtime.GOOS == "windows" {
+		if !bytes.HasPrefix(archive, []byte("MZ")) || size >= updateLimit {
+			return errors.New("invalid Windows agent")
+		}
+	} else {
+		gz, err := gzip.NewReader(bytes.NewReader(archive))
+		if err != nil {
+			return err
+		}
+		defer gz.Close()
+		// The binary is the first member. Never extract installer wrappers or links.
+		tr := tar.NewReader(io.LimitReader(gz, updateLimit+65536))
+		header, err := tr.Next()
+		if err != nil || header.Name != "montara-pass" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size >= updateLimit {
+			return errors.New("invalid agent archive")
+		}
+		payload, size = tr, header.Size
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".montara-pass-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err = io.CopyN(tmp, tr, header.Size); err == nil {
+	if _, err = io.CopyN(tmp, payload, size); err == nil {
 		err = tmp.Chmod(0700)
 	}
 	if err == nil {
@@ -227,6 +242,18 @@ func replaceAgent(path string, original os.FileInfo, archive []byte, digest stri
 	info, err := os.Lstat(path)
 	if err != nil || !os.SameFile(original, info) {
 		return errors.New("installed agent changed during update")
+	}
+	if runtime.GOOS == "windows" {
+		// Windows allows moving a running image but may reject replacing it.
+		backup := path + ".previous"
+		if err = os.Rename(path, backup); err != nil {
+			return err
+		}
+		if err = os.Rename(tmp.Name(), path); err != nil {
+			return errors.Join(err, os.Rename(backup, path))
+		}
+		_ = os.Remove(backup)
+		return nil
 	}
 	return os.Rename(tmp.Name(), path)
 }

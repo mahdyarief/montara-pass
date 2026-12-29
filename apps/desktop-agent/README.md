@@ -1,14 +1,15 @@
-# Desktop agent for macOS and Linux
+# Desktop agent for Windows, macOS and Linux
 
-Sign in once in a primary Chromium profile. Connect companion profiles on the same desktop to use the unlocked vault without entering the account password in each. The agent uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a per-user Unix socket. It has no HTTP listener.
+Sign in once in a primary Chromium profile. Connect companion profiles on the same desktop to use the unlocked vault without entering the account password in each. The agent uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a per-user Unix socket or a local Windows named pipe. It has no HTTP listener.
 
 ## Install
 
-1. Download the desktop archive for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract both archives into separate folders. Keep the extension folder in a stable location.
+1. Download the desktop package for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract any archives into separate folders. Keep the extension folder in a stable location.
 2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. Copy the extension IDs from those pages.
 3. Quit any previous agent. On Linux, run `./Montara-Pass-Setup.sh` in the extracted agent directory. The tray and installer use system Python 3, PyGObject and GTK 3. Ayatana AppIndicator is optional. A control window opens on desktops without a tray host.
 4. On macOS open `Montara-Pass-Setup.app` instead. Use `darwin-arm64` for Apple Silicon or `darwin-amd64` for Intel. The menu bar item reads **MP**. These preview packages have no Apple Developer ID signature or notarization. If macOS blocks the preview, build locally from reviewed source.
-5. Enter only trusted extension IDs, separated by spaces. Setup installs `~/.local/bin/montara-pass`, replaces its host allowlist, enables start at user login and starts the tray. It writes manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
+5. On Windows, double-click `montara-pass-windows-amd64.exe` for x64 or `montara-pass-windows-arm64.exe` for ARM64. Setup and tray use Windows PowerShell and WinForms. Install as your normal user. The preview has no Authenticode signature. If blocked, build from reviewed source or contact your administrator.
+6. Enter only trusted extension IDs, separated by spaces. Setup installs `%LOCALAPPDATA%\MontaraPass\montara-pass.exe` on Windows or `~/.local/bin/montara-pass` on Linux and macOS, replaces its host allowlist, enables start at user login and starts the tray. Windows registers the manifest under the current user’s registry keys. Linux and macOS write manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
 
 ## Pair and unlock
 
@@ -25,11 +26,13 @@ Tray mode checks the origin repository at launch and once a day. **Check for upd
 
 To uninstall, forget all profiles, disable start at login, quit and remove the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
 
+On Windows, after disabling login startup and quitting, remove the `com.montara.pass` key under each browser’s `HKCU\Software\<browser>\NativeMessagingHosts` and remove `%LOCALAPPDATA%\MontaraPass`. Browser paths are `Google\Chrome`, `Chromium`, `Microsoft\Edge` and `BraveSoftware\Brave-Browser`.
+
 ## Security boundaries
 
 Approve only profiles you trust with the entire account. Each approved companion receives the full unlocked key material and a short-lived bearer token. A compromised client can retain copies. Revocation closes the connection and clears cooperating clients. It cannot recall an exported token or key. Sign out on the server if compromise is suspected. The primary refresh token stays in its original profile.
 
-The extension stores a random pairing capability in profile-local storage. The agent persists its digest bound to the extension ID, server and account scope, and the passkey preference. Vault material and companion access tokens stay in memory, subject to OS swap and dumps. Other processes running as the same OS user are inside the trust boundary. Linux requires a private XDG_RUNTIME_DIR. macOS uses a private ~/.montara-pass socket directory.
+The extension stores a random pairing capability in profile-local storage. The agent persists its digest bound to the extension ID, server and account scope, and the passkey preference. Vault material and companion access tokens stay in memory, subject to OS swap and dumps. Other processes running as the same OS user are inside the trust boundary. Windows scopes the pipe name to the user SID and login session and checks the pipe owner. Linux requires a private XDG_RUNTIME_DIR. macOS uses a private ~/.montara-pass socket directory.
 
 ## Build and test
 
@@ -39,6 +42,8 @@ Build the extension with `bun run build:extension` from the repository root. In 
 go test -race ./...
 ./package.sh
 python3 smoke.py
+GOOS=windows GOARCH=amd64 ./package.sh dist/windows
+GOOS=windows GOARCH=arm64 ./package.sh dist/windows
 GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64
 GOOS=darwin GOARCH=amd64 ./package.sh dist/amd64
 ```
