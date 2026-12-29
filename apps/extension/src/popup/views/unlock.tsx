@@ -55,11 +55,12 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut, onSettings }: 
     onUnlocked(await importVaultMaterial(material))
   }
 
-  const unlockPasskey = async () => {
+  const touch = new URLSearchParams(window.location.search).get('touch') === '1'
+  const unlockPasskey = async (platform = false) => {
     setError('')
     setPasskeyBusy(true)
     try {
-      await open(await unlockWithPasskey(userKeys, passkeys))
+      await open(await unlockWithPasskey(userKeys, passkeys, platform))
     } catch (err) {
       if (passkeyCancelled(err)) return
       setError(
@@ -129,6 +130,22 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut, onSettings }: 
           className="auth-submit"
         />
       </form.AppForm>
+      {touch &&
+        (passkeys.length ? (
+          <button
+            type="button"
+            className="secondary auth-submit"
+            disabled={passkeyBusy}
+            onClick={() => void unlockPasskey(true)}
+          >
+            <FingerprintIcon />
+            Unlock with Touch ID or Mac passkey
+          </button>
+        ) : (
+          <p className="muted auth-note">
+            Touch ID needs a passkey set up for vault unlock on this Mac.
+          </p>
+        ))}
       {passkeys.length > 0 && (
         <button
           type="button"

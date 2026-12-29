@@ -67,24 +67,40 @@ func browsers(platform string) []string {
 }
 
 func run(args []string) error {
+	if len(args) == 0 || (len(args) == 1 && args[0] == "setup") {
+		return setup()
+	}
 	if len(args) >= 2 && args[0] == "install" {
 		return install(args[1:])
 	}
-	if len(args) != 1 || (args[0] != "serve" && !origin.MatchString(args[0])) {
-		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | serve")
+	if len(args) != 1 || (args[0] != "serve" && args[0] != "tray" && !origin.MatchString(args[0])) {
+		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | setup | tray | serve")
 	}
 	path, err := socketPath(runtime.GOOS)
 	if err != nil {
 		return err
 	}
-	if args[0] == "serve" {
-		return serve(path)
+	if args[0] == "serve" || args[0] == "tray" {
+		return serve(path, args[0] == "tray")
 	}
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	// Bind the persisted approval to the browser-supplied extension origin.
+	hello, err := read(os.Stdin)
+	if err != nil {
+		return err
+	}
+	hello.Origin = args[0]
+	if err = write(conn, hello); err != nil {
+		return err
+	}
+	// The handshake uses a bounded write. The bridge may be idle for hours.
+	if err := conn.SetWriteDeadline(time.Time{}); err != nil {
+		return err
+	}
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(conn, os.Stdin); done <- struct{}{} }()
 	go func() { io.Copy(os.Stdout, conn); done <- struct{}{} }()
@@ -127,7 +143,7 @@ func install(ids []string) error {
 	return nil
 }
 
-func serve(path string) error {
+func serve(path string, tray bool) error {
 	// Serialize startup before removing a stale socket left by a crash.
 	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -147,7 +163,10 @@ func serve(path string) error {
 		return err
 	}
 	defer l.Close()
-	h := newHub()
+	h, err := openHub()
+	if err != nil {
+		return err
+	}
 	go func() {
 		for {
 			c, e := l.Accept()
@@ -162,6 +181,19 @@ func serve(path string) error {
 			h.expire()
 		}
 	}()
+	if tray {
+		if releaseNumber(buildVersion) > 0 {
+			go func() {
+				for {
+					if _, err := checkUpdate(); err != nil {
+						log.Print(err)
+					}
+					time.Sleep(24 * time.Hour)
+				}
+			}()
+		}
+		return runTray(h.control)
+	}
 	fmt.Println("Enter the code shown in a trusted extension to approve it. Commands: list, lock, revoke CODE, quit")
 	s := bufio.NewScanner(os.Stdin)
 	for s.Scan() {
@@ -169,7 +201,7 @@ func serve(path string) error {
 		if cmd == "quit" {
 			break
 		}
-		fmt.Println(h.command(cmd))
+		fmt.Println(h.control(cmd))
 	}
 	return s.Err()
 }
@@ -202,4 +234,22 @@ func write(c net.Conn, m message) error {
 	}
 	_, err = c.Write(data)
 	return err
+}
+
+func (h *hub) control(cmd string) string {
+	switch cmd {
+	case "autostart on", "autostart off":
+		if err := autostart(cmd == "autostart on"); err != nil {
+			return err.Error()
+		}
+		return "Start at login: " + strings.TrimPrefix(cmd, "autostart ")
+	case "update":
+		msg, err := checkUpdate()
+		if err != nil {
+			return err.Error()
+		}
+		return msg
+	default:
+		return h.command(cmd)
+	}
 }

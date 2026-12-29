@@ -1,40 +1,46 @@
 # Desktop agent for macOS and Linux
 
-Unlock once across approved Chromium profiles signed into the same Montara Pass account and server. The agent runs in a terminal. It uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a Unix socket. It has no HTTP listener, GUI runtime or external Go dependencies.
+Sign in once in a primary Chromium profile. Connect companion profiles on the same desktop to use the unlocked vault without entering the account password in each. The agent uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a per-user Unix socket. It has no HTTP listener.
 
-## Setup
+## Install
 
-1. From the repository root, build the extension with `bun run build:extension`. Load `apps/extension/dist/chrome` in each profile and sign in separately. Find each extension ID on the browser's extensions page. Only allow IDs you trust.
-2. From this directory run the following as your regular desktop user. Replace EXTENSION_ID with the actual ID. For multiple IDs pass them all in one command, separated by spaces.
+1. Download the desktop archive for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract both archives into separate folders. Keep the extension folder in a stable location.
+2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. Copy the extension IDs from those pages.
+3. Quit any previous agent. On Linux, run `./Montara-Pass-Setup.sh` in the extracted agent directory. The tray and installer use system Python 3, PyGObject and GTK 3. Ayatana AppIndicator is optional. A control window opens on desktops without a tray host.
+4. On macOS open `Montara-Pass-Setup.app` instead. Use `darwin-arm64` for Apple Silicon or `darwin-amd64` for Intel. The menu bar item reads **MP**. These preview packages have no Apple Developer ID signature or notarization. If macOS blocks the preview, build locally from reviewed source.
+5. Enter only trusted extension IDs, separated by spaces. Setup installs `~/.local/bin/montara-pass`, replaces its host allowlist, enables start at user login and starts the tray. It writes manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
 
-   ```sh
-   ./package.sh
-   mkdir -p ~/.local/bin
-   install -m 755 dist/montara-pass ~/.local/bin/montara-pass
-   ~/.local/bin/montara-pass install EXTENSION_ID
-   ~/.local/bin/montara-pass serve
-   ```
+## Pair and unlock
 
-   The package script requires Go 1.23 or newer. It checks that both the binary and its compressed archive are under 20,000,000 bytes. If using an extracted release binary, skip the build and install that binary at the same path.
+- Configure the same API and app URLs in every profile. For a self-hosted vault, change the server before signing in. Sign in only in the primary profile.
+- Open **Settings → Security → Desktop agent → Connect** in that profile. Allow native messaging. Choose **Approve profile** from the tray and enter the code displayed in the extension within two minutes.
+- In a signed-out companion, choose **Desktop agent & server settings**, then **Connect**. Approve its code separately. Only the primary profile can supply a login. The agent supports one account at a time.
+- Unlock the primary vault in the browser or choose **Unlock in browser** from the tray. On Mac, **Prefer Touch ID passkey** offers a platform passkey button in the tab opened by the tray. Enroll a vault-unlocking passkey with PRF support first. The browser and OS control verification and may offer other local methods. No fingerprint data goes to the agent.
+- Approvals survive restart. Reconnection may take up to a minute. After restart, unlock the primary profile again. **Lock all profiles**, manual vault lock, primary disconnect, revocation, agent shutdown or 15 minutes of inactivity lock the group. Closing an idle companion browser leaves the primary connected.
+- **Revoke profile** takes the code shown in that profile. **List approved profiles** includes offline codes. **Forget all profiles** clears trust before switching accounts. Revoke from the tray if a browser is lost or disconnected offline.
 
-   On a Mac, build locally for the current CPU or select `darwin-arm64` for Apple Silicon and `darwin-amd64` for Intel. Packages have no Apple Developer ID signature or notarization. The installer uses the browser directories under `~/Library/Application Support`. To cross-build both archives in separate directories, run
+## Updates and removal
 
-   ```sh
-   GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64
-   GOOS=darwin GOARCH=amd64 ./package.sh dist/amd64
-   ```
+Tray mode checks the origin repository at launch and once a day. **Check for updates** runs the same check manually. Updates fetch public releases from `mahdyarief/montara-pass` over HTTPS without a GitHub token. The agent verifies a version-bound Ed25519 signature and the package hash before replacing its own executable. Restart it to use the new version. Preview builds accept signed previews. Update the unpacked extension manually from the matching ZIP and reload it in the browser.
 
-3. Open **Settings → Security → Desktop agent → Connect** in each profile. From the locked screen use **Desktop agent settings**. Allow the native messaging permission. Enter the displayed code in the agent terminal within two minutes. Approval shares the currently unlocked vault immediately. If locked, unlock in any approved profile using the usual methods.
-4. Keep the terminal running. Use `list` to see active codes, `lock` to lock all, `revoke CODE` to disconnect a profile or `quit` to stop. Disconnecting an approved profile locks the group. Each new connection needs approval.
+To uninstall, forget all profiles, disable start at login, quit and remove the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
 
-The installer writes the host manifest to the default macOS or Linux config directories for Google Chrome, Chromium, Brave and Microsoft Edge. It prints the paths. Custom user data directories need the same manifest in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access. To remove, quit and delete the printed manifest files and the installed binary.
+## Security boundaries
 
-## Trust boundary
+Approve only profiles you trust with the entire account. Each approved companion receives the full unlocked key material and a short-lived bearer token. A compromised client can retain copies. Revocation closes the connection and clears cooperating clients. It cannot recall an exported token or key. Sign out on the server if compromise is suspected. The primary refresh token stays in its original profile.
 
-Use only with trusted profiles and a trusted OS account. An approved profile receives the full unlocked key material, including the private key. A compromised profile could retain a copy even after revocation. The host keeps the active session in process memory and does not persist keys or approvals. The OS may still swap memory or collect dumps. Linux requires a private user-owned XDG_RUNTIME_DIR. On macOS, the console and browser bridge share a private ~/.montara-pass directory under the same user account. Local processes running as that user are inside the trust boundary.
+The extension stores a random pairing capability in profile-local storage. The agent persists its digest bound to the extension ID, server and account scope, and the passkey preference. Vault material and companion access tokens stay in memory, subject to OS swap and dumps. Other processes running as the same OS user are inside the trust boundary. Linux requires a private XDG_RUNTIME_DIR. macOS uses a private ~/.montara-pass socket directory.
 
-The extension checks the API and web addresses, account subject and vault public key. Passwords, login tokens and passkey assertions stay with each profile. Activity extends the shared 15-minute deadline. Passive reads do not. Restarting the agent requires reconnecting. Firefox continues to operate independently.
+## Build and test
 
-## Verification
+Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.23 or newer and run
 
-Run `go test -race ./...`, `./package.sh` and `python3 smoke.py` here. In two disposable browser profiles, confirm a pending profile stays locked, approve both, unlock one and verify autofill availability in the other. Lock either profile, check both, then repeat with terminal lock, revocation and agent termination. Test another account separately and verify the console rejects joining the first group.
+```sh
+go test -race ./...
+./package.sh
+python3 smoke.py
+GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64
+GOOS=darwin GOARCH=amd64 ./package.sh dist/amd64
+```
+
+Packaging enforces a 20,000,000-byte ceiling for each archive and binary. Local builds without a positive BUILD_VERSION skip automatic updates. For terminal-only operation, install the binary and run `montara-pass install EXTENSION_ID` then `montara-pass serve`. Enter pairing codes directly or use `list`, `lock`, `unlock`, `revoke CODE`, `forget all` or `quit`.

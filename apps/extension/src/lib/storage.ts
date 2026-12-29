@@ -34,7 +34,18 @@ export async function saveSettings(settings: Settings): Promise<void> {
 
 export async function getTokens(): Promise<Tokens | null> {
   const stored = await chrome.storage.local.get(TOKENS_KEY)
-  return (stored[TOKENS_KEY] as Tokens | undefined) ?? null
+  const local = stored[TOKENS_KEY] as Tokens | undefined
+  if (local) return local
+  if (!import.meta.env.CHROME) return null
+  // A companion profile borrows only the short-lived access token. Its
+  // lifetime cannot outlive the unlocked vault or the configured origin.
+  const vault = (await chrome.storage.session.get('vault')).vault as
+    | { expiresAt: number; guestAccess?: string; server?: string }
+    | undefined
+  if (!vault?.guestAccess || !(vault.expiresAt > Date.now())) return null
+  const { apiUrl, appUrl } = await getSettings()
+  if (vault.server !== JSON.stringify([apiUrl, appUrl])) return null
+  return { accessToken: vault.guestAccess, refreshToken: '' }
 }
 
 export async function saveTokens(tokens: Tokens): Promise<void> {

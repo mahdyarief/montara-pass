@@ -33,9 +33,9 @@ export default function Desktop() {
       else {
         if (!(await chrome.permissions.request({ permissions: ['nativeMessaging'] }))) return
         const sub = await currentTokenSub()
-        const keys = await getUserKeys()
-        if (!keys || !sub) throw new Error('Missing keys')
-        await chrome.runtime.sendMessage({ type: 'desktop:connect', key: keys.public_key, sub })
+        const keys = sub ? await getUserKeys() : null
+        if (sub && !keys) throw new Error('Missing keys')
+        await chrome.runtime.sendMessage({ type: 'desktop:connect', key: keys?.public_key, sub })
       }
     } catch {
       setStatus({ state: 'error' })
@@ -49,14 +49,14 @@ export default function Desktop() {
         Desktop agent
         <span className="muted">
           {status.state === 'ready'
-            ? 'Sharing unlock and lock · ' + status.code
+            ? 'Paired · unlock from a signed-in profile · ' + status.code
             : status.state === 'pending'
               ? 'Enter ' +
                 status.code +
-                ' in your agent terminal within 2 minutes to share vault keys.'
+                ' in the agent within 2 minutes. Approval persists and shares your session and vault.'
               : status.state === 'error'
                 ? 'Check your login and that the desktop agent is installed and running.'
-                : 'Share vault keys with approved profiles on this Mac or Linux desktop.'}
+                : 'Pair this profile to share sign-in and unlocked vault keys. Only approve trusted profiles.'}
         </span>
       </span>
       <button type="button" className="link" disabled={busy} onClick={() => void toggle()}>

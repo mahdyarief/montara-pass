@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 signal.alarm(20)
 binary = Path("dist/montara-pass").resolve()
@@ -39,6 +40,12 @@ with tempfile.TemporaryDirectory(dir="/tmp") as home:
             agent.stdin.write(pending["code"].encode() + b"\nlock\n")
             agent.stdin.flush()
             assert receive(bridge.stdout)["type"] == "ready"
+            assert receive(bridge.stdout)["type"] == "lock"
+            # No handshake timeout may remain on an idle native port.
+            time.sleep(1.1)
+            data = b'{"type":"lock"}'
+            bridge.stdin.write(struct.pack("=I", len(data)) + data)
+            bridge.stdin.flush()
             assert receive(bridge.stdout)["type"] == "lock"
         assert bridge.returncode == 0
     assert agent.returncode == 0

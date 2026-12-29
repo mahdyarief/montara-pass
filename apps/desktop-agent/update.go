@@ -1,0 +1,232 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	updatePublicKey = "d4f178b1d092c375c2c3f0bd34edf67a5823c4e406d16353c8a8061d44a58e57"
+	updatePrefix    = "desktop-agent-"
+	updateLimit     = 20_000_000
+)
+
+// Injected with -ldflags for releases. Local builds never self-update.
+var buildVersion, previewChannel string
+
+// Keep the initial file identity so a process left running after an upgrade
+// cannot overwrite a newer installation with an older signed release.
+var runningAgent = func() os.FileInfo {
+	path, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	info, _ := os.Stat(path)
+	return info
+}()
+
+func releaseNumber(s string) uint64 {
+	v, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || strconv.FormatUint(v, 10) != s {
+		return 0
+	}
+	return v
+}
+
+func newestRelease(tags string, current uint64) string {
+	var latest string
+	for _, tag := range strings.Fields(tags) {
+		if suffix, ok := strings.CutPrefix(tag, updatePrefix); ok {
+			if n := releaseNumber(suffix); n > current {
+				latest, current = tag, n
+			}
+		}
+	}
+	return latest
+}
+
+const releaseAPI = "https://api.github.com/repos/mahdyarief/montara-pass/releases?per_page=100"
+const releaseURL = "https://github.com/mahdyarief/montara-pass/releases/download/"
+
+var releaseClient = &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	if r.URL.Scheme != "https" || len(via) > 5 {
+		return errors.New("invalid release redirect")
+	}
+	return nil
+}}
+
+func releaseData(ctx context.Context, limit int, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := releaseClient.Do(req)
+	if err != nil {
+		return nil, errors.New("cannot reach GitHub releases")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub release request failed (%d)", res.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, errors.New("release data exceeds size limit")
+	}
+	return data, nil
+}
+
+func checkUpdate() (string, error) {
+	key, _ := hex.DecodeString(updatePublicKey)
+	return checkSignedUpdate(key)
+}
+
+func checkSignedUpdate(key ed25519.PublicKey) (string, error) {
+	version := releaseNumber(buildVersion)
+	if version == 0 {
+		return "", errors.New("updates require a versioned release build")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(home, ".local", "bin", "montara-pass")
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	if err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return "", errors.New("update already in progress")
+	}
+	if info, err := file.Stat(); err != nil || runningAgent == nil || !os.SameFile(runningAgent, info) {
+		return "", errors.New("start the installed agent before checking for updates")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	data, err := releaseData(ctx, 4<<20, releaseAPI)
+	if err != nil {
+		return "", err
+	}
+	var releases []struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool
+		Prerelease bool
+	}
+	if err = json.Unmarshal(data, &releases); err != nil {
+		return "", err
+	}
+	var tags []string
+	for _, r := range releases {
+		if !r.Draft && (!r.Prerelease || previewChannel == "true") && releaseNumber(strings.TrimPrefix(r.Tag, updatePrefix)) > 0 {
+			tags = append(tags, r.Tag)
+		}
+	}
+	tag := newestRelease(strings.Join(tags, " "), version)
+	if tag == "" {
+		return "No newer desktop agent release found", nil
+	}
+	asset := func(name string, limit int) ([]byte, error) {
+		return releaseData(ctx, limit, releaseURL+tag+"/"+name)
+	}
+	sums, err := asset("SHA256SUMS", 64<<10)
+	if err != nil {
+		return "", err
+	}
+	sig, err := asset("SHA256SUMS.sig", ed25519.SignatureSize)
+	if err != nil {
+		return "", err
+	}
+	name := "montara-pass-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
+	digest, err := signedDigest(key, tag, name, sums, sig)
+	if err != nil {
+		return "", err
+	}
+	archive, err := asset(name, updateLimit)
+	if err != nil {
+		return "", err
+	}
+	if err = replaceAgent(path, runningAgent, archive, digest); err != nil {
+		return "", err
+	}
+	return "Installed " + tag + ". Restart the agent to use it.", nil
+}
+
+func signedDigest(key ed25519.PublicKey, tag, name string, sums, sig []byte) (string, error) {
+	if len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, append([]byte(tag+"\n"), sums...), sig) {
+		return "", errors.New("invalid release signature")
+	}
+	var digest string
+	for _, line := range strings.Split(string(sums), "\n") {
+		hash, asset, ok := strings.Cut(line, "  ")
+		if ok && asset == name {
+			if digest != "" || len(hash) != sha256.Size*2 {
+				return "", errors.New("invalid release checksum list")
+			}
+			digest = hash
+		}
+	}
+	if digest == "" {
+		return "", errors.New("no signed checksum for this platform")
+	}
+	return digest, nil
+}
+
+func replaceAgent(path string, original os.FileInfo, archive []byte, digest string) error {
+	if fmt.Sprintf("%x", sha256.Sum256(archive)) != digest {
+		return errors.New("release checksum mismatch")
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+	// The binary is the first member. Never extract installer wrappers or links.
+	tr := tar.NewReader(io.LimitReader(gz, updateLimit+65536))
+	header, err := tr.Next()
+	if err != nil || header.Name != "montara-pass" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size >= updateLimit {
+		return errors.New("invalid agent archive")
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".montara-pass-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = io.CopyN(tmp, tr, header.Size); err == nil {
+		err = tmp.Chmod(0700)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !os.SameFile(original, info) {
+		return errors.New("installed agent changed during update")
+	}
+	return os.Rename(tmp.Name(), path)
+}

@@ -5,34 +5,47 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net"
-	"strings"
 	"sync"
 	"time"
 )
 
+const autoLock = 15 * time.Minute // AUTO_LOCK_MINUTES in shared/constants/vault.ts
+
 type message struct {
-	Type     string          `json:"type"`
-	Scope    string          `json:"scope,omitempty"`
-	Code     string          `json:"code,omitempty"`
-	Epoch    uint64          `json:"epoch,omitempty"`
-	Material json.RawMessage `json:"material,omitempty"`
-	Expires  int64           `json:"expiresAt,omitempty"`
+	Ticket    string          `json:"ticket,omitempty"`
+	Origin    string          `json:"origin,omitempty"`
+	Guest     bool            `json:"guest,omitempty"`
+	Biometric bool            `json:"biometric,omitempty"`
+	Access    string          `json:"access,omitempty"`
+	Type      string          `json:"type"`
+	Scope     string          `json:"scope,omitempty"`
+	Code      string          `json:"code,omitempty"`
+	Epoch     uint64          `json:"epoch,omitempty"`
+	Material  json.RawMessage `json:"material,omitempty"`
+	Expires   int64           `json:"expiresAt,omitempty"`
 }
 
 type peer struct {
 	net.Conn
 	scope    string
 	approved bool
+	digest   string
+	guest    bool
 }
 type hub struct {
 	sync.Mutex
+	trust
+	path  string
+	owner *peer
 	peers map[string]*peer
 	epoch uint64
 	vault message
 	scope string
 }
 
-func newHub() *hub { return &hub{peers: make(map[string]*peer), epoch: 1} }
+func newHub() *hub {
+	return &hub{trust: trust{Grants: map[string]grant{}}, peers: make(map[string]*peer), epoch: 1}
+}
 
 func (h *hub) handle(c net.Conn) {
 	defer c.Close()
@@ -46,25 +59,41 @@ func (h *hub) handle(c net.Conn) {
 		return
 	}
 	id := hex.EncodeToString(b[:])
-	p := &peer{c, hello.Scope, false}
+	p := &peer{Conn: c, scope: hello.Scope, digest: proof(hello), guest: hello.Guest}
+	if p.guest && p.digest == "" {
+		return
+	}
 	h.Lock()
-	if len(h.peers) >= 32 || h.peers[id] != nil {
+	known := h.lookup(p.digest)
+	if known != "" {
+		if h.Grants[known].Guest != p.guest || !matches(h.scope, p) {
+			h.Unlock()
+			return
+		}
+		id = known
+	}
+	if len(h.peers) >= 32 || h.peers[id] != nil || (known == "" && h.Grants[id].Digest != "") {
 		h.Unlock()
 		return
 	}
 	c.SetReadDeadline(time.Now().Add(2 * time.Minute))
 	h.peers[id] = p
-	err = write(c, message{Type: "pending", Code: id})
+	if known != "" {
+		h.checkExpiry()
+		h.approve(id, p)
+	} else {
+		err = write(c, message{Type: "pending", Code: id})
+	}
 	h.Unlock()
 	defer func() {
 		h.Lock()
 		defer h.Unlock()
 		delete(h.peers, id)
-		if p.approved {
+		if p.approved && !p.guest {
 			h.reset()
 		}
 		if len(h.peers) == 0 {
-			h.scope = ""
+			h.scope = h.Scope
 		}
 	}()
 	for err == nil {
@@ -78,11 +107,30 @@ func (h *hub) handle(c net.Conn) {
 			h.checkExpiry()
 			switch m.Type {
 			case "lock":
-				h.reset()
+				// Ignore late echoes from clients that already saw a remote
+				// lock. The original terminal protocol did not send epochs.
+				if m.Epoch == h.epoch || (p.digest == "" && m.Epoch == 0) {
+					h.reset()
+				}
+			case "forget":
+				h.revoke(id)
+			case "refresh":
+				if p.guest && h.owner != nil && h.vault.Expires > 0 {
+					write(h.owner, message{Type: "refresh", Epoch: h.epoch})
+				}
+			case "touch":
+				if p.guest && h.vault.Expires != 0 && m.Epoch == h.epoch {
+					h.vault.Expires = time.Now().Add(autoLock).UnixMilli()
+					h.broadcast(h.vault)
+				}
 			case "unlock":
+				if p.guest {
+					break
+				}
 				now := time.Now().UnixMilli()
-				if m.Epoch == h.epoch && len(m.Material) > 0 && m.Expires > now && m.Expires <= now+900000 {
-					h.vault = message{Type: "unlock", Epoch: h.epoch, Material: m.Material, Expires: m.Expires}
+				if m.Epoch == h.epoch && len(m.Material) > 0 && m.Expires > now && m.Expires <= now+autoLock.Milliseconds() {
+					h.owner = p
+					h.vault = message{Type: "unlock", Access: m.Access, Epoch: h.epoch, Material: m.Material, Expires: m.Expires}
 					h.broadcast(h.vault)
 				}
 			}
@@ -93,13 +141,14 @@ func (h *hub) handle(c net.Conn) {
 
 func (h *hub) broadcast(m message) {
 	for _, p := range h.peers {
-		if p.approved && write(p, m) != nil {
+		if p.approved && deliver(p, m) != nil {
 			p.Close()
 		}
 	}
 }
 
 func (h *hub) reset() {
+	h.owner = nil
 	h.vault = message{}
 	h.epoch++
 	h.broadcast(message{Type: "lock", Epoch: h.epoch})
@@ -113,50 +162,9 @@ func (h *hub) checkExpiry() {
 
 func (h *hub) expire() { h.Lock(); defer h.Unlock(); h.checkExpiry() }
 
-func (h *hub) command(cmd string) string {
-	h.Lock()
-	defer h.Unlock()
-	h.checkExpiry()
-	switch cmd {
-	case "list":
-		var ids []string
-		for id, p := range h.peers {
-			if p.approved {
-				ids = append(ids, id)
-			}
-		}
-		return "Approved: " + strings.Join(ids, ", ")
-	case "lock":
-		h.reset()
-		return "Locked"
+func deliver(p *peer, m message) error {
+	if !p.guest {
+		m.Access = ""
 	}
-	id, revoke := strings.CutPrefix(cmd, "revoke ")
-	p := h.peers[id]
-	if p == nil {
-		return "Unknown or expired code"
-	}
-	if revoke {
-		p.approved = false
-		p.Close()
-		h.reset()
-		return "Revoked"
-	}
-	if p.approved {
-		return "Already approved"
-	}
-	if h.scope != "" && p.scope != h.scope {
-		return "Different server or account"
-	}
-	h.scope = p.scope
-	p.approved = true
-	p.SetReadDeadline(time.Time{})
-	if write(p, message{Type: "ready", Code: id, Epoch: h.epoch}) != nil {
-		p.Close()
-		return "Disconnected"
-	}
-	if h.vault.Expires != 0 && write(p, h.vault) != nil {
-		p.Close()
-		return "Disconnected"
-	}
-	return "Approved"
+	return write(p, m)
 }

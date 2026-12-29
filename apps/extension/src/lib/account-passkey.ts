@@ -75,7 +75,8 @@ export async function verifyTotpWithPasskey(totpToken: string): Promise<void> {
  */
 export async function unlockWithPasskey(
   userKeys: Models.UserKeys,
-  passkeys: Models.AccountPasskey[]
+  passkeys: Models.AccountPasskey[],
+  platform = false
 ): Promise<VaultMaterial> {
   const usable = passkeys.filter((p) => p.encrypted_vault_key)
   // The sign-in options carry the RP ID and a fresh challenge; the ceremony
@@ -83,7 +84,8 @@ export async function unlockWithPasskey(
   const { options } = await passkeyOptions()
   const result = await getPasskey(
     options,
-    usable.map((p) => p.credential_id)
+    usable.map((p) => p.credential_id),
+    platform
   )
   const passkey = usable.find((p) => p.credential_id === result.credentialId)
   if (!passkey?.encrypted_vault_key || !result.prf) throw new WrongPasskeyError()

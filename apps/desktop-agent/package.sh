@@ -9,9 +9,16 @@ case "$platform" in
   linux|darwin) ;;
   *) echo "Only Linux and macOS are supported" >&2; exit 1 ;;
 esac
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$out/montara-pass" .
+version=${BUILD_VERSION:-0}
+case "$version" in *[!0-9]*) exit 1 ;; esac
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.buildVersion=$version -X main.previewChannel=true" -o "$out/montara-pass" .
 archive="$out/montara-pass-$platform-$arch.tar.gz"
-tar -czf "$archive" -C "$out" montara-pass
+sh setup-package.sh "$out" "$platform"
+case "$platform" in
+  linux) installer=Montara-Pass-Setup.sh ;;
+  darwin) installer=Montara-Pass-Setup.app ;;
+esac
+tar -czf "$archive" -C "$out" montara-pass "$installer"
 for file in "$out/montara-pass" "$archive"; do
   size=$(wc -c < "$file" | tr -d " ")
   echo "$file $size bytes"

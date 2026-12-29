@@ -148,7 +148,8 @@ function Stages() {
         boot()
         return
       }
-      if (!oldVal && stageNameRef.current === 'locked') {
+      if (!oldVal && (stageNameRef.current === 'locked' || stageNameRef.current === 'signed-out')) {
+        setShowSettings(false)
         // Unlocked in another view while this tab was on the unlock screen.
         boot()
       }

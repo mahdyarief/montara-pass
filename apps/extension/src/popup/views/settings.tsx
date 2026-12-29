@@ -260,7 +260,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       <section className="set-section" aria-labelledby="set-security">
         <h2 id="set-security">Security</h2>
         <div className="set-card">
-          {import.meta.env.CHROME && signedIn && <Desktop />}
+          {import.meta.env.CHROME && <Desktop />}
           {signedIn && (
             <TwoFactor enabled={totpEnabled} hasPassword={hasPassword} onChange={setTotpEnabled} />
           )}

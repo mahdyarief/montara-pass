@@ -10,9 +10,9 @@ import { isTotpCode, TOTP_CODE_REQUIRED, TOTP_TOKEN_HEADER } from '@montara-pass
 import { AUTH_PATH } from '@montara-pass/shared/constants/api'
 import z from 'zod'
 
-import { serverAllowed } from './origin'
 import { clearAllPending, hasMismatchedVault, jwtSub, lockVault } from './session'
-import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
+import { clearTokens, getTokens, saveTokens } from './storage'
+import { ApiError, SignedOutError, send, errorFrom, renewAccess } from './transport'
 
 // A small fetch client for the routes the popup needs. The web app uses axios
 // (apps/web-ui/lib/api); the popup is kept dependency-free, but speaks to the
@@ -20,96 +20,7 @@ import { clearTokens, getSettings, getTokens, saveTokens } from './storage'
 
 const PAGE_SIZE = 100
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number
-  ) {
-    super(message)
-    this.name = 'ApiError'
-  }
-}
-
-/** Thrown when the session is gone and the user has to sign in again. */
-export class SignedOutError extends ApiError {
-  constructor() {
-    super('Your session has expired. Sign in again.', 401)
-    this.name = 'SignedOutError'
-  }
-}
-
-type ErrorBody = { message?: string; errors?: { message: string }[] }
-
-async function errorFrom(res: Response): Promise<ApiError> {
-  const body = (await res.json().catch(() => null)) as ErrorBody | null
-  const details = (body?.errors ?? []).map((e) => e.message).join('\n')
-  const message = [body?.message || res.statusText || 'Request failed', details]
-    .filter(Boolean)
-    .join(':\n')
-  return new ApiError(message, res.status)
-}
-
-async function send(
-  path: string,
-  init: RequestInit,
-  accessToken?: string,
-  idempotencyKey?: string
-): Promise<Response> {
-  const { apiUrl } = await getSettings()
-  // A server saved before https was required: nothing, tokens least of
-  // all, is sent to it until it is changed in settings.
-  if (!serverAllowed(apiUrl)) {
-    throw new ApiError(`${apiUrl} does not use https. Change the server in Server settings.`, 0)
-  }
-
-  try {
-    return await fetch(apiUrl + path, {
-      ...init,
-      // The API is called with the bearer token only; its session cookie is
-      // the web app's business.
-      credentials: 'omit',
-      headers: {
-        ...(init.headers as Record<string, string> | undefined),
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-      },
-    })
-  } catch {
-    throw new ApiError(`Could not reach the server at ${apiUrl}.`, 0)
-  }
-}
-
-// One refresh at a time: requests that fail together wait on the same call.
-let refreshing: Promise<string> | null = null
-
-async function refreshAccessToken(): Promise<string> {
-  const tokens = await getTokens()
-  if (!tokens) throw new SignedOutError()
-  const prevSub = jwtSub(tokens.accessToken)
-
-  const res = await send(`${AUTH_PATH}/token/refresh`, {
-    method: 'POST',
-    body: JSON.stringify({ refresh_token: tokens.refreshToken }),
-  })
-  if (!res.ok) {
-    const latestSub = jwtSub((await getTokens())?.accessToken)
-    const switchedAccount = prevSub !== null && latestSub !== null && latestSub !== prevSub
-    await lockVault()
-    await clearAllPending()
-    if (!switchedAccount) await clearTokens()
-    throw new SignedOutError()
-  }
-
-  const pair = (await res.json()) as Models.TokenPair
-  const nextSub = jwtSub(pair.access_token)
-  if (prevSub !== null && nextSub !== prevSub) {
-    await lockVault()
-    await clearAllPending()
-  }
-  await saveTokens({ accessToken: pair.access_token, refreshToken: pair.refresh_token })
-  return pair.access_token
-}
+export { ApiError, SignedOutError } from './transport'
 
 /** An authenticated request; an expired access token is refreshed once. */
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -131,10 +42,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (initialSub !== null && currentSub !== null && currentSub !== initialSub) {
       throw new SignedOutError()
     }
-    refreshing ??= refreshAccessToken().finally(() => {
-      refreshing = null
-    })
-    const nextToken = await refreshing
+    const nextToken = await renewAccess(tokens.accessToken)
     const nextSub = jwtSub(nextToken)
     if (initialSub !== null && nextSub !== initialSub) {
       throw new SignedOutError()
@@ -322,6 +230,13 @@ export async function disableTotp(password: string, code: string): Promise<void>
 
 /** Ends the session on the server, best-effort, and forgets the tokens. */
 export async function signOut(): Promise<void> {
+  const tokens = await getTokens()
+  if (tokens && !tokens.refreshToken) {
+    await chrome.runtime.sendMessage({ type: 'desktop:disconnect' })
+    await lockVault()
+    await clearAllPending()
+    return
+  }
   try {
     await request(`${AUTH_PATH}/sign-out`, { method: 'POST', body: '{}' })
   } catch {
