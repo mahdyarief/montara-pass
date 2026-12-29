@@ -10,7 +10,11 @@ func TestVaultAppKit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gui.Args[len(gui.Args)-1] = strings.Replace(macVault, "return app.run", "return", 1)
+	gui.Args[len(gui.Args)-1] = strings.Replace(macVault, "return app.run", `
+    edit({type: "login", name: "Demo", editable: true})
+    edit({type: "authenticator", name: "OTP", editable: true})
+    edit(null)
+    return`, 1)
 	gui.Stdin = strings.NewReader("{\"ok\":true,\"unlocked\":false}\n")
 	out, err := gui.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), `"op":"status"`) {

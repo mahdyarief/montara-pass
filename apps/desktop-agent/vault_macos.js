@@ -374,7 +374,7 @@ function run() {
     }
   })
   function edit(item) {
-    win.makeFirstResponder(null)
+    win.makeFirstResponder(win)
     current = item
     editor.hidden = !item
     hint.hidden = !!item
@@ -409,7 +409,7 @@ function run() {
     }
   }
   function showSession() {
-    win.makeFirstResponder(null)
+    win.makeFirstResponder(win)
     clearCredentials()
     clearCopy()
     items = []
