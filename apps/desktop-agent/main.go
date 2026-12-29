@@ -1,5 +1,5 @@
-// Command montara-pass runs as either a foreground approval console or a
-// Chromium stdio bridge. Only the console owns the shared, in-memory session.
+// Command montara-pass provides a local session hub, Chromium stdio bridge
+// and Linux headless controls. Only the hub retains an unlocked session.
 package main
 
 import (
@@ -30,7 +30,12 @@ func main() {
 	}
 }
 
+var platformCommand func([]string) error
+
 func run(args []string) error {
+	if platformCommand != nil && len(args) > 0 && (args[0] == "daemon" || args[0] == "service" || args[0] == "vault" || args[0] == "--help") {
+		return platformCommand(args)
+	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "setup") {
 		return setup()
 	}
@@ -92,6 +97,10 @@ func install(ids []string) error {
 }
 
 func serve(tray bool) error {
+	return runAgent(func(h *hub) error { return console(h, tray) })
+}
+
+func runAgent(frontend func(*hub) error) error {
 	l, closeAgent, err := listenAgent()
 	if err != nil {
 		return err
@@ -115,6 +124,10 @@ func serve(tray bool) error {
 			h.expire()
 		}
 	}()
+	return frontend(h)
+}
+
+func console(h *hub, tray bool) error {
 	if tray {
 		if releaseNumber(buildVersion) > 0 {
 			go func() {

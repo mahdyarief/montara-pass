@@ -35,12 +35,13 @@ type peer struct {
 type hub struct {
 	sync.Mutex
 	trust
-	path  string
-	owner *peer
-	peers map[string]*peer
-	epoch uint64
-	vault message
-	scope string
+	path   string
+	owner  *peer
+	peers  map[string]*peer
+	epoch  uint64
+	vault  message
+	onLock func()
+	scope  string
 }
 
 func newHub() *hub {
@@ -92,7 +93,7 @@ func (h *hub) handle(c net.Conn) {
 		if p.approved && !p.guest {
 			h.reset()
 		}
-		if len(h.peers) == 0 {
+		if len(h.peers) == 0 && h.onLock == nil {
 			h.scope = h.Scope
 		}
 	}()
@@ -129,6 +130,10 @@ func (h *hub) handle(c net.Conn) {
 				}
 				now := time.Now().UnixMilli()
 				if m.Epoch == h.epoch && len(m.Material) > 0 && m.Expires > now && m.Expires <= now+autoLock.Milliseconds() {
+					if h.onLock != nil {
+						h.onLock()
+						h.onLock = nil
+					}
 					h.owner = p
 					h.vault = message{Type: "unlock", Access: m.Access, Epoch: h.epoch, Material: m.Material, Expires: m.Expires}
 					h.broadcast(h.vault)
@@ -148,6 +153,10 @@ func (h *hub) broadcast(m message) {
 }
 
 func (h *hub) reset() {
+	if h.onLock != nil {
+		h.onLock()
+		h.onLock = nil
+	}
 	h.owner = nil
 	h.vault = message{}
 	h.epoch++

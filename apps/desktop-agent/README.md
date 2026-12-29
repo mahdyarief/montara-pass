@@ -2,7 +2,35 @@
 
 Sign in once in a primary Chromium profile. Connect companion profiles on the same desktop to use the unlocked vault without entering the account password in each. The agent uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a per-user Unix socket or a local Windows named pipe. It has no HTTP listener.
 
-## Install
+## Headless Linux over SSH
+
+The Linux executable runs without a browser, display or GUI packages. Use an existing verified account with an initialized vault and password sign-in enabled. Use your normal Linux account with a private `XDG_RUNTIME_DIR` (mode 0700). Avoid shared Unix logins. **Any process under your UID can use the unlocked CLI, including automation.** Use a dedicated account and vault for automation.
+
+From the extracted release, quit any tray or console agent, then run
+
+```sh
+./montara-pass service install
+export PATH="$HOME/.local/bin:$PATH"
+montara-pass vault status
+montara-pass vault unlock https://api.example.org user@example.org https://pass.example.org
+montara-pass vault list
+montara-pass vault list example
+montara-pass vault get UUID username
+montara-pass vault add Example example-user https://example.org
+montara-pass vault passwd UUID
+montara-pass vault logout
+```
+
+Use the API base URL without `/v1`. The last URL defaults to the API URL. For pairing, both URLs must match the extension settings. Use a trusted HTTPS server. Redirects are refused. Run interactively with `ssh -t` for hidden account password, optional TOTP or backup code, master password, and new item passwords. The master password stays local. Passkey-only sign-in requires the browser.
+
+- `list` returns one JSON object per line with ID, type and name. `get` selects one of `name`, `username`, `url`, `notes` or `password`. A terminal shows a quoted value. A pipe gets the exact value without a trailing newline. Keep that output away from logs and chat.
+- `add` creates a login. `passwd` updates a login password in the vault and preserves other fields. It does not change the password on the website. `trash UUID --yes` moves an owned item to trash. Restore it in the web app.
+- `vault lock` clears local access, including paired browsers. `vault logout` also requests server sign-out while unlocked. Restart, 15 minutes of inactivity or a rejected access token require a fresh unlock. The agent does not store a refresh token or automatically unlock. A write already accepted by the API may complete during a lock.
+- To pair a local browser, register the installed binary with `montara-pass install EXTENSION_ID`, unlock by CLI, then connect the signed-out extension. Use `vault approve CODE`, `vault profiles`, `vault revoke CODE` or `vault forget --yes`. Approving grants full vault access. Remote browsers cannot connect over the network.
+- The user service starts at login and follows the user's systemd session lifetime. Check it with `systemctl --user status montara-pass.service`. For manual operation without systemd, keep `./montara-pass daemon` running in a separate terminal. A daemon and a tray cannot run together.
+- Run the installed `montara-pass vault update` and restart with `systemctl --user restart montara-pass.service`. Run `montara-pass service remove` to disable and remove the unit. The executable and paired profile settings remain.
+
+## Graphical install
 
 1. Download the desktop package for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract any archives into separate folders. Keep the extension folder in a stable location.
 2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. Copy the extension IDs from those pages.
@@ -15,7 +43,7 @@ Sign in once in a primary Chromium profile. Connect companion profiles on the sa
 
 - Configure the same API and app URLs in every profile. For a self-hosted vault, change the server before signing in. Sign in only in the primary profile.
 - Open **Settings → Security → Desktop agent → Connect** in that profile. Allow native messaging. Choose **Approve profile** from the tray and enter the code displayed in the extension within two minutes.
-- In a signed-out companion, choose **Desktop agent & server settings**, then **Connect**. Approve its code separately. Only the primary profile can supply a login. The agent supports one account at a time.
+- In a signed-out companion, choose **Desktop agent & server settings**, then **Connect**. Approve its code separately. The primary profile or the Linux headless CLI can supply a login. The agent supports one account at a time.
 - Unlock the primary vault in the browser or choose **Unlock in browser** from the tray. On Mac, **Prefer Touch ID passkey** offers a platform passkey button in the tab opened by the tray. Enroll a vault-unlocking passkey with PRF support first. The browser and OS control verification and may offer other local methods. No fingerprint data goes to the agent.
 - Approvals survive restart. Reconnection may take up to a minute. After restart, unlock the primary profile again. **Lock all profiles**, manual vault lock, primary disconnect, revocation, agent shutdown or 15 minutes of inactivity lock the group. Closing an idle companion browser leaves the primary connected.
 - **Revoke profile** takes the code shown in that profile. **List approved profiles** includes offline codes. **Forget all profiles** clears trust before switching accounts. Revoke from the tray if a browser is lost or disconnected offline.
@@ -36,12 +64,14 @@ The extension stores a random pairing capability in profile-local storage. The a
 
 ## Build and test
 
-Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.23 or newer and run
+Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.26 or newer and run
 
 ```sh
 go test -race ./...
 ./package.sh
 python3 smoke.py
+# Linux with Bun workspace dependencies and OpenSSL
+python3 smoke_headless.py
 GOOS=windows GOARCH=amd64 ./package.sh dist/windows
 GOOS=windows GOARCH=arm64 ./package.sh dist/windows
 GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64

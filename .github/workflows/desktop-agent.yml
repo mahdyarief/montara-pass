@@ -7,6 +7,26 @@ on:
 permissions:
   contents: read
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/desktop-agent/go.mod
+          cache-dependency-path: apps/desktop-agent/go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop-agent
+        run: |
+          go vet ./...
+          go test -race ./...
+          ./package.sh
+          python3 smoke.py
+          python3 smoke_headless.py
   macos:
     runs-on: macos-latest
     timeout-minutes: 10

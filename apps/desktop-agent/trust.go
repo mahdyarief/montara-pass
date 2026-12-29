@@ -123,7 +123,9 @@ func (h *hub) approve(id string, p *peer) string {
 		grant := grant{p.digest, p.guest}
 		h.Grants[id] = grant
 		prev := h.Scope
-		if !p.guest {
+		if p.guest && h.onLock != nil {
+			h.Scope = h.scope // A headless sign-in can anchor the first paired browser.
+		} else if !p.guest {
 			h.Scope = p.scope
 		}
 		if h.Scope == "" || h.save(h.trust) != nil {
