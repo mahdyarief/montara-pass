@@ -1,0 +1,10 @@
+diff --git a/dist/index.js b/dist/index.js
+index 6ad123e0a01223041414bdc70c94fc6e0815e1c2..7bcb47811249d5fdc0454beb1ea464ec7e39afc5 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,3 +1,5 @@
++// Cheerio 1 and css-select 5 still use the domutils 3 adapter exports.
++export { isTag, isCDATA, isText, isComment, isDocument, hasChildren } from "domhandler";
+ export * from "./feeds.js";
+ export * from "./helpers.js";
+ export * from "./legacy.js";
