@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const setupPrompt = "Install Montara Pass for this user and start it at login.\nEnter trusted Chromium extension IDs separated by spaces.\nThis replaces the previous list."
+const setupPrompt = "Install Montara Pass for this user and start it at login.\nSign in without a browser. Optional browser integration replaces custom extension IDs."
 
 const setupGTK = `
 import sys, gi
@@ -26,8 +26,6 @@ prompt = sys.argv[1] == "prompt"
 dialog = Gtk.MessageDialog(title="Montara Pass Setup", text=sys.argv[2],
     message_type=Gtk.MessageType.QUESTION if prompt else Gtk.MessageType.ERROR)
 if prompt:
-    entry = Gtk.Entry(activates_default=True)
-    dialog.get_content_area().pack_start(entry, False, False, 12)
     dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
     dialog.add_button("Install", Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.OK)
@@ -35,7 +33,7 @@ else:
     dialog.add_button("Close", Gtk.ResponseType.CLOSE)
 dialog.show_all()
 if dialog.run() == Gtk.ResponseType.OK:
-    print(entry.get_text())
+    print("Install")
 `
 
 const setupMac = `
@@ -43,7 +41,7 @@ on run argv
     activate
     if item 1 of argv is "prompt" then
         try
-            return text returned of (display dialog (item 2 of argv) with title "Montara Pass Setup" default answer "" buttons {"Cancel", "Install"} default button "Install" cancel button "Cancel")
+            return button returned of (display dialog (item 2 of argv) with title "Montara Pass Setup" buttons {"Cancel", "Install"} default button "Install" cancel button "Cancel")
         on error number -128
             return ""
         end try
@@ -66,7 +64,7 @@ func setup() error {
 	if err != nil || input == "" {
 		return err
 	}
-	if err := setupAgent(strings.Fields(input)); err != nil {
+	if err := setupAgent([]string{previewID()}); err != nil {
 		_, _ = setupDialog("error", err.Error())
 		return err
 	}
@@ -131,4 +129,27 @@ func autostart(enabled bool) error {
 	return setupWrite(path, strings.NewReader(startupEntry(runtime.GOOS, binary)), 0600)
 }
 
-func registerApplication(string) error { return nil }
+func registerApplication(binary string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "darwin" {
+		dir := filepath.Join(home, "Applications", "Montara Pass.app", "Contents")
+		plist := `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+ <key>CFBundleIdentifier</key><string>com.montara.pass.desktop</string>
+ <key>CFBundleExecutable</key><string>launch</string>
+ <key>CFBundleName</key><string>Montara Pass</string>
+ <key>CFBundlePackageType</key><string>APPL</string></dict></plist>`
+		if err := setupWrite(filepath.Join(dir, "Info.plist"), strings.NewReader(plist), 0600); err != nil {
+			return err
+		}
+		return setupWrite(filepath.Join(dir, "MacOS", "launch"), strings.NewReader("#!/bin/sh\nexec \"$HOME/.local/bin/montara-pass\" desktop\n"), 0700)
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(home, ".local", "share")
+	}
+	entry := strings.TrimSuffix(startupEntry("linux", binary), " tray\nTerminal=false\n") + " desktop\nTerminal=false\nIcon=dialog-password\nCategories=Utility;Security;\n"
+	return setupWrite(filepath.Join(data, "applications", name+".desktop"), strings.NewReader(entry), 0600)
+}

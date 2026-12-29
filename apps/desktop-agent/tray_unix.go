@@ -29,3 +29,16 @@ func runTray(command func(string) string) error {
 	}
 	return handleTray(gui, menu, command)
 }
+
+//go:embed vault_linux.py
+var gtkVault string
+
+//go:embed vault_macos.js
+var macVault string
+
+func vaultUI() (*exec.Cmd, error) {
+	if runtime.GOOS == "darwin" {
+		return exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", macVault), nil
+	}
+	return exec.Command("/usr/bin/python3", "-I", "-c", gtkVault), nil
+}

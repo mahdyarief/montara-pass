@@ -40,6 +40,7 @@ function Invoke-TrayAction([int]$index) {
         [System.Windows.Forms.Application]::ExitThread()
         return
     }
+    if ($reply -eq '""') { return }
     [void][System.Windows.Forms.MessageBox]::Show((ConvertFrom-Json -InputObject $reply), $title)
 }
 

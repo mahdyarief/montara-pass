@@ -1,0 +1,86 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAuthenticator(t *testing.T) {
+	const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+	uri, code, left, err := authenticator("otpauth://totp/test?secret="+secret+"&digits=8", 59)
+	if err != nil || code != "94287082" || left != 1 || !strings.Contains(uri, secret) {
+		t.Fatal("RFC 6238 test vector failed")
+	}
+	for _, bad := range []string{"bad", "otpauth://hotp/test?secret=" + secret, "otpauth://totp/test?secret=" + secret + "&period=0"} {
+		if _, _, _, e := authenticator(bad, 59); e == nil {
+			t.Fatal("accepted invalid input")
+		}
+	}
+}
+func TestDesktopLock(t *testing.T) {
+	d := &headless{hub: newHub()}
+	if err := d.activate(testLogin(t), 1); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := d.windowLoop(strings.NewReader("{\"op\":\"generate\"}\n{\"op\":\"status\"}\n"), &buf); err != nil {
+		t.Fatal(err)
+	}
+	var reply map[string]any
+	if json.NewDecoder(&buf).Decode(&reply) != nil || len(reply["password"].(string)) != 24 {
+		t.Fatal("generator failed")
+	}
+	d.vault.Expires = time.Now().Add(-time.Second).UnixMilli()
+	r := d.windowReply(windowRequest{Op: "generate"})
+	if r["unlocked"] != false || r["password"] != nil || d.current != nil {
+		t.Fatal("lock bypass")
+	}
+}
+
+func TestDesktopFixture(t *testing.T) {
+	api := os.Getenv("TEST_DESKTOP_FIXTURE")
+	if !strings.HasPrefix(api, "https://127.0.0.1:") {
+		t.Skip("run via smoke_headless.py")
+	}
+	d := &headless{hub: newHub()}
+	call := func(q windowRequest) map[string]any {
+		t.Helper()
+		r := d.windowReply(q)
+		if r["ok"] != true {
+			t.Fatalf("%s failed: %v", q.Op, r["error"])
+		}
+		return r
+	}
+	login := windowRequest{Op: "unlock", API: api, Email: "demo@example.test", Password: "account", Code: "123456", Master: "test-master"}
+	if call(login)["unlocked"] != true {
+		t.Fatal("sign-in failed")
+	}
+	rows := call(windowRequest{Op: "list"})["items"].([]json.RawMessage)
+	var q windowRequest
+	if len(rows) != 1 || json.Unmarshal(rows[0], &q) != nil || q.Name != "Example" {
+		t.Fatal("initial list")
+	}
+	q.Op = "get"
+	item := call(q)["item"].(map[string]any)
+	if item["password"] != "old" || item["editable"] != true {
+		t.Fatal("open item")
+	}
+	q.Op = "save"
+	q.Password = "changed"
+	if d.windowReply(q)["ok"] != false {
+		t.Fatal("stale edit accepted")
+	}
+	q.Revision = item["revision"].(int)
+	call(q)
+	q.Op = "get"
+	if call(q)["item"].(map[string]any)["password"] != "changed" {
+		t.Fatal("round trip")
+	}
+	if call(windowRequest{Op: "logout"})["unlocked"] != false {
+		t.Fatal("logout")
+	}
+}

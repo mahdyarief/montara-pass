@@ -58,7 +58,7 @@ function run(argv) {
       reply.appendData(chunk)
       const line = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(reply, $.NSUTF8StringEncoding))
       if (line && line.endsWith('\n')) {
-        dialog(JSON.parse(line), false, false)
+        if (JSON.parse(line)) dialog(JSON.parse(line), false, false)
         return
       }
     }

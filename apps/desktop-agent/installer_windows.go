@@ -1,9 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	_ "embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -17,26 +14,6 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
-
-// Chromium uses the first 128 bits of the public key digest as the ID.
-// This pins routing for the unpacked preview. Pairing still needs approval.
-//
-//go:embed preview-public.b64
-var previewKey string
-
-func previewID() string {
-	der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(previewKey))
-	if err != nil || len(der) == 0 {
-		return ""
-	}
-	sum := sha256.Sum256(der)
-	var id strings.Builder
-	for _, v := range sum[:16] {
-		id.WriteByte('a' + v/16)
-		id.WriteByte('a' + v%16)
-	}
-	return id.String()
-}
 
 var targets = []struct{ label, root string }{
 	{"Google Chrome", `Google\Chrome`},
@@ -94,7 +71,7 @@ func setup() (err error) {
 	if _, e := os.Stat(path); e == nil {
 		label = "Update or repair Montara Pass"
 	}
-	selected, err := dialog(title, label, "Share an unlocked vault across browser profiles on this PC. Each profile needs your approval.\n\n"+detectedBrowsers()+"\n\nFor this Windows user only. Setup registers the matching desktop preview extension and replaces any custom extension IDs.",
+	selected, err := dialog(title, label, "Manage your vault on this PC without a browser. Optional autofill requires an approved extension.\n\n"+detectedBrowsers()+"\n\nFor this Windows user only. Setup registers the matching desktop preview extension and replaces any custom extension IDs.",
 		"Install and start at sign-in\nRecommended for everyday use", "Install without automatic startup\nOpen Montara Pass from the Start menu when needed")
 	if err != nil || selected != 101 && selected != 102 {
 		return err
@@ -102,7 +79,7 @@ func setup() (err error) {
 	if err = installAgent([]string{previewID()}, selected == 101); err != nil {
 		return err
 	}
-	_, err = dialog(title, "Montara Pass is ready", "Look for the Montara Pass icon in the notification area.\n\n1. Extract montara-pass-chrome.zip from the same release.\n2. In your browser’s Extensions page, enable Developer mode and choose Load unpacked.\n3. In Montara Pass, open Settings → Security → Desktop agent → Connect. Approve the code from the tray.")
+	_, err = dialog(title, "Montara Pass is ready", "Sign in directly in the vault window. Open it again from Start or the tray. No extension is required.\n\nFor optional browser autofill, connect the matching preview extension and approve its code from the tray.")
 	return err
 }
 
@@ -144,7 +121,7 @@ func registerApplication(path string) error {
 	}
 	cmd, err := windowsShell(shortcut+`
 $link.TargetPath=$env:MONTARA_EXE
-$link.Arguments='tray'
+$link.Arguments='desktop'
 $link.IconLocation=$env:MONTARA_EXE + ',0'
 $link.Save()`, path)
 	if err != nil {

@@ -1,6 +1,14 @@
-# Desktop agent for Windows, macOS and Linux
+# Montara Pass desktop for Windows, macOS and Linux
 
-Sign in once in a primary Chromium profile. Connect companion profiles on the same desktop to use the unlocked vault without entering the account password in each. The agent uses [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) and a per-user Unix socket or a local Windows named pipe. It has no HTTP listener.
+Use the vault directly without installing a browser extension. This online preview requires an existing verified account, password sign-in and a vault already initialized in the web app.
+
+1. Install the package below, or run `montara-pass desktop` from an extracted build. Open the window again from **Open vault** in the tray, Windows Start, the Linux application menu or **~/Applications/Montara Pass.app**.
+2. Enter your trusted HTTPS API base URL without `/v1`. For optional browser pairing, enter the matching web app URL too. Check both addresses before entering any credentials.
+3. Enter your account email, account password and vault master password. Include your current authenticator or recovery code if two-step sign-in is enabled. The desktop client decrypts your vault locally.
+4. Search by name, use **Refresh** to sync, or create and edit logins, secure notes and authenticators. Login passwords can be generated and copied. Authenticator entries accept Base32 keys and TOTP URIs. Other item types are read-only in the editor. Owners can move items to trash. Restore in the web app.
+5. Closing the vault window or locking it clears the active desktop session and locks paired profiles. Use **Sign out** before closing to also request server sign-out. Re-enter credentials after locking, 15 minutes of inactivity or token expiry. No offline cache or remembered password. Clipboard history managers may retain copies.
+
+The optional extension adds browser autofill and site passkeys. The agent uses Chromium Native Messaging with a per-user Unix socket or Windows named pipe. There is no HTTP listener. The desktop window communicates over private pipes. Browser profiles never receive desktop UI commands.
 
 ## Headless Linux over SSH
 
@@ -32,33 +40,35 @@ Use the API base URL without `/v1`. The last URL defaults to the API URL. For pa
 
 ## Graphical install
 
-1. Download the desktop package for your CPU and the matching Chrome extension ZIP from the same release. Check the hashes against `SHA256SUMS`. Extract any archives into separate folders. Keep the extension folder in a stable location.
-2. Open `chrome://extensions`, enable developer mode and load the extracted extension folder with **Load unpacked**. Repeat in each profile. On Linux and macOS, copy the extension IDs from those pages.
-3. Quit any previous agent. On Linux, run `./Montara-Pass-Setup.sh` in the extracted agent directory. The tray and installer use system Python 3, PyGObject and GTK 3. Ayatana AppIndicator is optional. A control window opens on desktops without a tray host.
+1. Download only the desktop package for your CPU. Verify its hash against `SHA256SUMS` and extract any archive.
+2. Quit any previous agent. Stop the headless service if running.
+3. On Linux, run `./Montara-Pass-Setup.sh` in the extracted agent directory. The tray and installer use system Python 3, PyGObject and GTK 3. Ayatana AppIndicator is optional. A control window opens on desktops without a tray host.
 4. On macOS open `Montara-Pass-Setup.app` instead. Use `darwin-arm64` for Apple Silicon or `darwin-amd64` for Intel. The menu bar item reads **MP**. These preview packages have no Apple Developer ID signature or notarization. If macOS blocks the preview, build locally from reviewed source.
-5. On Windows, double-click `montara-pass-windows-amd64.exe` for x64 or `montara-pass-windows-arm64.exe` for ARM64. Choose **Install and start at sign-in** or **Install without automatic startup**. The native Windows dialog shows browsers found in standard locations. Setup registers the desktop preview ID for all four supported browsers, including browsers installed later. Use your normal user. The tray and shortcut integration use Windows PowerShell. Open **Montara Pass** from Start to relaunch the tray. The preview has no Authenticode signature. If blocked, build from reviewed source or contact your administrator.
-6. On Linux or macOS, enter only trusted extension IDs separated by spaces. Setup installs `%LOCALAPPDATA%\MontaraPass\montara-pass.exe` on Windows or `~/.local/bin/montara-pass` on Linux and macOS, replaces its host allowlist, applies the startup preference and starts the tray. Windows registers the manifest under the current user’s registry keys. Linux and macOS write manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
+5. On Windows, double-click `montara-pass-windows-amd64.exe` for x64 or `montara-pass-windows-arm64.exe` for ARM64. Choose **Install and start at sign-in** or **Install without automatic startup**. The native Windows dialog shows browsers found in standard locations. Setup registers the desktop preview ID for all four supported browsers, including browsers installed later. Use your normal user. The vault window, tray and shortcut integration use Windows PowerShell and WPF. Open **Montara Pass** from Start to reopen the vault. The preview has no Authenticode signature. If blocked, build from reviewed source or contact your administrator.
+6. Setup installs `%LOCALAPPDATA%\MontaraPass\montara-pass.exe` on Windows or `~/.local/bin/montara-pass` on Linux and macOS, replaces its host allowlist, applies the startup preference and opens the desktop vault. Windows registers the manifest under the current user’s registry keys. Linux and macOS write manifests to the default Google Chrome, Chromium, Brave and Microsoft Edge config directories. Custom user data directories need a copy in their own `NativeMessagingHosts` directory. Sandboxed browser packages may block access.
 
-### Windows preview upgrades
+### Optional Chromium integration and upgrades
+
+For autofill only, download the matching Chrome ZIP, verify it, extract to a stable directory and use **Load unpacked** in developer mode at `chrome://extensions` in each profile.
 
 The matching `montara-pass-chrome.zip` has a stable ID, `homhaaihiipdhiajfodojkenmincopfm`. The public manifest key gives the unpacked extension a consistent ID. It does not authenticate the downloaded code. Verify the release and approve only the code displayed in a trusted profile.
 
 If your old extension ID differs, keep that profile and extension installed until you have confirmed account access. Quit the old tray agent, install the new EXE, extract the matching ZIP to a **new folder** and load it unpacked. Sign in and pair again. The installer does not transfer the old extension's local settings or install the browser extension for you. Existing custom native host IDs are replaced. To retain custom IDs, use the installed binary's `install` command with the full list of trusted IDs.
 
-## Pair and unlock
+## Optional pairing
 
-- Configure the same API and app URLs in every profile. For a self-hosted vault, change the server before signing in. Sign in only in the primary profile.
+- Configure the same API and app URLs in every profile. For a self-hosted vault, change the server before signing in. Sign in on the desktop or in one primary profile. If using the desktop, skip the primary profile step and connect signed-out companions.
 - Open **Settings → Security → Desktop agent → Connect** in that profile. Allow native messaging. Choose **Approve profile** from the tray and enter the code displayed in the extension within two minutes.
-- In a signed-out companion, choose **Desktop agent & server settings**, then **Connect**. Approve its code separately. The primary profile or the Linux headless CLI can supply a login. The agent supports one account at a time.
+- In a signed-out companion, choose **Desktop agent & server settings**, then **Connect**. Approve its code separately. The desktop, primary profile or Linux headless CLI can supply a login. The agent supports one account at a time.
 - Unlock the primary vault in the browser or choose **Unlock in browser** from the tray. On Mac, **Prefer Touch ID passkey** offers a platform passkey button in the tab opened by the tray. Enroll a vault-unlocking passkey with PRF support first. The browser and OS control verification and may offer other local methods. No fingerprint data goes to the agent.
-- Approvals survive restart. Reconnection may take up to a minute. After restart, unlock the primary profile again. **Lock all profiles**, manual vault lock, primary disconnect, revocation, agent shutdown or 15 minutes of inactivity lock the group. Closing an idle companion browser leaves the primary connected.
+- Approvals survive restart. Reconnection may take up to a minute. After restart, unlock the desktop or primary profile again. **Lock all profiles**, manual vault lock, primary disconnect, revocation, agent shutdown or 15 minutes of inactivity lock the group. Closing an idle companion browser leaves the primary connected.
 - **Revoke profile** takes the code shown in that profile. **List approved profiles** includes offline codes. **Forget all profiles** clears trust before switching accounts. Revoke from the tray if a browser is lost or disconnected offline.
 
 ## Updates and removal
 
 Tray mode checks the origin repository at launch and once a day. **Check for updates** runs the same check manually. Updates fetch public releases from `mahdyarief/montara-pass` over HTTPS without a GitHub token. The agent verifies a version-bound Ed25519 signature and the package hash before replacing its own executable. Restart it to use the new version. Preview builds accept signed previews. Update the unpacked extension manually from the matching ZIP and reload it in the browser.
 
-To uninstall, forget all profiles, disable start at login, quit and remove the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
+To uninstall, forget all profiles, disable start at login, quit and remove the application launcher (Linux `$XDG_DATA_HOME/applications/com.montara.pass.desktop`, defaulting to `~/.local/share/applications`, or Mac `~/Applications/Montara Pass.app`), the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
 
 On Windows, quit the tray agent and open **Settings → Apps → Installed apps → Montara Pass → Uninstall**. This keeps the web vault and browser extensions. For manual cleanup of an older preview, after disabling login startup and quitting, remove the `com.montara.pass` key under each browser’s `HKCU\Software\<browser>\NativeMessagingHosts` and remove `%LOCALAPPDATA%\MontaraPass`. Browser paths are `Google\Chrome`, `Chromium`, `Microsoft\Edge` and `BraveSoftware\Brave-Browser`.
 

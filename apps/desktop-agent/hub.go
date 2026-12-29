@@ -41,6 +41,7 @@ type hub struct {
 	epoch  uint64
 	vault  message
 	onLock func()
+	launch chan struct{}
 	scope  string
 }
 
@@ -52,6 +53,19 @@ func (h *hub) handle(c net.Conn) {
 	defer c.Close()
 	c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	hello, err := read(c)
+	if err == nil && hello.Type == "desktop" && hello.Origin == "" {
+		h.Lock()
+		launch := h.launch
+		h.Unlock()
+		if launch != nil {
+			select {
+			case launch <- struct{}{}:
+			default:
+			}
+			_ = write(c, message{Type: "ok"})
+		}
+		return
+	}
 	if err != nil || hello.Type != "join" || hello.Scope == "" || len(hello.Scope) > 4096 {
 		return
 	}

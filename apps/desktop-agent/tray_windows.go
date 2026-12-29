@@ -37,3 +37,14 @@ func runTray(command func(string) string) (err error) {
 	}
 	return handleTray(gui, menu, command)
 }
+
+//go:embed vault_windows.ps1
+var windowsVault string
+
+func vaultUI() (*exec.Cmd, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return windowsShell(windowsVault, self)
+}

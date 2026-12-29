@@ -52,7 +52,8 @@ def activate(widget, index):
     if not reply:
         Gtk.main_quit()
         return
-    dialog(json.loads(reply))
+    if json.loads(reply):
+        dialog(json.loads(reply))
 
 
 for index, action in enumerate(actions):

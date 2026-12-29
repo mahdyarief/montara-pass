@@ -50,7 +50,7 @@ func installAgent(ids []string, start bool) error {
 	if err := autostart(start); err != nil {
 		return err
 	}
-	cmd := exec.Command(binary, "tray")
+	cmd := exec.Command(binary, "desktop")
 	cmd.SysProcAttr = trayProcAttr
 	if err := cmd.Start(); err != nil {
 		return err

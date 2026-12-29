@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-signal.alarm(60)
+signal.alarm(120)
 binary = str(Path("dist/montara-pass").resolve())
 
 
@@ -50,6 +50,8 @@ with tempfile.TemporaryDirectory(dir="/tmp") as home, ExitStack() as stack:
                                                    stdout=subprocess.PIPE))
     stack.callback(fixture.kill)
     url = "https://127.0.0.1:" + str(int(fixture.stdout.readline()))
+    subprocess.run(["go", "test", "-run", "^TestDesktopFixture$", "-count=1", "."],
+                   env=dict(os.environ, TEST_DESKTOP_FIXTURE=url, SSL_CERT_FILE=cert), check=True)
     agent = stack.enter_context(subprocess.Popen([binary, "daemon"], env=env, stdin=subprocess.DEVNULL))
     stack.callback(agent.kill)
     for _ in range(100):
@@ -65,7 +67,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as home, ExitStack() as stack:
     command(*login, inputs=creds)
     original = json.loads(command("list", "example"))
     assert "password" not in original
-    assert command("get", original["id"], "password") == '"old"'
+    assert command("get", original["id"], "password") == '"changed"'
     command("add", "New", "demo", inputs=(b"initial",))
     item = json.loads(command("list"))["id"]
     command("passwd", item, inputs=(b"changed",))

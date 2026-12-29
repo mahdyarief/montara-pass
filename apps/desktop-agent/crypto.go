@@ -140,7 +140,7 @@ func (i vaultItem) open(key *rsa.PrivateKey) (secret, []byte, error) {
 	return s, raw, nil
 }
 
-func sealLogin(id string, s secret, key []byte) ([]byte, error) {
+func sealItem(id, kind string, s secret, key []byte) ([]byte, error) {
 	a, err := gcm(key)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func sealLogin(id string, s secret, key []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer clear(data)
-	return a.Seal(nonce, nonce, data, []byte("item:v3:"+id+":login")), nil
+	return a.Seal(nonce, nonce, data, []byte("item:v3:"+id+":"+kind)), nil
 }
 
 func newID() string {

@@ -178,24 +178,12 @@ func (s *vaultSession) operate(q controlRequest) (string, error) {
 		return s.list(q.Value)
 	}
 	if q.Op == "add" {
-		id := newID()
-		key := make([]byte, 32)
-		rand.Read(key)
-		wrapped, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, &s.key.PublicKey, key, nil)
-		if err != nil {
-			return "", err
-		}
 		raw, _ := json.Marshal(map[string]string{"name": q.Value, "username": q.Username, "url": q.URL, "password": q.Password})
 		var fields secret
-		if err = json.Unmarshal(raw, &fields); err != nil {
+		if err := json.Unmarshal(raw, &fields); err != nil {
 			return "", err
 		}
-		data, err := sealLogin(id, fields, key)
-		if err != nil {
-			return "", err
-		}
-		err = s.request(s.ctx, "POST", "items", map[string]any{"id": id, "type": "login", "cipher_version": 3, "encrypted_item_key": wrapped, "encrypted_data": data}, nil, "")
-		return id, err
+		return s.addItem("login", fields)
 	}
 	if !itemID.MatchString(q.Value) {
 		return "", errors.New("expected item UUID")
@@ -226,7 +214,7 @@ func (s *vaultSession) operate(q controlRequest) (string, error) {
 			return "", errors.New("expected editable login")
 		}
 		fields["password"], _ = json.Marshal(q.Password)
-		data, e := sealLogin(i.ID, fields, key)
+		data, e := sealItem(i.ID, i.Type, fields, key)
 		if e != nil {
 			return "", e
 		}
@@ -238,4 +226,20 @@ func (s *vaultSession) operate(q controlRequest) (string, error) {
 		return "Moved to trash", s.request(s.ctx, "DELETE", path, nil, nil, "")
 	}
 	return "", errors.New("invalid vault command or field")
+}
+
+func (s *vaultSession) addItem(kind string, fields secret) (string, error) {
+	id := newID()
+	key := make([]byte, 32)
+	rand.Read(key)
+	wrapped, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, &s.key.PublicKey, key, nil)
+	if err != nil {
+		return "", err
+	}
+	data, err := sealItem(id, kind, fields, key)
+	if err != nil {
+		return "", err
+	}
+	err = s.request(s.ctx, "POST", "items", map[string]any{"id": id, "type": kind, "cipher_version": 3, "encrypted_item_key": wrapped, "encrypted_data": data}, nil, "")
+	return id, err
 }

@@ -45,8 +45,22 @@ func run(args []string) error {
 	if runtime.GOOS == "windows" && len(args) == 2 && origin.MatchString(args[0]) && parentWindow.MatchString(args[1]) {
 		args = args[:1]
 	}
+	if len(args) == 1 && args[0] == "desktop" {
+		if c, e := connectAgent(); e == nil {
+			defer c.Close()
+			c.SetReadDeadline(time.Now().Add(3 * time.Second))
+			if err := write(c, message{Type: "desktop"}); err != nil {
+				return err
+			}
+			if reply, err := read(c); err != nil || reply.Type != "ok" {
+				return errors.New("stop the existing non-desktop agent first")
+			}
+			return nil
+		}
+		return runAgent(func(h *hub) error { return desktop(h, true) })
+	}
 	if len(args) != 1 || (args[0] != "serve" && args[0] != "tray" && !origin.MatchString(args[0])) {
-		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | setup | tray | serve")
+		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | setup | desktop | tray | serve")
 	}
 	if args[0] == "serve" || args[0] == "tray" {
 		return serve(args[0] == "tray")
@@ -129,18 +143,24 @@ func runAgent(frontend func(*hub) error) error {
 
 func console(h *hub, tray bool) error {
 	if tray {
-		if releaseNumber(buildVersion) > 0 {
-			go func() {
-				for {
-					if _, err := checkUpdate(); err != nil {
-						log.Print(err)
-					}
-					time.Sleep(24 * time.Hour)
-				}
-			}()
-		}
-		return runTray(h.control)
+		return desktop(h, false)
 	}
+	return terminal(h)
+}
+func desktop(h *hub, show bool) error {
+	if releaseNumber(buildVersion) > 0 {
+		go func() {
+			for {
+				if _, err := checkUpdate(); err != nil {
+					log.Print(err)
+				}
+				time.Sleep(24 * time.Hour)
+			}
+		}()
+	}
+	return desktopTray(h, show)
+}
+func terminal(h *hub) error {
 	fmt.Println("Enter the code shown in a trusted extension to approve it. Commands: list, lock, revoke CODE, quit")
 	s := bufio.NewScanner(os.Stdin)
 	for s.Scan() {

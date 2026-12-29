@@ -50,3 +50,25 @@ func TestWindowsTray(t *testing.T) {
 		t.Fatalf("unexpected tray commands: %q", commands)
 	}
 }
+
+// Exercise the packaged PowerShell command line, XAML loader, editor events
+// and UTF-8 pipes on Windows without opening a real user's vault.
+func TestWindowsVault(t *testing.T) {
+	gui, err := vaultUI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gui.Args[len(gui.Args)-1] = strings.Replace(windowsVault, "[void]$window.ShowDialog()", `
+    Show-Editor @{id=''; revision=0; editable=$true; type='login'; name='Demo'}
+    if ($ui.ItemName.Text -ne 'Demo') { throw 'editor failed' }
+    Send-Request @{op='status'}
+    $line = $script:pending.Result
+    Receive-Response (ConvertFrom-Json -InputObject $line)
+    if ($script:open) { throw 'expected locked' }
+`, 1)
+	gui.Stdin = strings.NewReader("{\"ok\":true,\"unlocked\":false}\n")
+	out, err := gui.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), `"op":"status"`) {
+		t.Fatalf("desktop launch: %v %s", err, out)
+	}
+}

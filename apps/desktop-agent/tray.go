@@ -18,6 +18,7 @@ type trayAction struct {
 
 func trayMenu(platform string) []trayAction {
 	menu := []trayAction{
+		{"Open vault", "desktop", ""},
 		{"Approve profile…", "approve", "Enter the code from a trusted Montara Pass extension. Approval persists and shares your signed-in session and unlocked vault with that profile."},
 		{"List approved profiles", "list", ""},
 		{"Revoke profile…", "revoke", "Enter the profile code to revoke. This will lock the shared vault."},
