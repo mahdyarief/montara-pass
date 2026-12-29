@@ -64,7 +64,7 @@ The extension stores a random pairing capability in profile-local storage. The a
 
 ## Build and test
 
-Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.26 or newer and run
+Build the extension with `bun run build:extension` from the repository root. In this directory, use Go 1.26.12 or newer and run
 
 ```sh
 go test -race ./...
