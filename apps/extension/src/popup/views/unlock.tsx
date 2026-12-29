@@ -25,10 +25,11 @@ import { FingerprintIcon } from '../icons'
 interface UnlockProps {
   userKeys: Models.UserKeys
   onUnlocked: (keys: VaultKeys) => void
+  onSettings: () => void
   onSignOut: () => void
 }
 
-export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps) {
+export default function Unlock({ userKeys, onUnlocked, onSignOut, onSettings }: UnlockProps) {
   // What unlocking said, as opposed to what the field says about itself.
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -143,6 +144,11 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps)
         Locks again after {AUTO_LOCK_MINUTES} minutes without use, and when the browser closes.
       </p>
 
+      {import.meta.env.CHROME && (
+        <button type="button" className="auth-link" onClick={onSettings}>
+          Desktop agent settings
+        </button>
+      )}
       <div className="auth-foot">
         {email && (
           <span className="auth-account">

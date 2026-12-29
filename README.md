@@ -137,6 +137,8 @@ for client routes.
 
 ## Browser extension
 
+For optional shared unlock across Linux browser profiles, see the [desktop agent](apps/desktop-agent/README.md).
+
 `apps/extension` fills and saves logins from the vault in Chrome (and other
 Chromium browsers) and Firefox 140+. It shares `packages/shared` with the web
 app, so both read and write the same ciphertext.

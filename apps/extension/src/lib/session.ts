@@ -22,6 +22,7 @@ const AUTO_LOCK_MS = AUTO_LOCK_MINUTES * 60_000
 
 /** What lives in chrome.storage.session under VAULT_SESSION_KEY. */
 export interface StoredVaultSession {
+  desktop?: boolean
   material: VaultMaterial
   /** Wall-clock deadline (epoch ms) enforced on read, even across device sleep. */
   expiresAt: number
@@ -141,6 +142,7 @@ export async function touchVault(): Promise<void> {
 
   const updated: StoredVaultSession = {
     ...raw,
+    ...(raw.desktop ? { desktop: false } : {}),
     expiresAt: Date.now() + AUTO_LOCK_MS,
   }
   await chrome.storage.session.set({ [VAULT_SESSION_KEY]: updated })

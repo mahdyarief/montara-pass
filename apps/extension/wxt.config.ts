@@ -103,6 +103,7 @@ export default defineConfig({
     // activeTab + scripting fill the page the user is looking at. Chrome's
     // service worker wipes the clipboard from an offscreen page; Firefox has
     // no such permission and does it from its event page.
+    ...(browser === 'chrome' ? { optional_permissions: ['nativeMessaging'] } : {}),
     permissions: [
       'storage',
       'activeTab',

@@ -15,6 +15,7 @@ import { lockVault } from '../../lib/session'
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '../../lib/storage'
 import { useAppForm } from '../form'
 import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from '../icons'
+import Desktop from './desktop'
 import TwoFactor from './two-factor'
 
 interface SettingsProps {
@@ -259,6 +260,7 @@ export default function Settings({ onClose, onLock, onSignOut }: SettingsProps) 
       <section className="set-section" aria-labelledby="set-security">
         <h2 id="set-security">Security</h2>
         <div className="set-card">
+          {import.meta.env.CHROME && signedIn && <Desktop />}
           {signedIn && (
             <TwoFactor enabled={totpEnabled} hasPassword={hasPassword} onChange={setTotpEnabled} />
           )}

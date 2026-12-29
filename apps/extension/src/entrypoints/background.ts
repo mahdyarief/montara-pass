@@ -4,8 +4,8 @@
 // that was just submitted until the save prompt takes it, coordinates the
 // in-page consent frame for WebAuthn passkey requests, and runs the popup's Google or
 // OIDC sign-in, whose window closes the popup. In Firefox it also does for the
-// inline menu what the menu's frame may not (src/inline/firefox.ts). It imports
-// nothing but WXT's wrapper and src/lib/autofill.ts, which imports nothing.
+// inline menu what the menu's frame may not (src/inline/firefox.ts). It also
+// coordinates the optional desktop connection.
 // Keep the names in sync with src/lib/session.ts, src/lib/storage.ts,
 // src/lib/redirect-sign-in.ts, src/passkey/main.tsx,
 // src/lib/clipboard.ts and the contact fields with CONTACT_FIELDS in
@@ -14,6 +14,7 @@
 import { defineBackground } from 'wxt/utils/define-background'
 
 import { fillLogin, fillNewPassword } from '../lib/autofill'
+import { startDesktop } from '../lib/desktop'
 import {
   beginPasskeyCeremony,
   cancelAllPasskeyCeremonies,
@@ -148,6 +149,7 @@ export default defineBackground({
   // An ES module: a service worker in Chrome, an event page in Firefox.
   type: 'module',
   main() {
+    if (import.meta.env.CHROME) startDesktop()
     // The session tokens are for the extension's own pages. A content script
     // shares its process with the page it runs in, and has no use for them.
     // Not every browser can close the store: the vault keys are in the session

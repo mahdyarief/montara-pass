@@ -300,6 +300,7 @@ function Stages() {
     case 'locked':
       return framed(
         <Unlock
+          onSettings={() => setShowSettings(true)}
           userKeys={stage.userKeys}
           onUnlocked={(keys) => setStage({ name: 'unlocked', keys })}
           onSignOut={() => void handleSignOut()}
