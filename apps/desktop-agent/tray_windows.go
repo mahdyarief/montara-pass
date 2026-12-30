@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 //go:embed tray_windows.ps1
@@ -39,7 +40,12 @@ func runTray(command func(string) string) (err error) {
 }
 
 //go:embed vault_windows.ps1
-var windowsVault string
+var windowsVaultScript string
+
+//go:embed vault_windows.xaml
+var windowsVaultMarkup string
+
+var windowsVault = strings.Replace(windowsVaultScript, "__VAULT_XAML__", windowsVaultMarkup, 1)
 
 func vaultUI() (*exec.Cmd, error) {
 	self, err := os.Executable()

@@ -59,6 +59,26 @@ func TestWindowsVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	gui.Args[len(gui.Args)-1] = strings.Replace(windowsVault, "[void]$window.ShowDialog()", `
+    $timer.Stop()
+    $script:open = $true
+    $script:operation = 'list'
+    Receive-Response @{ok=$true; unlocked=$true; items=@(
+        @{id='1'; type='login'; name='Café & <Demo>'}
+        @{id='2'; type='secure_note'; name='Note'}
+    )}
+    $row = $ui.Items.ItemTemplate.LoadContent()
+    $row.DataContext = $ui.Items.Items[0]
+    $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ContextIdle)
+    $text = $row.Children[1].Children
+    if ($text[0].Text -cne 'Café & <Demo>' -or $text[1].Text -ne 'Login') { throw 'blank vault row' }
+    $ui.Filter.SelectedIndex = 4
+    if ($ui.Items.Items.Count -ne 1 -or $ui.Items.Items[0].Id -ne '2') { throw 'type filter failed' }
+    $ui.Search.Text = 'missing'
+    if ($ui.Empty.Visibility -ne 'Visible') { throw 'empty state failed' }
+    $ui.Search.Text = 'NOTE'
+    if ($ui.Items.Items.Count -ne 1) { throw 'search failed' }
+    Set-Locked
+    if ($ui.Items.Items.Count -ne 0) { throw 'rows retained on lock' }
     Show-Editor @{id=''; revision=0; editable=$true; type='login'; name='Demo'}
     if ($ui.ItemName.Text -ne 'Demo') { throw 'editor failed' }
     Send-Request @{op='status'}
