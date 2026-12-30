@@ -13,6 +13,7 @@ import (
 // Private child pipes only. Neither native messaging nor the CLI socket
 // accepts these requests. Never serialize a complete decrypted item.
 type windowRequest struct {
+	Defaults                                             bool
 	Mode                                                 string
 	Op, API, App, Email, Master, Code                    string
 	ID, Type, Name, Username, URL, Password, Notes, TOTP string
@@ -22,7 +23,17 @@ type windowRequest struct {
 
 func (d *headless) windowReply(q windowRequest) map[string]any {
 	q.response = map[string]any{}
+	if q.Op == "list" {
+		d.syncState.Store("Refreshing…")
+	}
 	err := d.windowCommand(&q)
+	if q.Op == "list" {
+		if err != nil {
+			d.syncState.Store("Refresh failed")
+		} else {
+			d.syncState.Store("Last refresh " + time.Now().Format("15:04:05"))
+		}
+	}
 	status, _ := d.dispatch(controlRequest{Op: "status"})
 	unlocked := status.Output == "unlocked"
 	if err != nil {
@@ -30,6 +41,17 @@ func (d *headless) windowReply(q windowRequest) map[string]any {
 	}
 	if !unlocked {
 		q.response = map[string]any{}
+	}
+	if q.Op == "unlock" || q.Op == "logout" || q.Op == "forget-device" {
+		if d.rememberLogin(q) != nil {
+			q.response["warning"] = "Could not update saved sign-in details."
+		}
+	}
+	if q.Op == "status" {
+		q.response["quick"] = d.quick.Swap(false)
+		if !unlocked && q.Defaults {
+			q.response["defaults"] = d.loginDefaults()
+		}
 	}
 	q.response["device"] = d.device.mode()
 	if q.Op == "status" && d.restartPending.Load() {

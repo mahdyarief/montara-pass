@@ -5,10 +5,22 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"runtime"
+
+	"montara-pass/desktop-agent/internal/version"
 )
+
+//go:embed montara.png
+var brandIcon []byte
+
+func branded(cmd *exec.Cmd) *exec.Cmd {
+	cmd.Env = append(os.Environ(), "MONTARA_VERSION="+version.Current, "MONTARA_ICON="+base64.StdEncoding.EncodeToString(brandIcon))
+	return cmd
+}
 
 //go:embed tray_linux.py
 var gtkTray string
@@ -28,7 +40,7 @@ func runTray(ctx context.Context, command func(string) string) error {
 	} else {
 		gui = exec.Command("/usr/bin/python3", "-I", "-c", gtkTray, string(config))
 	}
-	err = handleTray(ctx, gui, menu, command)
+	err = handleTray(ctx, branded(gui), menu, command)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -43,7 +55,7 @@ var macVault string
 
 func vaultUI() (*exec.Cmd, error) {
 	if runtime.GOOS == "darwin" {
-		return exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", macVault), nil
+		return branded(exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", macVault)), nil
 	}
-	return exec.Command("/usr/bin/python3", "-I", "-c", gtkVault), nil
+	return branded(exec.Command("/usr/bin/python3", "-I", "-c", gtkVault)), nil
 }

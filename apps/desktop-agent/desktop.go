@@ -6,9 +6,13 @@ import (
 	"errors"
 	"log"
 	"os/exec"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+var startShortcut func(context.Context, func())
 
 // Only the tray process creates the UI and its private pipes. Reopening the
 // launcher sends a wakeup, never credentials or a vault operation.
@@ -46,21 +50,39 @@ func desktopTray(h *hub, show, restore bool) error {
 			cancel()
 		}
 	}
+	var progress atomic.Value
+	var checking atomic.Bool
+	progress.Store("Not checked")
 	check := func() string {
+		if !checking.CompareAndSwap(false, true) {
+			return "Update already in progress"
+		}
+		defer checking.Store(false)
 		if d.restartPending.Load() {
 			return "Update ready. Save any edits and close the vault to restart."
 		}
+		progress.Store("Checking for updates…")
 		key, _ := hex.DecodeString(updatePublicKey)
-		msg, err := checkSignedUpdate(key, installed)
+		msg, err := updateWithProgress(key, installed, func(s string) { progress.Store(s) })
 		if err != nil {
+			progress.Store("Update failed: " + err.Error())
 			return err.Error()
+		}
+		if d.restartPending.Load() {
+			progress.Store("Ready · close vault to restart")
+		} else {
+			progress.Store("Up to date")
 		}
 		return msg
 	}
 	open := func() string {
 		mu.Lock()
 		defer mu.Unlock()
-		if stopped || running != nil {
+		if !stopped && running != nil {
+			d.quick.Store(true)
+			return ""
+		}
+		if stopped {
 			return "The vault window is already open."
 		}
 		gui, err := vaultUI()
@@ -81,6 +103,7 @@ func desktopTray(h *hub, show, restore bool) error {
 			out.Close()
 			return "Cannot start the desktop interface."
 		}
+		d.quick.Store(true)
 		running = gui
 		go func() {
 			if err := d.windowLoop(out, in); err != nil {
@@ -109,6 +132,9 @@ func desktopTray(h *hub, show, restore bool) error {
 			mu.Unlock()
 		}()
 		return ""
+	}
+	if startShortcut != nil {
+		go startShortcut(ctx, func() { open() })
 	}
 	if show {
 		if msg := open(); msg != "" {
@@ -152,8 +178,25 @@ func desktopTray(h *hub, show, restore bool) error {
 		}()
 	}
 	err := runTray(ctx, func(cmd string) string {
+		if cmd == "summary" {
+			status, _ := d.dispatch(controlRequest{Op: "status"})
+			info := status.Output
+			if info == "unlocked" {
+				if s, ok := d.syncState.Load().(string); ok {
+					info += " · " + s
+				}
+			}
+			return strings.Join([]string{info, progress.Load().(string)}, "\n")
+		}
+		if cmd == "quick" {
+			return open()
+		}
 		if cmd == "update" {
-			return check()
+			if d.restartPending.Load() {
+				return "Update ready. Close the vault to restart."
+			}
+			go check()
+			return "Checking in the background. Open Status for progress."
 		}
 		if cmd == "desktop" {
 			return open()

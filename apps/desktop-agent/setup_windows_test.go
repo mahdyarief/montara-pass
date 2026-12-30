@@ -99,6 +99,10 @@ func TestWindowsVault(t *testing.T) {
     if ($ui.Items.Items.Count -ne 0) { throw 'rows retained on lock' }
     Show-Editor @{id=''; revision=0; editable=$true; type='login'; name='Demo'}
     if ($ui.ItemName.Text -ne 'Demo') { throw 'editor failed' }
+    Set-Secret Account 'demo' $true
+    if ($ui.ToggleAccount.ToolTip -ne 'Hide account password') { throw 'eye state' }
+    Clear-Credentials
+    if ($ui.ToggleAccount.ToolTip -ne 'Show account password') { throw 'eye reset' }
     Send-Request @{op='status'}
     $line = $script:pending.Result
     Receive-Response (ConvertFrom-Json -InputObject $line)

@@ -105,6 +105,9 @@ func checkUpdate() (string, error) {
 }
 
 func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) {
+	return updateWithProgress(key, installed, func(string) {})
+}
+func updateWithProgress(key ed25519.PublicKey, installed func(), progress func(string)) (string, error) {
 	if releaseNumber(buildVersion) == 0 || !version.Valid(version.Current) {
 		return "", errors.New("updates require a versioned release build")
 	}
@@ -150,6 +153,7 @@ func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) 
 	asset := func(name string, limit int) ([]byte, error) {
 		return releaseData(ctx, limit, releaseURL+tag+"/"+name)
 	}
+	progress("Checking signature…")
 	sums, err := asset("SHA256SUMS", 64<<10)
 	if err != nil {
 		return "", err
@@ -163,10 +167,12 @@ func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	progress("Downloading " + strings.TrimPrefix(tag, updatePrefix) + "…")
 	archive, err := asset(name, updateLimit)
 	if err != nil {
 		return "", err
 	}
+	progress("Verifying and installing…")
 	if err = replaceAgent(path, runningAgent, archive, digest); err != nil {
 		return "", err
 	}

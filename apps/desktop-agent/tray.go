@@ -11,6 +11,8 @@ import (
 	"regexp"
 
 	"strings"
+
+	"montara-pass/desktop-agent/internal/version"
 )
 
 type trayAction struct {
@@ -20,6 +22,8 @@ type trayAction struct {
 func trayMenu(platform string) []trayAction {
 	menu := []trayAction{
 		{"Open vault", "desktop", ""},
+		{"Quick search", "quick", ""},
+		{"Montara Pass " + version.Current + " · Status", "summary", ""},
 		{"Approve profile…", "approve", "Enter the code from a trusted Montara Pass extension. Approval persists and shares your signed-in session and unlocked vault with that profile."},
 		{"List approved profiles", "list", ""},
 		{"Revoke profile…", "revoke", "Enter the profile code to revoke. This will lock the shared vault."},
@@ -30,6 +34,10 @@ func trayMenu(platform string) []trayAction {
 		menu = append(menu,
 			trayAction{"Prefer Touch ID passkey", "biometric on", ""},
 			trayAction{"Use standard unlock", "biometric off", ""})
+	}
+	menu[1].Label += "  ·  Ctrl+Shift+Space"
+	if platform == "darwin" {
+		menu[1].Label = "Quick search  ·  ⌘⇧Space"
 	}
 	return append(menu,
 		trayAction{"Enable start at login", "autostart on", ""},

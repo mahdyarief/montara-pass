@@ -8,7 +8,14 @@ function run(argv) {
   const input = $.NSFileHandle.fileHandleWithStandardInput
   const output = $.NSFileHandle.fileHandleWithStandardOutput
   const status = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength)
-  status.button.title = 'MP'
+  const env = $.NSProcessInfo.processInfo.environment
+  const iconData = $.NSData.alloc.initWithBase64EncodedStringOptions(
+    env.objectForKey('MONTARA_ICON'),
+    0
+  )
+  const logo = $.NSImage.alloc.initWithData(iconData)
+  logo.size = $.NSMakeSize(18, 18)
+  status.button.image = logo
   status.button.toolTip = 'Montara Pass'
   const menu = $.NSMenu.alloc.initWithTitle('Montara Pass')
 

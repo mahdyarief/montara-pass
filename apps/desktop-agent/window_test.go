@@ -47,6 +47,7 @@ func TestDesktopFixture(t *testing.T) {
 		t.Skip("run via smoke_headless.py")
 	}
 	d := &headless{hub: newHub(), device: testStore(t)}
+	d.path = t.TempDir() + "/profiles.json"
 	call := func(q windowRequest) map[string]any {
 		t.Helper()
 		r := d.windowReply(q)
@@ -60,7 +61,12 @@ func TestDesktopFixture(t *testing.T) {
 		t.Fatal("sign-in failed")
 	}
 	call(windowRequest{Op: "lock"})
+	path := d.path
 	d = &headless{hub: newHub(), device: d.device}
+	d.path = path
+	if prefs := call(windowRequest{Op: "status", Defaults: true})["defaults"].(loginDefaults); prefs.API != api || prefs.Email != login.Email {
+		t.Fatal("saved login details unavailable")
+	}
 	if err := d.restoreDevice(true); err != nil {
 		t.Fatal("auto restore", err)
 	}
@@ -89,5 +95,33 @@ func TestDesktopFixture(t *testing.T) {
 	}
 	if call(windowRequest{Op: "logout"})["unlocked"] != false || d.device.mode() != "" {
 		t.Fatal("logout")
+	}
+	if d.loginDefaults() != (loginDefaults{}) {
+		t.Fatal("logout retained details")
+	}
+}
+
+func TestLoginDefaultsAndSearch(t *testing.T) {
+	d := &headless{hub: newHub()}
+	dir := t.TempDir()
+	d.path = dir + "/profiles.json"
+	req := windowRequest{Op: "unlock", API: "https://api.example.org/", App: "https://example.org/", Email: " demo@example.org ", Password: "private", Master: "private", Code: "private"}
+	if err := d.rememberLogin(req); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(dir + "/login.json")
+	if err != nil || bytes.Contains(raw, []byte("private")) {
+		t.Fatal("unexpected storage")
+	}
+	if got := d.loginDefaults(); got != (loginDefaults{"https://api.example.org", "https://example.org", "demo@example.org"}) {
+		t.Fatal("defaults")
+	}
+	d.quick.Store(true)
+	first := d.windowReply(windowRequest{Op: "status"})
+	if first["unlocked"] != false || first["quick"] != true || first["defaults"] != nil || d.windowReply(windowRequest{Op: "status"})["quick"] != false {
+		t.Fatal("quick search must only focus once")
+	}
+	if err := d.rememberLogin(windowRequest{Op: "forget-device"}); err != nil || d.loginDefaults() != (loginDefaults{}) {
+		t.Fatal("forget")
 	}
 }

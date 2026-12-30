@@ -42,6 +42,19 @@ function Read-Secret($key) {
     if ($ui[$key].Visibility -eq 'Visible') { return $ui[$key].Password }
     return $ui["Plain$key"].Text
 }
+function Set-Eye($button, [bool]$visible) {
+    $path = 'M1,10 Q10,-3 19,10 Q10,23 1,10 Z M13,10 A3,3 0 1 1 7,10 A3,3 0 1 1 13,10'
+    $action = 'Show '
+    if ($visible) { $path += ' M2,2 L18,18'; $action = 'Hide ' }
+    $eye = [Windows.Shapes.Path]::new()
+    $eye.Width = $eye.Height = 20
+    $eye.StrokeThickness = 1.6
+    $eye.Stroke = $button.Foreground
+    $eye.Data = [Windows.Media.Geometry]::Parse($path)
+    $button.Content = $eye
+    $button.ToolTip = $action + $button.Tag
+    [Windows.Automation.AutomationProperties]::SetName($button, $button.ToolTip)
+}
 function Set-Secret($key, $value, $show = $false) {
     $masked = $ui[$key]
     $plain = $ui["Plain$key"]
@@ -50,9 +63,10 @@ function Set-Secret($key, $value, $show = $false) {
     if ($show) { $plain.Text = $value } else { $masked.Password = [string]$value }
     Show-Control $masked (!$show)
     Show-Control $plain $show
-    $ui["Toggle$key"].Content = if ($show) { 'Hide' } else { 'Show' }
+    Set-Eye $ui["Toggle$key"] $show
 }
 foreach ($key in 'Account','Master','Secret','Seed') {
+    Set-Eye $ui["Toggle$key"] $false
     $ui["Toggle$key"].Add_Click({
         $field = $this.Name.Substring(6)
         $wasDirty = $script:dirty
@@ -176,7 +190,7 @@ function Send-Request($request) {
 function Can-Restart {
     if ($script:promptOpen -or $script:dirty -or $script:queued -or $script:pending) { return $false }
     if ($script:open) { return $true }
-    return !($ui.Api.Text -or $ui.App.Text -or $ui.Email.Text -or
+    return !($ui.Api.Text -cne [string]$script:defaults.api -or $ui.App.Text -cne [string]$script:defaults.app -or $ui.Email.Text -cne [string]$script:defaults.email -or
         $ui.Account.Password.Length -or $ui.Master.Password.Length -or
         $ui.PlainAccount.Text -or $ui.PlainMaster.Text -or $ui.Code.Password.Length)
 }
@@ -191,6 +205,21 @@ function Receive-Response($reply) {
         }
     }
     $window.IsEnabled = $true
+    if ($reply.defaults -and !$ui.Api.Text -and !$ui.App.Text -and !$ui.Email.Text) {
+        $script:defaults = $reply.defaults
+        $ui.Api.Text = $reply.defaults.api
+        $ui.App.Text = $reply.defaults.app
+        $ui.Email.Text = $reply.defaults.email
+    }
+    if ($reply.quick -and !$script:promptOpen) {
+        if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
+        [void]$window.Activate()
+        if ($script:open -and $reply.unlocked) {
+            [void]$ui.Search.Focus()
+            $ui.Search.SelectAll()
+        }
+    }
+    if ($reply.warning) { Set-Message $reply.warning $true }
     if ($op -eq 'status' -and $reply.restart) {
         if (Can-Restart) {
             $script:reopen = $true
@@ -209,6 +238,7 @@ function Receive-Response($reply) {
         }
         if ($op -eq 'forget-device' -and $reply.ok) { Set-Message 'Saved sign-in removed' }
         if ($op -in 'logout','forget-device') {
+            $script:defaults = $null
             $ui.DeviceMode.SelectedIndex = 0
             $ui.Email.Clear()
             $ui.Api.Clear()
@@ -218,11 +248,15 @@ function Receive-Response($reply) {
         return
     }
     if (!$script:open) {
+        if ($op -eq 'unlock') {
+            $script:defaults = @{api=$ui.Api.Text; app=$ui.App.Text; email=$ui.Email.Text}
+        }
         $script:open = $true
         Clear-Credentials
         Show-Control $ui.UnlockView $false
         Show-Control $ui.Actions $true
         Show-Control $ui.Vault $true
+        [void]$ui.Search.Focus()
         Send-Request @{op='list'}
         return
     }
@@ -350,8 +384,9 @@ $timer.Add_Tick({
             if ($script:reopen) { return }
         }
         if (!$script:pending -and $now -ge $script:pollAt) {
-            $script:pollAt = $now.AddSeconds(3)
-            Send-Request @{op='status'}
+            $script:pollAt = $now.AddMilliseconds(750)
+            Send-Request @{op='status'; defaults=(!$script:loaded)}
+            $script:loaded = $true
         }
     } catch { $window.Close() }
 })

@@ -13,7 +13,17 @@ function run() {
     $.NSBackingStoreBuffered,
     false
   )
-  win.title = 'Montara Pass'
+  const env = $.NSProcessInfo.processInfo.environment
+  const iconData = $.NSData.alloc.initWithBase64EncodedStringOptions(
+    env.objectForKey('MONTARA_ICON'),
+    0
+  )
+  const logo = $.NSImage.alloc.initWithData(iconData)
+  app.applicationIconImage = logo
+  const version = ObjC.unwrap(env.objectForKey('MONTARA_VERSION'))
+  win.title = 'Montara Pass  ·  ' + version
+  let defaults = {}
+  let kindIndex = 0
   win.releasedWhenClosed = false
   const actions = []
   let unlocked = false
@@ -52,9 +62,21 @@ function run() {
       const line = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(reply, $.NSUTF8StringEncoding))
       if (!line || !line.endsWith('\n')) continue
       const response = JSON.parse(line)
+      if (response.defaults) {
+        defaults = response.defaults
+        for (const key of ['api', 'app', 'email']) credentials[key].set(defaults[key])
+      }
+      if (body.op === 'unlock' && response.ok)
+        defaults = { api: body.api, app: body.app, email: body.email }
+      if (response.quick) {
+        win.makeKeyAndOrderFront(null)
+        app.activateIgnoringOtherApps(true)
+        if (unlocked && response.unlocked) search.selectText(null)
+      }
       restore.hidden = forget.hidden = !response.device
       restore.title = response.device === 'verify' ? 'Use Touch ID' : 'Unlock saved vault'
       if (body.op === 'logout' || body.op === 'forget-device') {
+        defaults = {}
         device.selectItemAtIndex(0)
         if (response.ok) message.stringValue = 'Saved sign-in removed.'
       }
@@ -64,6 +86,7 @@ function run() {
       }
       if (response.restart)
         message.stringValue = 'Update ready. Save your edits and close the vault to restart.'
+      if (response.warning) message.stringValue = response.warning
       if (!response.ok) message.stringValue = response.error || 'Request failed.'
       return response.ok ? response : null
     }
@@ -77,11 +100,12 @@ function run() {
       if (seconds <= 0) clearCode()
       else countdown.stringValue = seconds + 's left'
     }
-    if (unlocked && now - lastPoll >= 3000) {
+    if (now - lastPoll >= 750) {
       lastPoll = now
       request({ op: 'status' })
     }
-    if (unlocked && read(search) !== query) {
+    if (unlocked && (read(search) !== query || kindIndex !== filter.indexOfSelectedItem)) {
+      kindIndex = filter.indexOfSelectedItem
       query = read(search)
       page = 0
       renderList()
@@ -157,6 +181,7 @@ function run() {
   }
   function field(parent, x, y, w, secure) {
     const control = add(parent, secure ? $.NSSecureTextField : $.NSTextField, x, y, w, 26)
+    control.bezelStyle = $.NSTextFieldRoundedBezel
     control.cell.usesSingleLineMode = true
     control.cell.scrollable = true
     control.font = $.NSFont.systemFontOfSize(14)
@@ -165,20 +190,34 @@ function run() {
   function read(control) {
     return ObjC.unwrap(control.stringValue)
   }
-  function secret(parent, x, y, w) {
-    const hidden = field(parent, x, y, w - 76, true)
-    const plain = field(parent, x, y, w - 76, false)
+  function secret(parent, x, y, w, caption) {
+    const hidden = field(parent, x, y, w - 46, true)
+    const plain = field(parent, x, y, w - 46, false)
     plain.hidden = true
     let active = hidden
-    const toggle = button(parent, 'Show', x + w - 74, y - 3, 74, () => {
+    const toggle = button(parent, '', x + w - 44, y - 3, 44, () => {
       const value = read(active)
       active.stringValue = ''
       active.hidden = true
       active = active === hidden ? plain : hidden
       active.hidden = false
       active.stringValue = value
-      toggle.title = active === hidden ? 'Show' : 'Hide'
+      updateEye()
     })
+    function updateEye() {
+      const label = (active === hidden ? 'Show ' : 'Hide ') + caption
+      toggle.toolTip = label
+      toggle.setAccessibilityLabel(label)
+      try {
+        toggle.image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(
+          active === hidden ? 'eye' : 'eye.slash',
+          label
+        )
+      } catch {
+        toggle.title = active === hidden ? 'Show' : 'Hide'
+      }
+    }
+    updateEye()
     return {
       get: () => read(active),
       set(value, editable) {
@@ -187,8 +226,8 @@ function run() {
         hidden.hidden = false
         hidden.stringValue = value
         hidden.editable = plain.editable = editable
-        toggle.title = 'Show'
         active = hidden
+        updateEye()
       },
     }
   }
@@ -196,8 +235,15 @@ function run() {
   const root = win.contentView
   const message = label(root, '', 24, 11, 812)
   message.textColor = $.NSColor.labelColor
+  const panel = add(root, $.NSBox, 190, 32, 480, 593)
+  panel.boxType = $.NSBoxCustom
+  panel.cornerRadius = 14
+  panel.borderWidth = 1
+  panel.fillColor = $.NSColor.controlBackgroundColor
+  panel.borderColor = $.NSColor.separatorColor
   const signIn = add(root, $.NSView, 210, 42, 440, 580)
-  label(signIn, 'Montara Pass', 10, 540, 420, 26)
+  add(signIn, $.NSImageView, 10, 535, 38, 38).image = logo
+  label(signIn, 'Montara Pass', 60, 540, 365, 26)
   const restore = button(signIn, 'Unlock saved vault', 6, 499, 236, () =>
     request({ op: 'restore' })
   )
@@ -231,7 +277,7 @@ function run() {
   ].forEach(([key, caption], i) => {
     const y = 444 - i * 66
     label(signIn, caption, 10, y + 28, 420)
-    if (i >= 3) credentials[key] = secret(signIn, 10, y, 420)
+    if (i >= 3) credentials[key] = secret(signIn, 10, y, 420, caption)
     else {
       const inputField = field(signIn, 10, y, 420)
       credentials[key] = {
@@ -253,10 +299,17 @@ function run() {
     credentials.code.set('', true)
     request(body)
   })
+  unlock.bezelColor = $.NSColor.systemBlueColor
   unlock.keyEquivalent = '\r'
 
   const vault = add(root, $.NSView, 0, 40, 860, 590)
-  label(vault, 'Montara Pass', 20, 533, 260, 24)
+  const sidebar = add(vault, $.NSBox, 9, 6, 306, 515)
+  sidebar.boxType = $.NSBoxCustom
+  sidebar.cornerRadius = 12
+  sidebar.fillColor = $.NSColor.controlBackgroundColor
+  sidebar.borderWidth = 0
+  add(vault, $.NSImageView, 22, 533, 34, 34).image = logo
+  label(vault, 'Montara Pass', 67, 533, 242, 24)
   button(vault, 'Refresh', 540, 534, 104, refresh)
   button(vault, 'Lock', 646, 534, 84, () => request({ op: 'lock' }))
   button(vault, 'Sign out', 732, 534, 108, () => request({ op: 'logout' }))
@@ -270,8 +323,11 @@ function run() {
     card: 'Card',
     contact: 'Contact',
   }
+  const filter = $.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(18, 442, 285, 30), false)
+  vault.addSubview(filter)
+  for (const title of ['All types', ...Object.values(types)]) filter.addItemWithTitle(title)
   for (let index = 0; index < 10; index++) {
-    const row = button(vault, '', 18, 435 - index * 39, 284, () => {
+    const row = button(vault, '', 18, 406 - index * 38, 284, () => {
       const item = rows[index].item
       if (!item) return
       const response = request({ op: 'get', id: item.id })
@@ -292,8 +348,10 @@ function run() {
   })
   function renderList() {
     const term = query.trim().toLowerCase()
-    const filtered = items.filter((item) =>
-      (item.name + ' ' + (types[item.type] || item.type)).toLowerCase().includes(term)
+    const filtered = items.filter(
+      (item) =>
+        (!kindIndex || item.type === Object.keys(types)[kindIndex - 1]) &&
+        (item.name + ' ' + (types[item.type] || item.type)).toLowerCase().includes(term)
     )
     const total = filtered.length
     page = Math.max(0, Math.min(page, Math.ceil(total / 10) - 1))
@@ -302,7 +360,9 @@ function run() {
       const item = filtered[start + index]
       entry.item = item
       entry.row.hidden = !item
-      entry.row.title = item ? item.name || 'Untitled' : ''
+      entry.row.title = item
+        ? (item.name || 'Untitled') + '  ·  ' + (types[item.type] || item.type)
+        : ''
       entry.row.font =
         item && current && current.id === item.id
           ? $.NSFont.boldSystemFontOfSize(13)
@@ -332,7 +392,7 @@ function run() {
   label(login, 'Website', 0, 91, 490)
   const url = field(login, 0, 63, 498)
   label(login, 'Password', 0, 35, 490)
-  const password = secret(login, 0, 6, 330)
+  const password = secret(login, 0, 6, 330, 'password')
   button(login, 'Copy', 331, 3, 68, () => copy(password.get()))
   const generate = button(login, 'Generate', 399, 3, 101, () => {
     const response = request({ op: 'generate' })
@@ -340,7 +400,7 @@ function run() {
   })
   const auth = add(editor, $.NSView, 0, 174, 500, 174)
   label(auth, 'Secret key or otpauth URI', 0, 147, 490)
-  const totp = secret(auth, 0, 119, 498)
+  const totp = secret(auth, 0, 119, 498, 'authenticator key')
   const showCode = button(auth, 'Get code', 0, 55, 105, () => {
     const response = request({ op: 'otp', id: current.id })
     if (response && unlocked) {
@@ -444,10 +504,14 @@ function run() {
     items = []
     page = 0
     query = ''
+    kindIndex = 0
+    filter.selectItemAtIndex(0)
+    if (!unlocked)
+      for (const key of ['api', 'app', 'email']) credentials[key].set(defaults[key] || '')
     search.stringValue = ''
     message.stringValue = ''
     edit(null)
-    signIn.hidden = unlocked
+    panel.hidden = signIn.hidden = unlocked
     vault.hidden = !unlocked
     if (unlocked) {
       win.makeFirstResponder(search)
@@ -458,7 +522,7 @@ function run() {
   void win.center
   win.makeKeyAndOrderFront(null)
   app.activateIgnoringOtherApps(true)
-  request({ op: 'status' })
+  request({ op: 'status', defaults: true })
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
     0.3,
     target,

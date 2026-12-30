@@ -10,6 +10,13 @@ Use the vault directly without installing a browser extension. This online previ
 
 The optional extension adds browser autofill and site passkeys. The agent uses Chromium Native Messaging with a per-user Unix socket or Windows named pipe. There is no HTTP listener. The desktop window communicates over private pipes. Browser profiles never receive desktop UI commands.
 
+## Desktop shortcuts and status
+
+- Open **Quick search** in the tray, or press **Ctrl+Shift+Space** on Windows and Linux X11 or **Command+Shift+Space** on macOS. The shortcut opens a locked vault at sign-in and focuses search in an unlocked vault. If the shortcut is reserved, use the tray. On Wayland, bind the desktop shortcut to `~/.local/bin/montara-pass desktop` using the absolute path.
+- After successful desktop sign-in, the API URL, optional app URL and email are stored in the private profile as `login.json`. They are readable by the OS user. Check the server before entering a password. **Sign out** and **Forget device** remove these defaults. **Lock** retains them.
+- The tray **Status** item shows the desktop version, session state, latest list refresh while unlocked and the current update stage. Reopen it for a fresh snapshot. The vault Copy button clears its clipboard value after 30 seconds if unchanged.
+- Linux x86-64 users can install the local `.deb` with `sudo apt install ./montara-pass-linux-amd64.deb`, or mark the AppImage executable and launch it. The AppImage needs system Python 3, PyGObject and GTK 3. Install `gir1.2-keybinder-3.0` for the X11 shortcut. Use `--appimage-extract-and-run` without FUSE. Both launchers install the per-user agent on first use and open it on later launches. Removing the launcher leaves the per-user install in place.
+
 ## Windows and macOS device settings
 
 Lock the desktop vault to reach **Device settings after sign-in**. Choose a mode before entering your credentials. Your choice takes effect after successful manual sign-in.

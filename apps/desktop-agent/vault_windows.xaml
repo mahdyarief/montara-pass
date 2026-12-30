@@ -37,12 +37,12 @@
       <Label Content="Email" Target="{Binding ElementName=Email}"/><TextBox Name="Email"/>
       <Label Content="Account password"/>
       <DockPanel>
-       <Button DockPanel.Dock="Right" Name="ToggleAccount" ToolTip="Toggle account password visibility" Content="Show" Width="70"/>
+       <Button DockPanel.Dock="Right" Name="ToggleAccount" Tag="account password" Padding="7,4" Width="40"/>
        <Grid><PasswordBox Name="Account" AutomationProperties.Name="Account password"/><TextBox Name="PlainAccount" AutomationProperties.Name="Account password" Visibility="Collapsed"/></Grid>
       </DockPanel>
       <Label Content="Vault master password"/>
       <DockPanel>
-       <Button DockPanel.Dock="Right" Name="ToggleMaster" ToolTip="Toggle vault master password visibility" Content="Show" Width="70"/>
+       <Button DockPanel.Dock="Right" Name="ToggleMaster" Tag="vault master password" Padding="7,4" Width="40"/>
        <Grid><PasswordBox Name="Master" AutomationProperties.Name="Vault master password"/><TextBox Name="PlainMaster" AutomationProperties.Name="Vault master password" Visibility="Collapsed"/></Grid>
       </DockPanel>
       <Label Content="Account OTP or recovery code (if required)" Target="{Binding ElementName=Code}"/><PasswordBox Name="Code"/>
@@ -198,7 +198,7 @@
         <Label Content="Password"/>
         <DockPanel>
          <Button DockPanel.Dock="Right" Name="Copy" Content="Copy"/>
-         <Button DockPanel.Dock="Right" Name="ToggleSecret" ToolTip="Toggle password visibility" Content="Show" Width="70"/>
+         <Button DockPanel.Dock="Right" Name="ToggleSecret" Tag="password" Padding="7,4" Width="40"/>
          <Grid><PasswordBox Name="Secret" AutomationProperties.Name="Password"/><TextBox Name="PlainSecret" AutomationProperties.Name="Password" Visibility="Collapsed"/></Grid>
         </DockPanel>
         <Button Name="Generate" Content="Generate password" HorizontalAlignment="Left" Margin="0,8,0,0"/>
@@ -207,7 +207,7 @@
        <StackPanel Name="AuthFields">
         <Label Content="Authenticator key (Base32 or otpauth URI)"/>
         <DockPanel>
-         <Button DockPanel.Dock="Right" Name="ToggleSeed" ToolTip="Toggle authenticator key visibility" Content="Show" Width="70"/>
+         <Button DockPanel.Dock="Right" Name="ToggleSeed" Tag="authenticator key" Padding="7,4" Width="40"/>
          <Grid><PasswordBox Name="Seed" AutomationProperties.Name="Authenticator key"/><TextBox Name="PlainSeed" AutomationProperties.Name="Authenticator key" Visibility="Collapsed"/></Grid>
         </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

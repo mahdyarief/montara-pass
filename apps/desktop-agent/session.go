@@ -25,6 +25,8 @@ type controlResult struct {
 type headless struct {
 	*hub
 	restartPending atomic.Bool
+	quick          atomic.Bool
+	syncState      atomic.Value
 	device         *deviceStore
 	current        *vaultSession // protected by the hub mutex, cleared on any group lock
 }

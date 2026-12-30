@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"html"
@@ -139,9 +141,20 @@ func registerApplication(binary string) error {
 		plist := `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
  <key>CFBundleIdentifier</key><string>com.montara.pass.desktop</string>
  <key>CFBundleExecutable</key><string>launch</string>
+ <key>CFBundleIconFile</key><string>Montara.icns</string>
  <key>CFBundleName</key><string>Montara Pass</string>
  <key>CFBundlePackageType</key><string>APPL</string></dict></plist>`
 		if err := setupWrite(filepath.Join(dir, "Info.plist"), strings.NewReader(plist), 0600); err != nil {
+			return err
+		}
+		var icon bytes.Buffer
+		icon.WriteString("icns")
+		binarySize := uint32(len(brandIcon))
+		icon.Write(binaryHeader(binarySize + 16))
+		icon.WriteString("ic07")
+		icon.Write(binaryHeader(binarySize + 8))
+		icon.Write(brandIcon)
+		if err := setupWrite(filepath.Join(dir, "Resources", "Montara.icns"), &icon, 0600); err != nil {
 			return err
 		}
 		return setupWrite(filepath.Join(dir, "MacOS", "launch"), strings.NewReader("#!/bin/sh\nexec \"$HOME/.local/bin/montara-pass\" desktop\n"), 0700)
@@ -150,6 +163,12 @@ func registerApplication(binary string) error {
 	if !filepath.IsAbs(data) {
 		data = filepath.Join(home, ".local", "share")
 	}
-	entry := strings.TrimSuffix(startupEntry("linux", binary), " tray\nTerminal=false\n") + " desktop\nTerminal=false\nIcon=dialog-password\nCategories=Utility;Security;\n"
+	icon := filepath.Join(data, "icons", "hicolor", "128x128", "apps", name+".png")
+	if err := setupWrite(icon, bytes.NewReader(brandIcon), 0600); err != nil {
+		return err
+	}
+	entry := strings.TrimSuffix(startupEntry("linux", binary), " tray\nTerminal=false\n") + " desktop\nTerminal=false\nIcon=com.montara.pass\nCategories=Utility;Security;\n"
 	return setupWrite(filepath.Join(data, "applications", name+".desktop"), strings.NewReader(entry), 0600)
 }
+
+func binaryHeader(n uint32) []byte { return binary.BigEndian.AppendUint32(nil, n) }

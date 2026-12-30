@@ -1,11 +1,12 @@
-import json
+import json, base64, os
 import sys
 
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import GdkPixbuf, Gdk, GLib, Gtk, Pango
 
 
 TYPES = {"login": "Login", "secure_note": "Secure note", "authenticator": "Authenticator"}
@@ -50,12 +51,17 @@ def field(parent, title, placeholder="", secret=False, editable=True):
     if secret:
         entry.set_visibility(False)
         entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
-        reveal = add(row, Gtk.ToggleButton(label="Show"))
+        reveal = add(row, Gtk.ToggleButton(always_show_image=True))
 
         def toggle(widget):
             entry.set_visibility(widget.get_active())
-            widget.set_label("Hide" if widget.get_active() else "Show")
+            icon = "view-conceal-symbolic" if widget.get_active() else "view-reveal-symbolic"
+            text = ("Hide " if widget.get_active() else "Show ") + title
+            widget.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+            widget.set_tooltip_text(text)
+            widget.get_accessible().set_name(text)
 
+        toggle(reveal)
         reveal.connect("toggled", toggle)
         entry.reveal = reveal
     return entry
@@ -68,14 +74,21 @@ def clear(container):
 
 class Vault:
     def __init__(self):
-        self.window = Gtk.Window(title="Montara Pass", default_width=930, default_height=690)
-        self.window.set_icon_name("dialog-password")
+        self.window = Gtk.Window(title="Montara Pass", default_width=930, default_height=750)
+        loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+        loader.write(base64.b64decode(os.environ["MONTARA_ICON"]))
+        loader.close()
+        logo = loader.get_pixbuf()
+        self.window.set_icon(logo)
+        self.defaults = {}
         self.window.connect("destroy", lambda *_: Gtk.main_quit())
         self.layout = column(0)
+        self.layout.set_name("vault-layout")
         self.window.add(self.layout)
         bar = add(self.layout, Gtk.Box(spacing=8, margin=14))
-        add(bar, Gtk.Image.new_from_icon_name("dialog-password", Gtk.IconSize.LARGE_TOOLBAR))
+        add(bar, Gtk.Image.new_from_pixbuf(logo.scale_simple(32, 32, GdkPixbuf.InterpType.BILINEAR)))
         label(bar, "Montara Pass", "heading")
+        label(bar, os.environ["MONTARA_VERSION"], "dim-label")
         self.actions = add(bar, Gtk.Box(spacing=6, halign=Gtk.Align.END), True)
         add(self.layout, Gtk.Separator())
         self.body = add(self.layout, column(0), True)
@@ -85,8 +98,8 @@ class Vault:
         self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.window.show_all()
         GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.receive)
-        GLib.timeout_add_seconds(3, self.poll)
-        self.request("status")
+        GLib.timeout_add(750, self.poll)
+        self.request("status", defaults=True)
 
     def request(self, op, done=None, **values):
         if self.pending:
@@ -95,6 +108,8 @@ class Vault:
                 self.layout.set_sensitive(False)
             return
         self.pending = op, done
+        if op == "unlock":
+            self.attempt = {k: values[k] for k in ("api", "app", "email")}
         if op != "status":
             self.layout.set_sensitive(False)
             self.message.set_text("Working…")
@@ -117,16 +132,29 @@ class Vault:
         if self.deferred:
             action, self.deferred = self.deferred, None
             self.layout.set_sensitive(True)
-            if response.get("unlocked"):
+            if response.get("unlocked") or not self.unlocked:
                 action()
                 return True
+        if op == "logout" and response["ok"]:
+            self.defaults = {}
+        if response.get("defaults"):
+            self.defaults = response["defaults"]
         if not response.get("unlocked"):
             if self.unlocked or not self.body.get_children():
                 self.sign_in()
         elif not self.unlocked:
+            if op == "unlock":
+                self.defaults = self.attempt
             self.open_vault()
         elif response["ok"] and done:
             done(response)
+        if response.get("quick") and not self.dialog:
+            self.window.present()
+            if self.unlocked:
+                self.search.grab_focus()
+                self.search.select_region(0, -1)
+        if response.get("warning"):
+            self.message.set_text(response["warning"])
         if response.get("restart"):
             self.message.set_text("Update ready. Save your edits and close the vault to restart.")
         if not response["ok"]:
@@ -134,7 +162,7 @@ class Vault:
         return True
 
     def poll(self):
-        if self.unlocked and not self.pending:
+        if not self.pending:
             self.request("status")
         return True
 
@@ -148,16 +176,19 @@ class Vault:
         clear(self.body)
         clear(self.actions)
         self.message.set_text("Vault locked")
-        form = column(11)
-        form.set_margin_top(20)
-        form.set_margin_bottom(20)
+        form = column(8)
+        form.set_name("login-panel")
+        form.set_margin_top(10)
+        form.set_margin_bottom(10)
         form.set_halign(Gtk.Align.CENTER)
         form.set_valign(Gtk.Align.CENTER)
-        form.set_size_request(414, -1)
+        form.set_size_request(462, -1)
         label(form, "Unlock your vault", "heading")
         api = field(form, "Trusted API base URL", "https://api.example.org")
         app = field(form, "App URL for browser pairing", "Optional · defaults to API URL")
         email = field(form, "Email")
+        for key, widget in (("api", api), ("app", app), ("email", email)):
+            widget.set_text(self.defaults.get(key, ""))
         password = field(form, "Account password", secret=True)
         master = field(form, "Vault master password", secret=True)
         code = field(form, "Account verification or recovery code", "Optional", True)
@@ -178,7 +209,7 @@ class Vault:
         button(form, "Unlock vault", unlock, "suggested-action")
         add(self.body, scroll(form), True)
         self.body.show_all()
-        api.grab_focus()
+        (password if email.get_text() else api).grab_focus()
 
     def open_vault(self):
         self.unlocked = True
@@ -189,10 +220,18 @@ class Vault:
         split = add(self.body, Gtk.Box(), True)
         panel = add(split, column(12))
         panel.set_size_request(290, -1)
+        panel.get_style_context().add_class("sidebar")
+        self.total = label(panel, "All items", "heading")
         panel.set_border_width(16)
         self.search = add(panel, Gtk.SearchEntry(placeholder_text="Search vault"))
         self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-        self.rows.set_filter_func(lambda row: self.search.get_text().casefold() in row.key)
+        self.kind = add(panel, Gtk.ComboBoxText())
+        self.kind.append("", "All types")
+        for key, title in dict(TYPES, card="Card", contact="Contact", passkey="Passkey").items():
+            self.kind.append(key, title)
+        self.kind.set_active(0)
+        self.kind.connect("changed", lambda *_: self.rows.invalidate_filter())
+        self.rows.set_filter_func(lambda row: (not self.kind.get_active_id() or row.kind == self.kind.get_active_id()) and self.search.get_text().casefold() in row.key)
         self.search.connect("search-changed", lambda *_: self.rows.invalidate_filter())
         self.rows.connect("row-activated", self.select)
         add(panel, scroll(self.rows), True)
@@ -208,6 +247,7 @@ class Vault:
         self.editor.set_border_width(24)
         add(split, scroll(self.editor), True)
         self.layout.show_all()
+        self.search.grab_focus()
         self.refresh()
 
     def refresh(self):
@@ -220,9 +260,11 @@ class Vault:
         label(self.editor, "Your vault", "heading")
         label(self.editor, "Select an item or create a new one.", "dim-label")
         items = response.get("items") or []
+        self.total.set_text("All items  ·  %d" % len(items))
         for item in items:
             row = Gtk.ListBoxRow()
             row.item_id = item["id"]
+            row.kind = item["type"]
             kind = TYPES.get(item["type"], item["type"].replace("_", " ").title())
             row.key = (item["name"] + " " + kind).casefold()
             summary = column(3)
@@ -368,6 +410,15 @@ if __name__ == "__main__":
     GLib.set_application_name("Montara Pass")
     style = Gtk.CssProvider()
     style.load_from_data(b"""
+        #vault-layout { background-color: @theme_base_color; }
+        #login-panel { background-color: @theme_base_color; padding: 18px 24px; border-radius: 14px; border: 1px solid alpha(@theme_fg_color, .17); }
+        viewport { background-color: alpha(#4270c8, .065); }
+        .sidebar { background-color: alpha(@theme_fg_color, .045); }
+        .sidebar list { background: transparent; }
+        button.suggested-action { background: #145cff; color: white; border-color: #145cff; text-shadow: none; }
+        button.suggested-action:hover { background: #0c49c8; }
+        entry:focus { border-color: #145cff; box-shadow: 0 0 0 1px #145cff; }
+        button, entry { min-height: 30px; }
         .heading { font-weight: 700; font-size: 18px; }
         .caption { font-weight: 600; }
         .status { padding: 9px 16px; border-top: 1px solid alpha(currentColor, .14); }
