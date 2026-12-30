@@ -1,5 +1,4 @@
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName System.Drawing
 $writer = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $writer.AutoFlush = $true
@@ -15,20 +14,8 @@ class VaultRow {
     [string]$Glyph
 }
 
-# Match web-ui/src/styles.css and follow Windows app mode at launch.
-$dark = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme -eq 0
-$colors = @{
-    Bg=@('#EEF2FB','#070D1C'); Panel=@('#FFFFFF','#101D3A'); Card=@('#F1F5FD','#1A2B52')
-    Field=@('#FFFFFF','#0B152C'); Edge=@('#7483A8','#667AAB'); Line=@('#D3DCEF','#2B3D68')
-    Ink=@('#101D3A','#FFFFFF'); Muted=@('#51607F','#A9B6D3'); Hover=@('#E4EBFA','#1E3160')
-    Accent=@('#145CFF','#42C8FF'); Danger=@('#B42318','#FF9A91')
-}
-$template = $env:MONTARA_LAYOUT
+[xml]$markup = Get-Layout $env:MONTARA_LAYOUT
 Remove-Item Env:MONTARA_LAYOUT
-foreach ($role in $colors.Keys) {
-    $template = $template.Replace("@$role", $colors[$role][[int]$dark])
-}
-[xml]$markup = $template
 $window = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
 $ui = @{}
 foreach ($node in $markup.SelectNodes('//*[@Name]')) {
@@ -187,7 +174,7 @@ function Send-Request($request) {
 }
 # Never close over a pending action, unsaved edit or sign-in in progress.
 function Can-Restart {
-    if ($script:dirty -or $script:queued -or $script:pending) { return $false }
+    if ($script:promptOpen -or $script:dirty -or $script:queued -or $script:pending) { return $false }
     if ($script:open) { return $true }
     return !($ui.Api.Text -or $ui.App.Text -or $ui.Email.Text -or
         $ui.Account.Password.Length -or $ui.Master.Password.Length -or
@@ -272,8 +259,8 @@ function Receive-Response($reply) {
 }
 function Confirm-Discard {
     if (!$script:dirty) { return $true }
-    $answer = [Windows.MessageBox]::Show($window, 'Discard unsaved changes?', 'Montara Pass', 'YesNo', 'Warning', 'No')
-    return ($answer -eq 'Yes' -and $script:open)
+    $answer = Show-Prompt 'Discard changes?' 'Your edits to this item have not been saved.' 'Discard' -Owner $window -Destructive
+    return ($answer -and $script:open)
 }
 $changed = { if ($script:current) { $script:dirty = $true } }
 foreach ($key in 'ItemName','User','Url','Notes','PlainSecret','PlainSeed') {
@@ -283,7 +270,7 @@ $ui.Secret.Add_PasswordChanged($changed)
 $ui.Seed.Add_PasswordChanged($changed)
 $ui.Restore.Add_Click({ Send-Request @{op='restore'} })
 $ui.Forget.Add_Click({
-    if ([Windows.MessageBox]::Show($window, 'Remove saved sign-in from this device?', 'Montara Pass', 'YesNo', 'Question', 'No') -eq 'Yes') {
+    if (Show-Prompt 'Forget this device?' 'You will need to sign in again to unlock your vault on this device.' 'Forget device' -Owner $window -Destructive) {
         Send-Request @{op='forget-device'}
     }
 })
@@ -340,8 +327,8 @@ $ui.Save.Add_Click({
 })
 $ui.Trash.Add_Click({
     $target = $script:current
-    $confirmed = [Windows.MessageBox]::Show($window, 'Move this item to trash?', 'Montara Pass', 'YesNo', 'Warning', 'No')
-    if ($confirmed -eq 'Yes' -and $script:current -eq $target) {
+    $confirmed = Show-Prompt 'Move item to trash?' 'This item will leave your vault list.' 'Move to trash' -Owner $window -Destructive
+    if ($confirmed -and $script:current -eq $target) {
         Send-Request @{op='trash'; id=$target.id; revision=$target.revision}
     }
 })

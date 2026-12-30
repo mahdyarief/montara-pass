@@ -32,7 +32,7 @@ func TestWindowsTray(t *testing.T) {
 	for from, to := range map[string]string{
 		"$icon.Visible = $true":                     "$icon.Visible = $false",
 		"[System.Windows.Forms.Application]::Run()": "$menu.Items[0].PerformClick(); $menu.Items[1].PerformClick()",
-		"[void][System.Windows.Forms.MessageBox]::Show((ConvertFrom-Json -InputObject $reply), $title)": "if ((ConvertFrom-Json -InputObject $reply) -ne 'locked') { throw 'invalid reply' }",
+		"[void](Show-Prompt $action.Label (ConvertFrom-Json -InputObject $reply) 'Done')": "if ((ConvertFrom-Json -InputObject $reply) -ne 'locked') { throw 'invalid reply' }",
 	} {
 		if strings.Count(script, from) != 1 {
 			t.Fatalf("unexpected script, cannot substitute %q", from)
@@ -61,6 +61,19 @@ func TestWindowsVault(t *testing.T) {
 	}
 	gui.Args[len(gui.Args)-1] = strings.Replace(windowsVault, "[void]$window.ShowDialog()", `
     $timer.Stop()
+    $dialog = New-Prompt
+    if (!$dialog.FindName('Cancel').IsCancel) { throw 'missing safe cancel' }
+    $dialog.Close()
+    foreach ($picker in $ui.Kind, $ui.DeviceMode) {
+        [void]$picker.ApplyTemplate()
+        if (!$picker.Template.FindName('PART_Popup', $picker)) { throw 'missing dropdown' }
+        $picker.SelectedIndex = 2
+        if (!$picker.SelectedItem.Tag) { throw 'selection failed' }
+        $picker.SelectedIndex = 0
+    }
+    $script:promptOpen = $true
+    if (Can-Restart) { throw 'restart while confirming' }
+    $script:promptOpen = $false
     $script:open = $true
     if (!(Can-Restart)) { throw 'idle vault should restart' }
     $script:dirty = $true

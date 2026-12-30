@@ -1,5 +1,4 @@
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName Microsoft.VisualBasic
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -22,11 +21,11 @@ function Invoke-TrayAction([int]$index) {
     $action = $actions[$index]
     $value = ''
     if ($action.Command -eq 'forget all') {
-        $result = [System.Windows.Forms.MessageBox]::Show($action.Prompt, $title, 'YesNo', 'Warning', 'Button2')
-        if ($result -ne 'Yes') { return }
+        $result = Show-Prompt 'Forget all profiles?' $action.Prompt 'Forget all' -Destructive
+        if (!$result) { return }
         $value = 'confirmed'
     } elseif ($action.Prompt) {
-        $value = [Microsoft.VisualBasic.Interaction]::InputBox($action.Prompt, $title)
+        $value = Show-Prompt $action.Label $action.Prompt 'Continue' -Code
         if (!$value) { return }
     }
 
@@ -41,7 +40,7 @@ function Invoke-TrayAction([int]$index) {
         return
     }
     if ($reply -eq '""') { return }
-    [void][System.Windows.Forms.MessageBox]::Show((ConvertFrom-Json -InputObject $reply), $title)
+    [void](Show-Prompt $action.Label (ConvertFrom-Json -InputObject $reply) 'Done')
 }
 
 try {

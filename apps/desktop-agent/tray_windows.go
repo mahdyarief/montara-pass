@@ -8,8 +8,16 @@ import (
 	"os/exec"
 )
 
+//go:embed controls_windows.xaml
+var windowsControls string
+
+//go:embed controls_windows.ps1
+var windowsPrompts string
+
 //go:embed tray_windows.ps1
-var windowsTray string
+var windowsTrayScript string
+
+var windowsTray = windowsPrompts + "\n" + windowsTrayScript
 
 // Only the embedded script is executable. Pass menu data separately so that
 // neither localized labels nor user input can be parsed as PowerShell code.
@@ -26,7 +34,7 @@ func windowsUI(menu []trayAction) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	gui.Env = append(gui.Env, "MONTARA_MENU="+string(config))
+	gui.Env = append(gui.Env, "MONTARA_CONTROLS="+windowsControls, "MONTARA_MENU="+string(config))
 	return gui, nil
 }
 func runTray(ctx context.Context, command func(string) string) (err error) {
@@ -44,7 +52,9 @@ func runTray(ctx context.Context, command func(string) string) (err error) {
 }
 
 //go:embed vault_windows.ps1
-var windowsVault string
+var windowsVaultScript string
+
+var windowsVault = windowsPrompts + "\n" + windowsVaultScript
 
 //go:embed vault_windows.xaml
 var windowsVaultMarkup string
@@ -59,6 +69,6 @@ func vaultUI() (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	gui.Env = append(gui.Env, "MONTARA_LAYOUT="+windowsVaultMarkup, "MONTARA_VERSION="+buildVersion)
+	gui.Env = append(gui.Env, "MONTARA_CONTROLS="+windowsControls, "MONTARA_LAYOUT="+windowsVaultMarkup, "MONTARA_VERSION="+buildVersion)
 	return gui, nil
 }
