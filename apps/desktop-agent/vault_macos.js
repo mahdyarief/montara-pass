@@ -62,6 +62,8 @@ function run() {
         unlocked = response.unlocked
         showSession()
       }
+      if (response.restart)
+        message.stringValue = 'Update ready. Save your edits and close the vault to restart.'
       if (!response.ok) message.stringValue = response.error || 'Request failed.'
       return response.ok ? response : null
     }

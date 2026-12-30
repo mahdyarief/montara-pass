@@ -1,18 +1,22 @@
 package main
 
 import (
+	"context"
+	"encoding/hex"
+	"errors"
 	"log"
 	"os/exec"
 	"sync"
+	"time"
 )
 
 // Only the tray process creates the UI and its private pipes. Reopening the
 // launcher sends a wakeup, never credentials or a vault operation.
-func desktopTray(h *hub, show bool) error {
+func desktopTray(h *hub, show, restore bool) error {
 	d := &headless{hub: h}
 	if nativeDevice != nil {
 		d.device = nativeDevice(h.path)
-		if !show && d.device.mode() == "auto" {
+		if restore && d.device.mode() == "auto" {
 			// Only the startup tray restores automatically. Reopening a locked
 			// window always requires an explicit action.
 			if err := d.restoreDevice(true); err != nil {
@@ -27,6 +31,32 @@ func desktopTray(h *hub, show bool) error {
 	var mu sync.Mutex
 	var running *exec.Cmd
 	stopped := false
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	restart := errRestartTray
+	installed := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if stopped {
+			return
+		}
+		d.restartPending.Store(true)
+		if running == nil {
+			stopped = true
+			cancel()
+		}
+	}
+	check := func() string {
+		if d.restartPending.Load() {
+			return "Update ready. Save any edits and close the vault to restart."
+		}
+		key, _ := hex.DecodeString(updatePublicKey)
+		msg, err := checkSignedUpdate(key, installed)
+		if err != nil {
+			return err.Error()
+		}
+		return msg
+	}
 	open := func() string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -57,7 +87,9 @@ func desktopTray(h *hub, show bool) error {
 				_ = gui.Process.Kill()
 			}
 			in.Close()
-			if gui.Wait() != nil {
+			waitErr := gui.Wait()
+			reopen := gui.ProcessState != nil && gui.ProcessState.ExitCode() == 42
+			if waitErr != nil && !reopen {
 				log.Print("Desktop interface exited unexpectedly")
 			}
 			d.Lock()
@@ -67,12 +99,21 @@ func desktopTray(h *hub, show bool) error {
 			d.Unlock()
 			mu.Lock()
 			running = nil
+			if d.restartPending.Load() && !stopped {
+				if reopen {
+					restart = errRestartWindow
+				}
+				stopped = true
+				cancel()
+			}
 			mu.Unlock()
 		}()
 		return ""
 	}
 	if show {
-		wake <- struct{}{}
+		if msg := open(); msg != "" {
+			log.Print(msg)
+		}
 	}
 	done := make(chan struct{})
 	go func() {
@@ -96,10 +137,54 @@ func desktopTray(h *hub, show bool) error {
 			_ = running.Process.Kill()
 		}
 	}()
-	return runTray(func(cmd string) string {
+	if releaseNumber(buildVersion) > 0 {
+		go func() {
+			for {
+				log.Print(check())
+				select {
+				case <-ctx.Done():
+					return
+				case <-done:
+					return
+				case <-time.After(24 * time.Hour):
+				}
+			}
+		}()
+	}
+	err := runTray(ctx, func(cmd string) string {
+		if cmd == "update" {
+			return check()
+		}
 		if cmd == "desktop" {
 			return open()
 		}
 		return h.control(cmd)
 	})
+	mu.Lock()
+	defer mu.Unlock()
+	if ctx.Err() != nil {
+		return restart
+	}
+	stopped = true
+	return err
+}
+
+var errRestartTray = errors.New("restart updated tray")
+var errRestartWindow = errors.New("restart updated desktop")
+
+func launchUpdate(show bool) error {
+	path, err := installedPath()
+	if err != nil {
+		return err
+	}
+	// A software update must never act as a new OS sign-in.
+	mode := "updated-tray"
+	if show {
+		mode = "desktop"
+	}
+	cmd := exec.Command(path, mode)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }

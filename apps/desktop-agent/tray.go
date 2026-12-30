@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 
 	"encoding/json"
 	"fmt"
@@ -61,7 +62,7 @@ func trayRequest(action trayAction, input string) (string, error) {
 	return action.Command, nil
 }
 
-func handleTray(gui *exec.Cmd, menu []trayAction, command func(string) string) error {
+func handleTray(ctx context.Context, gui *exec.Cmd, menu []trayAction, command func(string) string) error {
 	gui.Stderr = os.Stderr
 	in, err := gui.StdinPipe()
 	if err != nil {
@@ -76,6 +77,9 @@ func handleTray(gui *exec.Cmd, menu []trayAction, command func(string) string) e
 	if err := gui.Start(); err != nil {
 		return fmt.Errorf("start tray (use serve for terminal mode): %w", err)
 	}
+	// The tray child owns only the menu. The vault exits independently.
+	stop := context.AfterFunc(ctx, func() { _ = gui.Process.Kill() })
+	defer stop()
 	replies := json.NewEncoder(in)
 	scanner := bufio.NewScanner(out)
 	for scanner.Scan() {

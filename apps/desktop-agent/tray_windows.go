@@ -1,11 +1,11 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"os"
 	"os/exec"
-	"strings"
 )
 
 //go:embed tray_windows.ps1
@@ -29,28 +29,36 @@ func windowsUI(menu []trayAction) (*exec.Cmd, error) {
 	gui.Env = append(gui.Env, "MONTARA_MENU="+string(config))
 	return gui, nil
 }
-func runTray(command func(string) string) (err error) {
+func runTray(ctx context.Context, command func(string) string) (err error) {
 	defer func() { showWindowsError("Montara Pass", err) }()
 	menu := trayMenu("windows")
 	gui, err := windowsUI(menu)
 	if err != nil {
 		return err
 	}
-	return handleTray(gui, menu, command)
+	err = handleTray(ctx, gui, menu, command)
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 //go:embed vault_windows.ps1
-var windowsVaultScript string
+var windowsVault string
 
 //go:embed vault_windows.xaml
 var windowsVaultMarkup string
-
-var windowsVault = strings.Replace(windowsVaultScript, "__VAULT_XAML__", windowsVaultMarkup, 1)
 
 func vaultUI() (*exec.Cmd, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	return windowsShell(windowsVault, self)
+	// Keep static markup out of the limited Windows command line.
+	gui, err := windowsShell(windowsVault, self)
+	if err != nil {
+		return nil, err
+	}
+	gui.Env = append(gui.Env, "MONTARA_LAYOUT="+windowsVaultMarkup, "MONTARA_VERSION="+buildVersion)
+	return gui, nil
 }

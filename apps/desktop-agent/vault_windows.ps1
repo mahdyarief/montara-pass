@@ -23,9 +23,8 @@ $colors = @{
     Ink=@('#101D3A','#FFFFFF'); Muted=@('#51607F','#A9B6D3'); Hover=@('#E4EBFA','#1E3160')
     Accent=@('#145CFF','#42C8FF'); Danger=@('#B42318','#FF9A91')
 }
-$template = @'
-__VAULT_XAML__
-'@
+$template = $env:MONTARA_LAYOUT
+Remove-Item Env:MONTARA_LAYOUT
 foreach ($role in $colors.Keys) {
     $template = $template.Replace("@$role", $colors[$role][[int]$dark])
 }
@@ -40,6 +39,7 @@ try {
     $icon = [Drawing.Icon]::ExtractAssociatedIcon($env:MONTARA_EXE)
     $window.Icon = [Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon(
         $icon.Handle, [Windows.Int32Rect]::Empty, [Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+    $ui.Version.Text = "Montara Pass  ·  $env:MONTARA_VERSION"
     $ui.Brand.Source = $window.Icon
     $icon.Dispose()
 } catch {}
@@ -106,6 +106,7 @@ function Set-Locked {
     $ui.Items.ItemsSource = $null
     $ui.Filter.SelectedIndex = 0
     $ui.Search.Clear()
+    $ui.CountLabel.Text = '0'
     Show-Control $ui.UnlockView $true
 }
 $itemIcons = @{login=0xE8D7; secure_note=0xE8A5; authenticator=0xE72E; card=0xE8C7; contact=0xE77B; passkey=0xE928}
@@ -124,6 +125,8 @@ function Update-List {
     $ui.Items.ItemsSource = [VaultRow[]]@($script:rows | Where-Object {
         (!$kind -or $_.Kind -eq $kind) -and $_.Name.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -ge 0
     })
+    $ui.Section.Text = $ui.Filter.SelectedItem.Content
+    $ui.CountLabel.Text = [string]$ui.Items.Items.Count
     $ui.Empty.Text = if ($query -or $kind) { 'No matching items' } else { 'Your vault is empty' }
     Show-Control $ui.Empty ($ui.Items.Items.Count -eq 0)
 }
@@ -136,6 +139,7 @@ function Show-Editor($item) {
     $script:current = @{id=$item.id; type=$type; revision=$item.revision}
     $ui.Title.Text = $(if ($item.id) { '' } else { 'New ' }) + (Get-Culture).TextInfo.ToTitleCase(($type -replace '_',' '))
     if (!$editable) { $ui.Title.Text += ' (read only)' }
+    $ui.ItemGlyph.Text = if ($itemIcons.ContainsKey($type)) { [char]$itemIcons[$type] } else { [char]0xE8A5 }
     $ui.ItemName.Text = $item.name
     $ui.User.Text = $item.username
     $ui.Url.Text = $item.url
@@ -181,6 +185,14 @@ function Send-Request($request) {
         $script:pending = $reader.ReadLineAsync()
     } catch { $window.Close() }
 }
+# Never close over a pending action, unsaved edit or sign-in in progress.
+function Can-Restart {
+    if ($script:dirty -or $script:queued -or $script:pending) { return $false }
+    if ($script:open) { return $true }
+    return !($ui.Api.Text -or $ui.App.Text -or $ui.Email.Text -or
+        $ui.Account.Password.Length -or $ui.Master.Password.Length -or
+        $ui.PlainAccount.Text -or $ui.PlainMaster.Text -or $ui.Code.Password.Length)
+}
 function Receive-Response($reply) {
     $op = $script:operation
     if ($script:queued) {
@@ -192,6 +204,15 @@ function Receive-Response($reply) {
         }
     }
     $window.IsEnabled = $true
+    if ($op -eq 'status' -and $reply.restart) {
+        if (Can-Restart) {
+            $script:reopen = $true
+            $timer.Stop()
+            $window.Close()
+            return
+        }
+        Set-Message 'Update ready. Save your changes or close this window to restart.'
+    }
     Show-Control $ui.Saved ([bool]$reply.device)
     $ui.Restore.Content = if ($reply.device -eq 'verify') { 'Use Windows Hello' } else { 'Unlock saved vault' }
     if (!$reply.unlocked) {
@@ -274,6 +295,9 @@ $ui.Unlock.Add_Click({
 $ui.Lock.Add_Click({ Send-Request @{op='lock'} })
 $ui.Logout.Add_Click({ Send-Request @{op='logout'} })
 $ui.Refresh.Add_Click({ if (Confirm-Discard) { Send-Request @{op='list'} } })
+$window.Add_SizeChanged({
+    $ui.Rail.Width = if ($window.ActualWidth -lt 1020) { 62 } else { 180 }
+})
 $ui.Filter.Add_SelectionChanged({ Update-List })
 $ui.Search.Add_TextChanged({ Update-List })
 $ui.Items.Add_SelectionChanged({
@@ -336,6 +360,7 @@ $timer.Add_Tick({
             $script:pending = $null
             if ($null -eq $line) { $window.Close(); return }
             Receive-Response (ConvertFrom-Json -InputObject $line)
+            if ($script:reopen) { return }
         }
         if (!$script:pending -and $now -ge $script:pollAt) {
             $script:pollAt = $now.AddSeconds(3)
@@ -348,6 +373,7 @@ try {
     $script:pollAt = [DateTime]::UtcNow
     $timer.Start()
     [void]$window.ShowDialog()
+    if ($script:reopen) { exit 42 }
 } finally {
     $timer.Stop()
     Clear-ClipboardCopy

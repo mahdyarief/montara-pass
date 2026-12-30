@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestWindowsTray(t *testing.T) {
 	}
 	gui.Args[len(gui.Args)-1] = script
 	var commands []string
-	if err := handleTray(gui, menu, func(command string) string {
+	if err := handleTray(context.Background(), gui, menu, func(command string) string {
 		commands = append(commands, command)
 		return "locked"
 	}); err != nil {
@@ -61,6 +62,10 @@ func TestWindowsVault(t *testing.T) {
 	gui.Args[len(gui.Args)-1] = strings.Replace(windowsVault, "[void]$window.ShowDialog()", `
     $timer.Stop()
     $script:open = $true
+    if (!(Can-Restart)) { throw 'idle vault should restart' }
+    $script:dirty = $true
+    if (Can-Restart) { throw 'unsafe restart during editing' }
+    $script:dirty = $false
     $script:operation = 'list'
     Receive-Response @{ok=$true; unlocked=$true; items=@(
         @{id='1'; type='login'; name='Café & <Demo>'}

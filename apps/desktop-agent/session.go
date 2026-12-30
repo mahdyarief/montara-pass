@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,8 +24,9 @@ type controlResult struct {
 // commands there, even when the peer is an already approved extension.
 type headless struct {
 	*hub
-	device  *deviceStore
-	current *vaultSession // protected by the hub mutex, cleared on any group lock
+	restartPending atomic.Bool
+	device         *deviceStore
+	current        *vaultSession // protected by the hub mutex, cleared on any group lock
 }
 
 func (d *headless) activate(s *loginSession, epoch uint64) error {

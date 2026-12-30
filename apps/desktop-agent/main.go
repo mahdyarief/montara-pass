@@ -25,7 +25,12 @@ var origin = regexp.MustCompile("^chrome-extension://[a-p]{32}/$")
 
 func main() {
 	restrictFiles()
-	if err := run(os.Args[1:]); err != nil {
+	err := run(os.Args[1:])
+	// runAgent has released the exclusive listener before the new process starts.
+	if err == errRestartTray || err == errRestartWindow {
+		err = launchUpdate(err == errRestartWindow)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -45,6 +50,9 @@ func run(args []string) error {
 	if runtime.GOOS == "windows" && len(args) == 2 && origin.MatchString(args[0]) && parentWindow.MatchString(args[1]) {
 		args = args[:1]
 	}
+	if len(args) == 1 && args[0] == "updated-tray" {
+		return runAgent(func(h *hub) error { return desktopTray(h, false, false) })
+	}
 	if len(args) == 1 && args[0] == "desktop" {
 		if c, e := connectAgent(); e == nil {
 			defer c.Close()
@@ -57,7 +65,7 @@ func run(args []string) error {
 			}
 			return nil
 		}
-		return runAgent(func(h *hub) error { return desktop(h, true) })
+		return runAgent(func(h *hub) error { return desktopTray(h, true, false) })
 	}
 	if len(args) != 1 || (args[0] != "serve" && args[0] != "tray" && !origin.MatchString(args[0])) {
 		return errors.New("usage: montara-pass install EXTENSION_ID [ID...] | setup | desktop | tray | serve")
@@ -143,22 +151,9 @@ func runAgent(frontend func(*hub) error) error {
 
 func console(h *hub, tray bool) error {
 	if tray {
-		return desktop(h, false)
+		return desktopTray(h, false, true)
 	}
 	return terminal(h)
-}
-func desktop(h *hub, show bool) error {
-	if releaseNumber(buildVersion) > 0 {
-		go func() {
-			for {
-				if _, err := checkUpdate(); err != nil {
-					log.Print(err)
-				}
-				time.Sleep(24 * time.Hour)
-			}
-		}()
-	}
-	return desktopTray(h, show)
 }
 func terminal(h *hub) error {
 	fmt.Println("Enter the code shown in a trusted extension to approve it. Commands: list, lock, revoke CODE, quit")

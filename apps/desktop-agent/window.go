@@ -32,6 +32,9 @@ func (d *headless) windowReply(q windowRequest) map[string]any {
 		q.response = map[string]any{}
 	}
 	q.response["device"] = d.device.mode()
+	if q.Op == "status" && d.restartPending.Load() {
+		q.response["restart"] = true
+	}
 	q.response["ok"] = true
 	q.response["unlocked"] = unlocked
 	q.response["error"] = ""

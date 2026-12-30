@@ -127,6 +127,8 @@ class Vault:
             self.open_vault()
         elif response["ok"] and done:
             done(response)
+        if response.get("restart"):
+            self.message.set_text("Update ready. Save your edits and close the vault to restart.")
         if not response["ok"]:
             self.message.set_text(response.get("error") or "Request failed.")
         return True

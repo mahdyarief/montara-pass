@@ -96,10 +96,10 @@ func releaseData(ctx context.Context, limit int, url string) ([]byte, error) {
 
 func checkUpdate() (string, error) {
 	key, _ := hex.DecodeString(updatePublicKey)
-	return checkSignedUpdate(key)
+	return checkSignedUpdate(key, nil)
 }
 
-func checkSignedUpdate(key ed25519.PublicKey) (string, error) {
+func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) {
 	version := releaseNumber(buildVersion)
 	if version == 0 {
 		return "", errors.New("updates require a versioned release build")
@@ -165,6 +165,10 @@ func checkSignedUpdate(key ed25519.PublicKey) (string, error) {
 	}
 	if err = replaceAgent(path, runningAgent, archive, digest); err != nil {
 		return "", err
+	}
+	if installed != nil {
+		installed()
+		return "Installed " + tag + ". Restart pending. Save any edits and close the vault window.", nil
 	}
 	return "Installed " + tag + ". Restart the agent to use it.", nil
 }

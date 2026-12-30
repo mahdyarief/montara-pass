@@ -112,7 +112,9 @@ func TestSignedUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg, err := checkSignedUpdate(pub); err != nil || !strings.Contains(msg, "No newer") {
+	installs := 0
+	onInstall := func() { installs++ }
+	if msg, err := checkSignedUpdate(pub, onInstall); err != nil || !strings.Contains(msg, "No newer") {
 		t.Fatalf("stable: %s %v", msg, err)
 	}
 	previewChannel = "true"
@@ -131,7 +133,7 @@ func TestSignedUpdate(t *testing.T) {
 	}
 	assertRejected := func(reason string) {
 		t.Helper()
-		if _, err := checkSignedUpdate(pub); err == nil {
+		if _, err := checkSignedUpdate(pub, onInstall); err == nil {
 			t.Fatal("accepted " + reason)
 		}
 		if b, err := os.ReadFile(path); err != nil || string(b) != "old" {
@@ -151,7 +153,7 @@ func TestSignedUpdate(t *testing.T) {
 	sign("desktop-agent-2", updateFixture(t, "montara-pass", tar.TypeSymlink))
 	assertRejected("symlink")
 	sign("desktop-agent-2", good)
-	if _, err := checkSignedUpdate(pub); err != nil {
+	if _, err := checkSignedUpdate(pub, onInstall); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != expected {
@@ -160,7 +162,10 @@ func TestSignedUpdate(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) || os.SameFile(runningAgent, info) {
 		t.Fatal("expected new executable")
 	}
-	if _, err := checkSignedUpdate(pub); err == nil {
+	if _, err := checkSignedUpdate(pub, onInstall); err == nil {
 		t.Fatal("stale process accepted")
+	}
+	if installs != 1 {
+		t.Fatalf("expected exactly one restart, got %d", installs)
 	}
 }

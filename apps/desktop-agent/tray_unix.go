@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"os/exec"
@@ -15,7 +16,7 @@ var gtkTray string
 //go:embed tray_mac.js
 var macTray string
 
-func runTray(command func(string) string) error {
+func runTray(ctx context.Context, command func(string) string) error {
 	menu := trayMenu(runtime.GOOS)
 	config, err := json.Marshal(menu)
 	if err != nil {
@@ -27,7 +28,11 @@ func runTray(command func(string) string) error {
 	} else {
 		gui = exec.Command("/usr/bin/python3", "-I", "-c", gtkTray, string(config))
 	}
-	return handleTray(gui, menu, command)
+	err = handleTray(ctx, gui, menu, command)
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 //go:embed vault_linux.py
