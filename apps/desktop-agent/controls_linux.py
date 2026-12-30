@@ -1,5 +1,6 @@
 import json, base64, os
 import sys
+from urllib.parse import urlsplit
 
 import gi
 
@@ -72,12 +73,70 @@ def clear(container):
         widget.destroy()
 
 
+def icon_action(row, title, callback, icon=None):
+    control = add(row, Gtk.Button(always_show_image=True))
+    control.set_tooltip_text(title)
+    control.get_accessible().set_name(title)
+    control.set_size_request(40, -1)
+    if icon:
+        control.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+    else:
+        control.set_label("↗")
+    control.connect("clicked", callback)
+    return control
+
+
+def copy_action(row, title, read, copy):
+    timer = None
+
+    def reset(*_):
+        nonlocal timer
+        if timer:
+            GLib.source_remove(timer)
+            timer = None
+
+    def restore():
+        nonlocal timer
+        timer = None
+        control.get_style_context().remove_class("copied")
+        control.set_image(Gtk.Image.new_from_icon_name("edit-copy-symbolic", Gtk.IconSize.BUTTON))
+        control.set_tooltip_text(title)
+        return False
+
+    def clicked(widget):
+        nonlocal timer
+        if not copy(read()):
+            return
+        reset()
+        widget.set_image(Gtk.Image.new_from_icon_name("object-select-symbolic", Gtk.IconSize.BUTTON))
+        widget.get_style_context().add_class("copied")
+        widget.set_tooltip_text("Copied")
+        timer = GLib.timeout_add(2000, restore)
+
+    control = icon_action(row, title, clicked, "edit-copy-symbolic")
+    control.connect("destroy", reset)
+    return control
+
+
+def open_site(address, window, message):
+    try:
+        url = address.strip()
+        parsed = urlsplit(url)
+        if (parsed.scheme not in ("https", "http") or not parsed.hostname or
+                parsed.username is not None or any(c.isspace() or ord(c) < 32 for c in url)):
+            raise ValueError()
+        Gtk.show_uri_on_window(window, url, Gtk.get_current_event_time())
+    except (ValueError, GLib.Error):
+        message.set_text("Cannot open website. Use a valid HTTP or HTTPS address.")
+
+
 def install_style():
     style = Gtk.CssProvider()
     style.load_from_data(b"""
         #vault-layout { background-color: @theme_base_color; }
         #login-panel { background-color: @theme_base_color; padding: 18px 24px; border-radius: 14px; border: 1px solid alpha(@theme_fg_color, .17); }
         viewport { background-color: alpha(#4270c8, .065); }
+        button.copied image { color: #16a34a; }
         .badge { background-color: alpha(#4270ff, .15); min-width: 32px; min-height: 32px; font-weight: bold; border-radius: 9px; }
         .sidebar .heading { color: white; margin: 5px 0 10px 8px; }
         .sidebar button { background: transparent; border-color: transparent; box-shadow: none; color: #dce7ff; text-shadow: none; }

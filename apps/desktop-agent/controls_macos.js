@@ -77,5 +77,46 @@ function vaultControls(actions, target) {
     }
   }
 
-  return { add, label, button, field, read, secret }
+  const checks = new Map()
+  function icon(btn, title, symbol, fallback) {
+    btn.toolTip = title
+    btn.setAccessibilityLabel(title)
+    try {
+      btn.image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(symbol, title)
+    } catch {
+      btn.title = fallback
+    }
+  }
+  function resetChecks(now) {
+    for (const [btn, entry] of checks) {
+      if (now < entry.until) continue
+      icon(btn, entry.title, 'doc.on.doc', '⧉')
+      btn.contentTintColor = $.NSColor.labelColor
+      checks.delete(btn)
+    }
+  }
+  function copyButton(parent, x, y, title, fn) {
+    const btn = button(parent, '', x, y, 44, () => {
+      if (!fn()) return
+      checks.set(btn, { title, until: Date.now() + 2000 })
+      icon(btn, 'Copied', 'checkmark', '✓')
+      btn.contentTintColor = $.NSColor.systemGreenColor
+    })
+    icon(btn, title, 'doc.on.doc', '⧉')
+    return btn
+  }
+  function websiteButton(parent, x, y, field, message) {
+    const btn = button(parent, '', x, y, 44, () => {
+      try {
+        const raw = read(field).trim()
+        if (/^https?:\/\/[^\s/?#@\\]+(?:[/?#]|$)/i.test(raw) && !/\s/.test(raw)) {
+          const url = $.NSURL.URLWithString($(raw))
+          if (ObjC.unwrap(url.host) && $.NSWorkspace.sharedWorkspace.openURL(url)) return
+        }
+      } catch {}
+      message.stringValue = 'Cannot open website. Use a valid HTTP or HTTPS address.'
+    })
+    icon(btn, 'Open website', 'arrow.up.right.square', '↗')
+  }
+  return { add, label, button, field, read, secret, copyButton, websiteButton, resetChecks }
 }

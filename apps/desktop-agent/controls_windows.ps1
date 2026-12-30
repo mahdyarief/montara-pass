@@ -3,6 +3,7 @@ Add-Type -AssemblyName PresentationFramework
 # Match web-ui/src/styles.css and follow Windows app mode at launch.
 $dark = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme -eq 0
 $colors = @{
+    Success=@('#087A44','#58DC97')
     Bg=@('#EEF2FB','#070D1C'); Panel=@('#FFFFFF','#101D3A'); Card=@('#F1F5FD','#1A2B52')
     Field=@('#FFFFFF','#0B152C'); Edge=@('#7483A8','#667AAB'); Line=@('#D3DCEF','#2B3D68')
     Ink=@('#101D3A','#FFFFFF'); Muted=@('#51607F','#A9B6D3'); Hover=@('#E4EBFA','#1E3160')

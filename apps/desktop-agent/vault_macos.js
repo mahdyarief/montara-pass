@@ -43,9 +43,13 @@ function run() {
   function copy(value) {
     if (!value) return
     void clipboard.clearContents
-    clipboard.setStringForType($(value), $.NSPasteboardTypeString)
+    if (!clipboard.setStringForType($(value), $.NSPasteboardTypeString)) {
+      message.stringValue = 'Copy failed.'
+      return false
+    }
     copied = { version: clipboard.changeCount, until: Date.now() + 30000 }
     message.stringValue = 'Copied. Clipboard clears in 30 seconds.'
+    return true
   }
 
   function request(body) {
@@ -99,6 +103,7 @@ function run() {
 
   function tick() {
     const now = Date.now()
+    resetChecks(now)
     if (copied && now >= copied.until) clearCopy()
     if (expires) {
       const seconds = Math.ceil((expires - now) / 1000)
@@ -159,7 +164,8 @@ function run() {
   ])
   app.mainMenu = menu
 
-  const { add, label, button, field, read, secret } = vaultControls(actions, target)
+  const { add, label, button, field, read, secret, copyButton, websiteButton, resetChecks } =
+    vaultControls(actions, target)
   const root = win.contentView
   const message = label(root, '', 24, 11, 812)
   message.textColor = $.NSColor.labelColor
@@ -286,10 +292,13 @@ function run() {
     })
     row.alignment = $.NSTextAlignmentLeft
     row.cell.lineBreakMode = $.NSLineBreakByTruncatingTail
-    const quick = button(vault, 'Copy', 238, y, 65, () => {
-      if (rows[index].item) copy(rows[index].item.username)
-    })
-    quick.toolTip = 'Copy username'
+    const quick = copyButton(
+      vault,
+      259,
+      y,
+      'Copy username',
+      () => rows[index].item && copy(rows[index].item.username)
+    )
     rows.push({ row, quick })
   }
   const previous = button(vault, 'Back', 18, 19, 75, () => {
@@ -302,6 +311,7 @@ function run() {
     renderList()
   })
   function renderList() {
+    resetChecks(Infinity)
     filters.forEach((option, index) => {
       option.bezelColor = index === kindIndex ? $.NSColor.systemBlueColor : null
     })
@@ -322,7 +332,7 @@ function run() {
       entry.item = item
       entry.row.hidden = !item
       entry.quick.hidden = !(item && item.username)
-      entry.row.setFrameSize($.NSMakeSize(item && item.username ? 220 : 284, 32))
+      entry.row.setFrameSize($.NSMakeSize(item && item.username ? 240 : 284, 32))
       entry.row.image = null
       if (item && item.icon) {
         const data = $.NSData.alloc.initWithBase64EncodedStringOptions($(item.icon), 0)
@@ -364,13 +374,15 @@ function run() {
   const name = field(editor, 0, 352, 498)
   const login = add(editor, $.NSView, 0, 174, 500, 174)
   label(login, 'Username', 0, 147, 490)
-  const username = field(login, 0, 119, 414)
-  button(login, 'Copy', 420, 116, 78, () => copy(read(username)))
+  const username = field(login, 0, 119, 452)
+  copyButton(login, 454, 116, 'Copy username', () => copy(read(username)))
   label(login, 'Website', 0, 91, 490)
-  const url = field(login, 0, 63, 498)
+  const url = field(login, 0, 63, 406)
+  websiteButton(login, 408, 60, url, message)
+  copyButton(login, 454, 60, 'Copy website', () => copy(read(url)))
   label(login, 'Password', 0, 35, 490)
-  const password = secret(login, 0, 6, 330, 'password')
-  button(login, 'Copy', 331, 3, 68, () => copy(password.get()))
+  const password = secret(login, 0, 6, 354, 'password')
+  copyButton(login, 354, 3, 'Copy password', () => copy(password.get()))
   const generate = button(login, 'Generate', 399, 3, 101, () => {
     const response = request({ op: 'generate' })
     if (response && unlocked) password.set(response.password, true)
@@ -441,6 +453,7 @@ function run() {
     }
   })
   function edit(item, editingRequested = false) {
+    resetChecks(Infinity)
     win.makeFirstResponder(win)
     current = item
     editor.hidden = !item

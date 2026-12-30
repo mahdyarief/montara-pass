@@ -247,10 +247,7 @@ class Vault:
             label(summary, ("★  " if row.favorite else "") + (item["name"] or "Untitled"), "caption")
             label(summary, user or kind, "dim-label")
             if user:
-                quick = add(line, Gtk.Button.new_from_icon_name("edit-copy-symbolic", Gtk.IconSize.BUTTON))
-                quick.set_tooltip_text("Copy username")
-                quick.get_accessible().set_name("Copy username")
-                quick.connect("clicked", lambda _, text=user: self.copy(text))
+                copy_action(line, "Copy username", lambda text=user: text, self.copy)
             row.add(line)
             self.rows.add(row)
         self.body.show_all()
@@ -316,14 +313,16 @@ class Vault:
         if kind == "login":
             username = entry("username", "Username")
             password = entry("password", "Password", secret=True)
-            tools = add(self.editor, Gtk.Box(spacing=6))
-            button(tools, "Copy username", lambda: self.copy(username.get_text()))
-            button(tools, "Copy password", lambda: self.copy(password.get_text()))
+            copy_action(username.get_parent(), "Copy username", username.get_text, self.copy)
+            copy_action(password.get_parent(), "Copy password", password.get_text, self.copy)
             if editable:
                 button(self.editor, "Generate password",
                        lambda: self.request("generate", lambda r: password.set_text(r["password"])))
             if editable or item.get("url"):
-                entry("url", "Website")
+                url = entry("url", "Website")
+                icon_action(url.get_parent(), "Open website",
+                            lambda _: open_site(url.get_text(), self.window, self.message))
+                copy_action(url.get_parent(), "Copy website", url.get_text, self.copy)
         elif kind == "authenticator":
             entry("totp", "Secret key", "Base32 key or otpauth:// URI", True)
             if ident["id"]:
@@ -393,9 +392,13 @@ class Vault:
             return
         self.clear_clipboard()
         self.clipboard.set_text(value, -1)
+        if self.clipboard.wait_for_text() != value:
+            self.message.set_text("Could not copy. Try again.")
+            return False
         self.copied = value
         self.expiry = GLib.timeout_add_seconds(30, self.clear_clipboard)
         self.message.set_text("Copied. Clipboard clears in 30 seconds.")
+        return True
 
     def clear_clipboard(self):
         if self.copied is not None:

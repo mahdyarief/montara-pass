@@ -166,7 +166,7 @@
            <Grid><TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="@Accent" VerticalAlignment="Center" HorizontalAlignment="Center"/>
            <Image Source="{Binding Icon}" Width="26" Height="26"/></Grid>
           </Border>
-          <Button DockPanel.Dock="Right" Visibility="{Binding CopyVisibility}" ToolTip="Copy username" AutomationProperties.Name="Copy username" Padding="6,2" FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" Tag="copy-user"/>
+          <Button DockPanel.Dock="Right" Visibility="{Binding CopyVisibility}" ToolTip="Copy username" AutomationProperties.Name="Copy username" Style="{StaticResource IconAction}" Tag="copy-user"/>
           <StackPanel>
            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="@Ink"/>
            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="@Muted"/>
@@ -203,15 +203,19 @@
        </Border>
        <StackPanel Name="NameField"><Label Content="Name" Target="{Binding ElementName=ItemName}"/><TextBox Name="ItemName"/></StackPanel>
        <StackPanel Name="LoginFields">
-        <Label Content="Username" Target="{Binding ElementName=User}"/><DockPanel><Button Name="CopyUser" DockPanel.Dock="Right" Content="Copy"/><TextBox Name="User"/></DockPanel>
+        <Label Content="Username" Target="{Binding ElementName=User}"/><DockPanel><Button Name="CopyUser" DockPanel.Dock="Right" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy username" ToolTip="Copy username"/><TextBox Name="User"/></DockPanel>
         <Label Content="Password"/>
         <DockPanel>
-         <Button DockPanel.Dock="Right" Name="Copy" Content="Copy"/>
+         <Button DockPanel.Dock="Right" Name="Copy" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy password" ToolTip="Copy password"/>
          <Button DockPanel.Dock="Right" Name="ToggleSecret" Tag="password" Padding="7,4" Width="40"/>
          <Grid><PasswordBox Name="Secret" AutomationProperties.Name="Password"/><TextBox Name="PlainSecret" AutomationProperties.Name="Password" Visibility="Collapsed"/></Grid>
         </DockPanel>
         <Button Name="Generate" Content="Generate password" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-        <Label Content="Website" Target="{Binding ElementName=Url}"/><TextBox Name="Url"/>
+        <Label Content="Website" Target="{Binding ElementName=Url}"/><DockPanel>
+         <Button DockPanel.Dock="Right" Name="CopyUrl" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy website" ToolTip="Copy website"/>
+         <Button DockPanel.Dock="Right" Name="OpenUrl" Style="{StaticResource IconAction}" Content="&#xE8A7;" AutomationProperties.Name="Open website" ToolTip="Open website"/>
+         <TextBox Name="Url"/>
+        </DockPanel>
        </StackPanel>
        <StackPanel Name="AuthFields">
         <Label Content="Authenticator key (Base32 or otpauth URI)"/>

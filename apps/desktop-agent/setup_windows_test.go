@@ -104,6 +104,13 @@ func TestWindowsVault(t *testing.T) {
     if ($ui.User.IsReadOnly -or $ui.Save.Visibility -ne 'Visible') { throw 'expected edit mode' }
     Show-Editor @{id=''; revision=0; editable=$true; type='login'; name='Demo'}
     if ($ui.ItemName.Text -ne 'Demo') { throw 'editor failed' }
+    if ($ui.Copy.ToolTip -ne 'Copy password' -or $ui.CopyUser.ToolTip -ne 'Copy username' -or $ui.CopyUrl.ToolTip -ne 'Copy website' -or $ui.OpenUrl.ToolTip -ne 'Open website') { throw 'missing icon labels' }
+    $original = $ui.Copy.Content
+    [Windows.Automation.AutomationProperties]::SetItemStatus($ui.Copy, 'Copied')
+    if ($ui.Copy.Content -eq $original) { throw 'missing copy feedback' }
+    $script:checks[$ui.Copy] = [DateTime]::UtcNow.AddSeconds(-1)
+    Reset-Checks ([DateTime]::UtcNow)
+    if ($ui.Copy.Content -ne $original) { throw 'copy feedback persisted' }
     Set-Secret Account 'demo' $true
     if ($ui.ToggleAccount.ToolTip -ne 'Hide account password') { throw 'eye state' }
     Clear-Credentials

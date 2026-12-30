@@ -87,6 +87,7 @@ function Clear-ClipboardCopy {
     } catch {}
 }
 function Clear-Editor {
+    Reset-Checks ([DateTime]::MaxValue)
     Show-Control $ui.Editor $false
     Show-Control $ui.Hint $true
     $script:current = $null
@@ -374,21 +375,40 @@ $ui.Add.Add_Click({
     $ui.Items.SelectedIndex = -1
     Show-Editor @{id=''; revision=0; editable=$true; type=$ui.Kind.SelectedItem.Tag}
 })
-function Copy-Value($value) {
+$script:checks = @{}
+function Reset-Checks($now) {
+    foreach ($button in @($script:checks.Keys)) {
+        if ($now -ge $script:checks[$button]) {
+            [Windows.Automation.AutomationProperties]::SetItemStatus($button, '')
+            $script:checks.Remove($button)
+        }
+    }
+}
+function Copy-Value($value, $button) {
     if (!$value) { return }
     try {
         [Windows.Clipboard]::SetText($value)
+        $script:checks[$button] = [DateTime]::UtcNow.AddSeconds(2)
+        [Windows.Automation.AutomationProperties]::SetItemStatus($button, 'Copied')
         $script:copied = $value
         $script:expiry = [DateTime]::UtcNow.AddSeconds(30)
         Set-Message 'Copied. Clipboard clears in 30 seconds.'
     } catch { Set-Message 'Cannot access clipboard. Try again.' $true }
 }
-$ui.Copy.Add_Click({ Copy-Value (Read-Secret Secret) })
-$ui.CopyUser.Add_Click({ Copy-Value $ui.User.Text })
+$ui.Copy.Add_Click({ Copy-Value (Read-Secret Secret) $this })
+$ui.CopyUser.Add_Click({ Copy-Value $ui.User.Text $this })
+$ui.CopyUrl.Add_Click({ Copy-Value $ui.Url.Text $this })
+$ui.OpenUrl.Add_Click({
+    try {
+        $url = [Uri]::new($ui.Url.Text.Trim(), [UriKind]::Absolute)
+        if ($url.Scheme -notin 'http','https' -or !$url.Host -or $url.UserInfo) { throw 'Invalid website' }
+        [void][Diagnostics.Process]::Start($url.AbsoluteUri)
+    } catch { Set-Message 'Use a valid HTTP or HTTPS website address.' $true }
+})
 $ui.Items.AddHandler([Windows.Controls.Button]::ClickEvent, [Windows.RoutedEventHandler]{
     param($sender, $eventArgs)
     if ($eventArgs.OriginalSource.Tag -eq 'copy-user') {
-        Copy-Value $eventArgs.OriginalSource.DataContext.User
+        Copy-Value $eventArgs.OriginalSource.DataContext.User $eventArgs.OriginalSource
         $eventArgs.Handled = $true
     }
 })
@@ -420,6 +440,7 @@ $timer.Interval = [TimeSpan]::FromMilliseconds(100)
 $timer.Add_Tick({
     try {
         $now = [DateTime]::UtcNow
+        if ($script:checks.Count) { Reset-Checks $now }
         if ($script:copied -and $now -ge $script:expiry) { Clear-ClipboardCopy }
         if ($ui.Digits.Text -and $now -ge $script:otpUntil) {
             $ui.Digits.Text = ''
