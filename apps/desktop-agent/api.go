@@ -144,6 +144,10 @@ type vaultSession struct {
 }
 
 func (s *vaultSession) list(filter string) (string, error) {
+	return s.listRows(filter, false)
+}
+func (s *vaultSession) listRows(filter string, desktop bool) (string, error) {
+	iconBudget := 2 << 20
 	var result strings.Builder
 	for offset := 0; ; {
 		var page struct {
@@ -163,7 +167,20 @@ func (s *vaultSession) list(filter string) (string, error) {
 			}
 			name := data.field("name")
 			if strings.Contains(strings.ToLower(name), strings.ToLower(filter)) {
-				line, _ := json.Marshal(map[string]string{"id": i.ID, "type": i.Type, "name": name})
+				row := map[string]any{"id": i.ID, "type": i.Type, "name": name}
+				if desktop {
+					row["favorite"] = i.Favorite
+					if i.Type == "login" {
+						row["username"] = data.field("username")
+					}
+					if iconBudget > 0 {
+						if icon := thumbnail(data.field("icon")); icon != "" {
+							row["icon"] = icon
+							iconBudget -= len(icon)
+						}
+					}
+				}
+				line, _ := json.Marshal(row)
 				result.Write(line)
 				result.WriteByte('\n')
 				if result.Len() > 8<<20 {

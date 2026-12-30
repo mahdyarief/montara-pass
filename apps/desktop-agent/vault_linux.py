@@ -1,77 +1,4 @@
-import json, base64, os
-import sys
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("GdkPixbuf", "2.0")
-gi.require_version("Gdk", "3.0")
-from gi.repository import GdkPixbuf, Gdk, GLib, Gtk, Pango
-
-
-TYPES = {"login": "Login", "secure_note": "Secure note", "authenticator": "Authenticator"}
-
-
-def column(spacing=8):
-    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
-
-
-def add(parent, widget, expand=False):
-    parent.pack_start(widget, expand, True, 0)
-    return widget
-
-
-def scroll(child):
-    view = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-    view.add(child)
-    return view
-
-
-def label(parent, text, style=None):
-    widget = add(parent, Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END))
-    if style:
-        widget.get_style_context().add_class(style)
-    return widget
-
-
-def button(parent, title, action, style=None):
-    widget = add(parent, Gtk.Button(label=title))
-    widget.connect("clicked", lambda *_: action())
-    if style:
-        widget.get_style_context().add_class(style)
-    return widget
-
-
-def field(parent, title, placeholder="", secret=False, editable=True):
-    group = add(parent, column(4))
-    caption = label(group, title, "caption")
-    row = add(group, Gtk.Box(spacing=6))
-    entry = add(row, Gtk.Entry(placeholder_text=placeholder, editable=editable), True)
-    caption.set_mnemonic_widget(entry)
-    if secret:
-        entry.set_visibility(False)
-        entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
-        reveal = add(row, Gtk.ToggleButton(always_show_image=True))
-
-        def toggle(widget):
-            entry.set_visibility(widget.get_active())
-            icon = "view-conceal-symbolic" if widget.get_active() else "view-reveal-symbolic"
-            text = ("Hide " if widget.get_active() else "Show ") + title
-            widget.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
-            widget.set_tooltip_text(text)
-            widget.get_accessible().set_name(text)
-
-        toggle(reveal)
-        reveal.connect("toggled", toggle)
-        entry.reveal = reveal
-    return entry
-
-
-def clear(container):
-    for widget in container.get_children():
-        widget.destroy()
-
-
+# The desktop agent embeds controls_linux.py before this script.
 class Vault:
     def __init__(self):
         self.window = Gtk.Window(title="Montara Pass", default_width=930, default_height=750)
@@ -80,6 +7,7 @@ class Vault:
         loader.close()
         logo = loader.get_pixbuf()
         self.window.set_icon(logo)
+        self.logo = logo
         self.defaults = {}
         self.window.connect("destroy", lambda *_: Gtk.main_quit())
         self.layout = column(0)
@@ -108,6 +36,8 @@ class Vault:
                 self.layout.set_sensitive(False)
             return
         self.pending = op, done
+        if op in ("save", "trash"):
+            self.last_write = op
         if op == "unlock":
             self.attempt = {k: values[k] for k in ("api", "app", "email")}
         if op != "status":
@@ -183,18 +113,29 @@ class Vault:
         form.set_halign(Gtk.Align.CENTER)
         form.set_valign(Gtk.Align.CENTER)
         form.set_size_request(462, -1)
-        label(form, "Unlock your vault", "heading")
-        api = field(form, "Trusted API base URL", "https://api.example.org")
-        app = field(form, "App URL for browser pairing", "Optional · defaults to API URL")
+        brand = add(form, Gtk.Box(spacing=12))
+        add(brand, Gtk.Image.new_from_pixbuf(self.logo.scale_simple(44, 44, GdkPixbuf.InterpType.BILINEAR)))
+        label(brand, "Unlock your vault", "heading")
+        advanced = add(form, Gtk.Expander())
+        server = column(6)
+        advanced.add(server)
+        api = field(server, "Trusted API base URL", "https://api.example.org")
+        app = field(server, "App URL for browser pairing", "Optional · defaults to API URL")
         email = field(form, "Email")
         for key, widget in (("api", api), ("app", app), ("email", email)):
             widget.set_text(self.defaults.get(key, ""))
+        def server_caption(*_):
+            advanced.set_label("Advanced settings  ·  " + (api.get_text() or "Server"))
+        server_caption()
+        api.connect("changed", server_caption)
+        advanced.set_expanded(not api.get_text())
         password = field(form, "Account password", secret=True)
         master = field(form, "Vault master password", secret=True)
         code = field(form, "Account verification or recovery code", "Optional", True)
 
         def unlock(*_):
             if not api.get_text().strip().startswith("https://"):
+                advanced.set_expanded(True)
                 self.message.set_text("Enter a trusted HTTPS API URL without /v1.")
                 return
             self.request("unlock", api=api.get_text().strip(), app=app.get_text().strip(),
@@ -218,21 +159,37 @@ class Vault:
         button(self.actions, "Lock", lambda: self.request("lock"))
         button(self.actions, "Sign out", lambda: self.request("logout"))
         split = add(self.body, Gtk.Box(), True)
+        rail = add(split, column(6))
+        rail.set_size_request(164, -1)
+        rail.get_style_context().add_class("sidebar")
+        label(rail, "Library", "heading")
         panel = add(split, column(12))
-        panel.set_size_request(290, -1)
-        panel.get_style_context().add_class("sidebar")
+        panel.set_size_request(296, -1)
+        self.section = "All items"
         self.total = label(panel, "All items", "heading")
         panel.set_border_width(16)
         self.search = add(panel, Gtk.SearchEntry(placeholder_text="Search vault"))
-        self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-        self.kind = add(panel, Gtk.ComboBoxText())
-        self.kind.append("", "All types")
-        for key, title in dict(TYPES, card="Card", contact="Contact", passkey="Passkey").items():
-            self.kind.append(key, title)
-        self.kind.set_active(0)
-        self.kind.connect("changed", lambda *_: self.rows.invalidate_filter())
-        self.rows.set_filter_func(lambda row: (not self.kind.get_active_id() or row.kind == self.kind.get_active_id()) and self.search.get_text().casefold() in row.key)
-        self.search.connect("search-changed", lambda *_: self.rows.invalidate_filter())
+        self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.type_key = ""
+        self.filters = {}
+        def choose(widget, key, title):
+            if widget.get_active():
+                self.type_key, self.section = key, title
+                self.rows.invalidate_filter()
+                self.update_count()
+        first = None
+        for key, title in {"": "All items", "favorite": "★  Favorites", "login": "Logins",
+                           "passkey": "Passkeys", "authenticator": "Authenticator",
+                           "secure_note": "Secure notes", "card": "Cards", "contact": "Contacts"}.items():
+            option = add(rail, Gtk.RadioButton.new_with_label_from_widget(first, title))
+            if first is None:
+                first = option
+            option.set_mode(False)
+            option.get_child().set_xalign(0)
+            option.connect("toggled", choose, key, title)
+            self.filters[key] = option
+        self.rows.set_filter_func(self.matches)
+        self.search.connect("search-changed", lambda *_: (self.rows.invalidate_filter(), self.update_count()))
         self.rows.connect("row-activated", self.select)
         add(panel, scroll(self.rows), True)
         menu = Gtk.Menu()
@@ -250,6 +207,14 @@ class Vault:
         self.search.grab_focus()
         self.refresh()
 
+    def matches(self, row):
+        return (not self.type_key or self.type_key == row.kind or
+                (self.type_key == "favorite" and row.favorite)) and self.search.get_text().casefold() in row.key
+
+    def update_count(self):
+        count = sum(self.matches(row) for row in self.rows.get_children())
+        self.total.set_text(f"{self.section}  ·  {count}")
+
     def refresh(self):
         self.request("list", self.populate)
 
@@ -260,21 +225,38 @@ class Vault:
         label(self.editor, "Your vault", "heading")
         label(self.editor, "Select an item or create a new one.", "dim-label")
         items = response.get("items") or []
-        self.total.set_text("All items  ·  %d" % len(items))
+
         for item in items:
             row = Gtk.ListBoxRow()
             row.item_id = item["id"]
             row.kind = item["type"]
             kind = TYPES.get(item["type"], item["type"].replace("_", " ").title())
-            row.key = (item["name"] + " " + kind).casefold()
-            summary = column(3)
-            summary.set_border_width(8)
-            label(summary, item["name"], "caption")
-            label(summary, kind, "dim-label")
-            row.add(summary)
+            row.favorite = item.get("favorite", False)
+            user = item.get("username", "")
+            row.key = (item["name"] + " " + user + " " + kind).casefold()
+            line = Gtk.Box(spacing=10, margin=9)
+            if item.get("icon"):
+                loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+                loader.write(base64.b64decode(item["icon"]))
+                loader.close()
+                add(line, Gtk.Image.new_from_pixbuf(loader.get_pixbuf().scale_simple(32, 32, GdkPixbuf.InterpType.BILINEAR)))
+            else:
+                badge = label(line, (item["name"] or kind)[0].upper(), "badge")
+                badge.set_xalign(.5)
+            summary = add(line, column(3), True)
+            label(summary, ("★  " if row.favorite else "") + (item["name"] or "Untitled"), "caption")
+            label(summary, user or kind, "dim-label")
+            if user:
+                quick = add(line, Gtk.Button.new_from_icon_name("edit-copy-symbolic", Gtk.IconSize.BUTTON))
+                quick.set_tooltip_text("Copy username")
+                quick.get_accessible().set_name("Copy username")
+                quick.connect("clicked", lambda _, text=user: self.copy(text))
+            row.add(line)
             self.rows.add(row)
         self.body.show_all()
-        self.message.set_text("%d item%s" % (len(items), "" if len(items) == 1 else "s"))
+        self.update_count()
+        self.message.set_text(getattr(self, "feedback", "") or "Vault refreshed")
+        self.feedback = ""
 
     def confirm(self, prompt, title, action):
         dialog = self.dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, text=prompt)
@@ -300,15 +282,19 @@ class Vault:
     def select(self, _, row):
         self.navigate(lambda: self.request("get", lambda r: self.edit(r["item"]), id=row.item_id))
 
-    def edit(self, item):
+    def edit(self, item, editing=False):
         self.dirty = False
         self.message.set_text("")
         clear(self.editor)
         kind = item["type"]
         ident = dict(id=item.get("id", ""), revision=item.get("revision", 0))
-        editable = kind in TYPES and (not ident["id"] or item.get("editable", False))
+        can_edit = kind in TYPES and (not ident["id"] or item.get("editable", False))
+        editable = can_edit and (editing or not ident["id"])
         title = TYPES.get(kind, kind.replace("_", " ").title())
-        label(self.editor, title if editable else title + " · Read only", "heading")
+        header = add(self.editor, Gtk.Box(spacing=8))
+        label(header, item.get("name") or "New " + title, "heading").set_hexpand(True)
+        if can_edit and ident["id"]:
+            button(header, "Cancel" if editing else "Edit", lambda: self.edit(item, not editing))
         fields = {}
 
         def changed(*_):
@@ -317,19 +303,27 @@ class Vault:
         def entry(key, title, hint="", secret=False):
             widget = fields[key] = field(self.editor, title, hint, secret, editable)
             widget.set_text(item.get(key) or "")
+            if not editable:
+                widget.get_style_context().add_class("reading")
             widget.connect("changed", changed)
             return widget
 
-        name = entry("name", "Name")
+        if editable:
+            name = entry("name", "Name")
+        else:
+            label(self.editor, title, "dim-label")
+            add(self.editor, Gtk.Separator())
         if kind == "login":
-            entry("username", "Username")
+            username = entry("username", "Username")
             password = entry("password", "Password", secret=True)
             tools = add(self.editor, Gtk.Box(spacing=6))
+            button(tools, "Copy username", lambda: self.copy(username.get_text()))
             button(tools, "Copy password", lambda: self.copy(password.get_text()))
             if editable:
-                button(tools, "Generate password",
+                button(self.editor, "Generate password",
                        lambda: self.request("generate", lambda r: password.set_text(r["password"])))
-            entry("url", "Website")
+            if editable or item.get("url"):
+                entry("url", "Website")
         elif kind == "authenticator":
             entry("totp", "Secret key", "Base32 key or otpauth:// URI", True)
             if ident["id"]:
@@ -354,13 +348,16 @@ class Vault:
                 button(tools, "Get saved code", lambda: self.request("otp", display, id=ident["id"]))
                 add(tools, code)
 
-        label(self.editor, "Notes" if kind in TYPES else "Details", "caption")
+        if editable or item.get("notes"):
+            label(self.editor, "Notes" if kind in TYPES else "Details", "caption")
         notes = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, editable=editable,
                              left_margin=8, right_margin=8, top_margin=8, bottom_margin=8)
         buffer = notes.get_buffer()
         buffer.set_text(item.get("notes") or "")
         buffer.connect("changed", changed)
         view = add(self.editor, scroll(notes), True)
+        if not editable and not item.get("notes"):
+            view.set_no_show_all(True)
         view.set_shadow_type(Gtk.ShadowType.IN)
         view.set_size_request(-1, 110)
         actions = add(self.editor, Gtk.Box(spacing=8))
@@ -377,11 +374,14 @@ class Vault:
         if editable:
             button(actions, "Save", save, "suggested-action")
         if item.get("owner"):
-            button(actions, "Move to trash", trash, "destructive-action")
+            button(actions, "Move to trash", trash, "trash-link")
         self.editor.show_all()
-        name.grab_focus()
+        if editable:
+            name.grab_focus()
 
     def after_write(self, _):
+        self.feedback = "Changes saved" if self.last_write == "save" else "Moved to trash"
+        self.filters[""].set_active(True)
         self.dirty = False
         clear(self.editor)
         clear(self.rows)
@@ -395,7 +395,7 @@ class Vault:
         self.clipboard.set_text(value, -1)
         self.copied = value
         self.expiry = GLib.timeout_add_seconds(30, self.clear_clipboard)
-        self.message.set_text("Password copied. Clipboard clears in 30 seconds.")
+        self.message.set_text("Copied. Clipboard clears in 30 seconds.")
 
     def clear_clipboard(self):
         if self.copied is not None:
@@ -408,26 +408,7 @@ class Vault:
 
 if __name__ == "__main__":
     GLib.set_application_name("Montara Pass")
-    style = Gtk.CssProvider()
-    style.load_from_data(b"""
-        #vault-layout { background-color: @theme_base_color; }
-        #login-panel { background-color: @theme_base_color; padding: 18px 24px; border-radius: 14px; border: 1px solid alpha(@theme_fg_color, .17); }
-        viewport { background-color: alpha(#4270c8, .065); }
-        .sidebar { background-color: alpha(@theme_fg_color, .045); }
-        .sidebar list { background: transparent; }
-        button.suggested-action { background: #145cff; color: white; border-color: #145cff; text-shadow: none; }
-        button.suggested-action:hover { background: #0c49c8; }
-        entry:focus { border-color: #145cff; box-shadow: 0 0 0 1px #145cff; }
-        button, entry { min-height: 30px; }
-        .heading { font-weight: 700; font-size: 18px; }
-        .caption { font-weight: 600; }
-        .status { padding: 9px 16px; border-top: 1px solid alpha(currentColor, .14); }
-        entry, button, scrolledwindow.frame { border-radius: 7px; }
-        list row { border-radius: 6px; margin: 2px; }
-        list row:hover, list row:focus { background: alpha(@theme_selected_bg_color, .15); }
-    """)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style,
-                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    install_style()
     vault = Vault()
     Gtk.main()
     vault.clear_clipboard()

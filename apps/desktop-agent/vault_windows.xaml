@@ -27,13 +27,18 @@
    <ScrollViewer Name="UnlockView" VerticalScrollBarVisibility="Auto">
     <Border Width="478" BorderBrush="@Line" BorderThickness="1" VerticalAlignment="Center" Margin="0,15" Padding="28,18,28,24" Background="@Panel" CornerRadius="12">
      <StackPanel>
+      <Image Name="LoginBrand" Width="54" Height="54" HorizontalAlignment="Left"/>
       <TextBlock Text="Unlock your vault" Margin="0,6,0,4" FontSize="24" FontWeight="SemiBold"/>
       <DockPanel Name="Saved" Visibility="Collapsed" Margin="0,12,0,4">
        <Button Name="Forget" Content="Forget device" DockPanel.Dock="Right"/>
        <Button Name="Restore" Content="Unlock saved vault" Margin="0" Style="{StaticResource Primary}"/>
       </DockPanel>
+      <Expander Name="Advanced" Header="Advanced settings · Server" Foreground="@Ink" IsExpanded="True" Margin="0,8,0,0">
+       <StackPanel>
       <Label Content="API base URL · https://api.example.com" Target="{Binding ElementName=Api}"/><TextBox Name="Api"/>
       <Label Content="Web app URL · optional for browser pairing" Target="{Binding ElementName=App}"/><TextBox Name="App"/>
+       </StackPanel>
+      </Expander>
       <Label Content="Email" Target="{Binding ElementName=Email}"/><TextBox Name="Email"/>
       <Label Content="Account password"/>
       <DockPanel>
@@ -95,6 +100,7 @@
        <ListBoxItem Content="Secure notes" Tag="secure_note" Uid="&#xE8A5;"/>
        <ListBoxItem Content="Cards" Tag="card" Uid="&#xE8C7;"/>
        <ListBoxItem Content="Contacts" Tag="contact" Uid="&#xE77B;"/>
+      <ListBoxItem Content="Favorites" Tag="favorite" Uid="&#xE735;"/>
       </ListBox>
      </StackPanel>
     </Border>
@@ -107,9 +113,9 @@
       <TextBlock Name="Section" Text="All items" FontSize="21" FontWeight="SemiBold"/>
      </DockPanel>
      <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
-      <TextBox Name="Search" Padding="32,7,8,7" AutomationProperties.Name="Search by name"/>
+      <TextBox Name="Search" Padding="32,7,8,7" AutomationProperties.Name="Search name or username"/>
       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="@Muted" IsHitTestVisible="False" Margin="10,0,0,0" VerticalAlignment="Center"/>
-      <TextBlock Text="Search by name" Foreground="@Muted" IsHitTestVisible="False" Margin="34,0,0,0" VerticalAlignment="Center">
+      <TextBlock Text="Search name or username" Foreground="@Muted" IsHitTestVisible="False" Margin="34,0,0,0" VerticalAlignment="Center">
        <TextBlock.Style>
         <Style TargetType="TextBlock">
          <Setter Property="Visibility" Value="Collapsed"/>
@@ -157,11 +163,13 @@
         <DataTemplate>
          <DockPanel>
           <Border Width="32" Height="32" Background="@Bg" CornerRadius="8" Margin="0,0,10,0">
-           <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="@Accent" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+           <Grid><TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="@Accent" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+           <Image Source="{Binding Icon}" Width="26" Height="26"/></Grid>
           </Border>
+          <Button DockPanel.Dock="Right" Visibility="{Binding CopyVisibility}" ToolTip="Copy username" AutomationProperties.Name="Copy username" Padding="6,2" FontFamily="Segoe MDL2 Assets" Content="&#xE8C8;" Tag="copy-user"/>
           <StackPanel>
            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="@Ink"/>
-           <TextBlock Text="{Binding Label}" FontSize="12" Foreground="@Muted"/>
+           <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="@Muted"/>
           </StackPanel>
          </DockPanel>
         </DataTemplate>
@@ -186,15 +194,16 @@
          <Border DockPanel.Dock="Left" Background="@Card" CornerRadius="12" Width="46" Height="46" Margin="0,0,13,0">
           <TextBlock Name="ItemGlyph" Foreground="@Accent" FontFamily="Segoe MDL2 Assets" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center"/>
          </Border>
+         <Button Name="Edit" DockPanel.Dock="Right" Content="Edit" VerticalAlignment="Center"/>
          <StackPanel>
           <TextBlock Name="Title" FontSize="12" Foreground="@Muted" FontWeight="SemiBold"/>
           <TextBlock Text="{Binding Text, ElementName=ItemName}" TextTrimming="CharacterEllipsis" FontSize="21" FontWeight="SemiBold"/>
          </StackPanel>
         </DockPanel>
        </Border>
-       <Label Content="Name" Target="{Binding ElementName=ItemName}"/><TextBox Name="ItemName"/>
+       <StackPanel Name="NameField"><Label Content="Name" Target="{Binding ElementName=ItemName}"/><TextBox Name="ItemName"/></StackPanel>
        <StackPanel Name="LoginFields">
-        <Label Content="Username" Target="{Binding ElementName=User}"/><TextBox Name="User"/>
+        <Label Content="Username" Target="{Binding ElementName=User}"/><DockPanel><Button Name="CopyUser" DockPanel.Dock="Right" Content="Copy"/><TextBox Name="User"/></DockPanel>
         <Label Content="Password"/>
         <DockPanel>
          <Button DockPanel.Dock="Right" Name="Copy" Content="Copy"/>

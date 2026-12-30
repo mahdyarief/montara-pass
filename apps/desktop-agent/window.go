@@ -148,7 +148,7 @@ func (s *vaultSession) windowAction(q *windowRequest) error {
 		q.response["password"] = string(b[:])
 		return nil
 	case "list":
-		raw, err := s.list("")
+		raw, err := s.listRows("", true)
 		if err != nil {
 			return err
 		}

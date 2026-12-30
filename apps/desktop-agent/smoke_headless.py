@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as home, ExitStack() as stack:
     assert command("status") == "locked"
     command(*login, inputs=creds)
     original = json.loads(command("list", "example"))
-    assert "password" not in original
+    assert set(original) == {"id", "name", "type"}
     assert command("get", original["id"], "password") == '"changed"'
     command("add", "New", "demo", inputs=(b"initial",))
     item = json.loads(command("list"))["id"]

@@ -47,11 +47,21 @@ func runTray(ctx context.Context, command func(string) string) error {
 	return err
 }
 
+//go:embed controls_linux.py
+var gtkControls string
+
 //go:embed vault_linux.py
-var gtkVault string
+var gtkLayout string
+
+var gtkVault = gtkControls + "\n" + gtkLayout
+
+//go:embed controls_macos.js
+var macControls string
 
 //go:embed vault_macos.js
-var macVault string
+var macLayout string
+
+var macVault = macControls + "\n" + macLayout
 
 func vaultUI() (*exec.Cmd, error) {
 	if runtime.GOOS == "darwin" {

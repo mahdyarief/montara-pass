@@ -5,8 +5,12 @@ import type { Item } from '../../packages/shared/src/api/models/vault'
 import { createUserKeys, decryptItem, encryptNewItem } from '../../packages/shared/src/crypto/vault'
 
 const { request, keys } = await createUserKeys('test-master')
-const login = await encryptNewItem(keys, { name: 'Example', password: 'old' }, 'login')
-let item = { ...login, type: 'login', role: 'owner', revision: 1 } as Item
+const login = await encryptNewItem(
+  keys,
+  { name: 'Example', username: 'demo', password: 'old' },
+  'login'
+)
+let item = { ...login, favorite: true, type: 'login', role: 'owner', revision: 1 } as Item
 const ok = Response.json.bind(Response)
 let generation = 0
 const server = Bun.serve({

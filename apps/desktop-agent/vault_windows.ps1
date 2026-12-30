@@ -11,6 +11,10 @@ class VaultRow {
     [string]$Name
     [string]$Kind
     [string]$Label
+    [object]$Icon
+    [bool]$Favorite
+    [string]$User
+    [string]$CopyVisibility
     [string]$Glyph
 }
 
@@ -28,6 +32,7 @@ try {
         $icon.Handle, [Windows.Int32Rect]::Empty, [Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
     $ui.Version.Text = "Montara Pass  ·  $env:MONTARA_VERSION"
     $ui.Brand.Source = $window.Icon
+    $ui.LoginBrand.Source = $window.Icon
     $icon.Dispose()
 } catch {}
 
@@ -106,8 +111,10 @@ function Set-Locked {
     $script:rows = @()
     $ui.Items.ItemsSource = $null
     $ui.Filter.SelectedIndex = 0
+    $script:editNext = $false
     $ui.Search.Clear()
     $ui.CountLabel.Text = '0'
+    $ui.Advanced.IsExpanded = !$ui.Api.Text
     Show-Control $ui.UnlockView $true
 }
 $itemIcons = @{login=0xE8D7; secure_note=0xE8A5; authenticator=0xE72E; card=0xE8C7; contact=0xE77B; passkey=0xE928}
@@ -118,25 +125,46 @@ function New-VaultRow($source) {
     $row.Name = if ([string]::IsNullOrWhiteSpace($source.name)) { 'Untitled' } else { $source.name }
     $row.Label = (Get-Culture).TextInfo.ToTitleCase(($row.Kind -replace '_',' '))
     $row.Glyph = if ($itemIcons.ContainsKey($row.Kind)) { [char]$itemIcons[$row.Kind] } else { [char]0xE8A5 }
+    $row.Favorite = [bool]$source.favorite
+    if ($row.Favorite) { $row.Name = '★  ' + $row.Name }
+    $row.User = $source.username
+    $row.CopyVisibility = if ($row.User) { 'Visible' } else { 'Collapsed' }
+    if ($row.User) { $row.Label = $row.User }
+    if ($source.icon) {
+        $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($source.icon))
+        try {
+            $image = [Windows.Media.Imaging.BitmapImage]::new()
+            $image.BeginInit()
+            $image.CacheOption = 'OnLoad'
+            $image.StreamSource = $stream
+            $image.EndInit()
+            $image.Freeze()
+            $row.Icon = $image
+            $row.Glyph = ''
+        } finally { $stream.Dispose() }
+    }
     return $row
 }
 function Update-List {
     $query = $ui.Search.Text.Trim()
     $kind = $ui.Filter.SelectedItem.Tag
     $ui.Items.ItemsSource = [VaultRow[]]@($script:rows | Where-Object {
-        (!$kind -or $_.Kind -eq $kind) -and $_.Name.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        (!$kind -or $_.Kind -eq $kind -or ($kind -eq 'favorite' -and $_.Favorite)) -and ($_.Name + ' ' + $_.User).IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -ge 0
     })
     $ui.Section.Text = $ui.Filter.SelectedItem.Content
     $ui.CountLabel.Text = [string]$ui.Items.Items.Count
     $ui.Empty.Text = if ($query -or $kind) { 'No matching items' } else { 'Your vault is empty' }
     Show-Control $ui.Empty ($ui.Items.Items.Count -eq 0)
 }
-function Show-Editor($item) {
+function Show-Editor($item, $editing=$false) {
     Clear-Editor
     $type = $item.type
     $login = $type -eq 'login'
     $auth = $type -eq 'authenticator'
-    $editable = $item.editable -and ($login -or $auth -or $type -eq 'secure_note')
+    $canEdit = $item.editable -and ($login -or $auth -or $type -eq 'secure_note')
+    $editable = $canEdit -and ($editing -or !$item.id)
+    $ui.Edit.Content = if ($editing) { 'Cancel' } else { 'Edit' }
+    Show-Control $ui.Edit ($canEdit -and $item.id)
     $script:current = @{id=$item.id; type=$type; revision=$item.revision}
     $ui.Title.Text = $(if ($item.id) { '' } else { 'New ' }) + (Get-Culture).TextInfo.ToTitleCase(($type -replace '_',' '))
     if (!$editable) { $ui.Title.Text += ' (read only)' }
@@ -152,6 +180,7 @@ function Show-Editor($item) {
     }
     $ui.Secret.IsEnabled = $editable
     $ui.Seed.IsEnabled = $editable
+    Show-Control $ui.NameField $editable
     Show-Control $ui.LoginFields $login
     Show-Control $ui.AuthFields $auth
     Show-Control $ui.Otp ($auth -and $item.id)
@@ -162,7 +191,8 @@ function Show-Editor($item) {
     Show-Control $ui.Editor $true
     $ui.Editor.ScrollToTop()
     $script:dirty = $false
-    if (!$item.id) { [void]$ui.ItemName.Focus() }
+    $ui.Editor.BeginAnimation([Windows.UIElement]::OpacityProperty, [Windows.Media.Animation.DoubleAnimation]::new(0.7, 1.0, [Windows.Duration]::new([TimeSpan]::FromMilliseconds(140))))
+    if ($editable) { [void]$ui.ItemName.Focus() }
 }
 
 # One outstanding request. Read off the UI thread so the window repaints
@@ -210,6 +240,7 @@ function Receive-Response($reply) {
         $ui.Api.Text = $reply.defaults.api
         $ui.App.Text = $reply.defaults.app
         $ui.Email.Text = $reply.defaults.email
+        $ui.Advanced.IsExpanded = !$ui.Api.Text
     }
     if ($reply.quick -and !$script:promptOpen) {
         if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
@@ -242,6 +273,7 @@ function Receive-Response($reply) {
             $ui.DeviceMode.SelectedIndex = 0
             $ui.Email.Clear()
             $ui.Api.Clear()
+            $ui.Advanced.IsExpanded = $true
             $ui.App.Clear()
         }
         if (!$reply.ok) { Set-Message $reply.error $true }
@@ -261,7 +293,7 @@ function Receive-Response($reply) {
         return
     }
     if (!$reply.ok) {
-        if ($op -eq 'get') { $ui.Items.SelectedIndex = -1 }
+        if ($op -eq 'get') { $script:editNext = $false; $ui.Items.SelectedIndex = -1 }
         Set-Message $reply.error $true
         return
     }
@@ -274,9 +306,10 @@ function Receive-Response($reply) {
                 New-VaultRow $row
             })
             Update-List
-            Set-Message "$($script:rows.Count) items"
+            Set-Message "$script:feedback$($script:rows.Count) items"
+            $script:feedback = ''
         }
-        'get' { Show-Editor $reply.item }
+        'get' { Show-Editor $reply.item $script:editNext; $script:editNext = $false }
         'generate' { Set-Secret Secret $reply.password }
         'otp' {
             $script:otpUntil = [DateTime]::UtcNow.AddSeconds($reply.seconds)
@@ -284,6 +317,7 @@ function Receive-Response($reply) {
             Set-Message "Code valid for $($reply.seconds) seconds"
         }
         { $_ -in 'save','trash' } {
+            $script:feedback = if ($op -eq 'save') { 'Saved  ·  ' } else { 'Moved to trash  ·  ' }
             Clear-Editor
             $ui.Filter.SelectedIndex = 0
             $ui.Search.Clear()
@@ -307,6 +341,13 @@ $ui.Forget.Add_Click({
     if (Show-Prompt 'Forget this device?' 'You will need to sign in again to unlock your vault on this device.' 'Forget device' -Owner $window -Destructive) {
         Send-Request @{op='forget-device'}
     }
+})
+$ui.Api.Add_TextChanged({
+    $ui.Advanced.Header = 'Advanced settings · ' + $ui.Api.Text
+})
+$ui.Edit.Add_Click({
+    $script:editNext = $ui.Edit.Content -eq 'Edit'
+    Send-Request @{op='get'; id=$script:current.id}
 })
 $ui.Unlock.Add_Click({
     Send-Request @{op='unlock'; mode=[string]$ui.DeviceMode.SelectedItem.Tag; api=$ui.Api.Text.Trim(); app=$ui.App.Text.Trim()
@@ -333,15 +374,23 @@ $ui.Add.Add_Click({
     $ui.Items.SelectedIndex = -1
     Show-Editor @{id=''; revision=0; editable=$true; type=$ui.Kind.SelectedItem.Tag}
 })
-$ui.Copy.Add_Click({
-    $value = Read-Secret Secret
+function Copy-Value($value) {
     if (!$value) { return }
     try {
         [Windows.Clipboard]::SetText($value)
         $script:copied = $value
         $script:expiry = [DateTime]::UtcNow.AddSeconds(30)
-        Set-Message 'Password copied. Clipboard clears in 30 seconds.'
+        Set-Message 'Copied. Clipboard clears in 30 seconds.'
     } catch { Set-Message 'Cannot access clipboard. Try again.' $true }
+}
+$ui.Copy.Add_Click({ Copy-Value (Read-Secret Secret) })
+$ui.CopyUser.Add_Click({ Copy-Value $ui.User.Text })
+$ui.Items.AddHandler([Windows.Controls.Button]::ClickEvent, [Windows.RoutedEventHandler]{
+    param($sender, $eventArgs)
+    if ($eventArgs.OriginalSource.Tag -eq 'copy-user') {
+        Copy-Value $eventArgs.OriginalSource.DataContext.User
+        $eventArgs.Handled = $true
+    }
 })
 $ui.Generate.Add_Click({ Send-Request @{op='generate'} })
 $ui.Otp.Add_Click({ Send-Request @{op='otp'; id=$script:current.id} })

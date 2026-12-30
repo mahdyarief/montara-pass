@@ -8,7 +8,7 @@ function run() {
   const output = $.NSFileHandle.fileHandleWithStandardOutput
   const clipboard = $.NSPasteboard.generalPasteboard
   const win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
-    $.NSMakeRect(0, 0, 860, 630),
+    $.NSMakeRect(0, 0, 1020, 630),
     $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable | $.NSWindowStyleMaskMiniaturizable,
     $.NSBackingStoreBuffered,
     false
@@ -64,6 +64,7 @@ function run() {
       const response = JSON.parse(line)
       if (response.defaults) {
         defaults = response.defaults
+        setAdvanced(!defaults.api)
         for (const key of ['api', 'app', 'email']) credentials[key].set(defaults[key])
       }
       if (body.op === 'unlock' && response.ok)
@@ -77,6 +78,10 @@ function run() {
       restore.title = response.device === 'verify' ? 'Use Touch ID' : 'Unlock saved vault'
       if (body.op === 'logout' || body.op === 'forget-device') {
         defaults = {}
+        credentials.api.set('')
+        credentials.app.set('')
+        credentials.email.set('')
+        setAdvanced(true)
         device.selectItemAtIndex(0)
         if (response.ok) message.stringValue = 'Saved sign-in removed.'
       }
@@ -104,8 +109,7 @@ function run() {
       lastPoll = now
       request({ op: 'status' })
     }
-    if (unlocked && (read(search) !== query || kindIndex !== filter.indexOfSelectedItem)) {
-      kindIndex = filter.indexOfSelectedItem
+    if (unlocked && read(search) !== query) {
       query = read(search)
       page = 0
       renderList()
@@ -155,93 +159,17 @@ function run() {
   ])
   app.mainMenu = menu
 
-  function add(parent, kind, x, y, w, h) {
-    const view = kind.alloc.initWithFrame($.NSMakeRect(x, y, w, h))
-    parent.addSubview(view)
-    return view
-  }
-  function label(parent, title, x, y, w, size) {
-    const field = add(parent, $.NSTextField, x, y, w, (size || 13) + 8)
-    field.editable = false
-    field.bezeled = false
-    field.drawsBackground = false
-    field.stringValue = title
-    if (size) field.font = $.NSFont.boldSystemFontOfSize(size)
-    else field.textColor = $.NSColor.secondaryLabelColor
-    return field
-  }
-  function button(parent, title, x, y, w, action) {
-    const control = add(parent, $.NSButton, x, y, w, 32)
-    control.bezelStyle = $.NSBezelStyleRounded
-    control.title = title
-    control.tag = actions.push(action) - 1
-    control.target = target
-    control.action = 'activate:'
-    return control
-  }
-  function field(parent, x, y, w, secure) {
-    const control = add(parent, secure ? $.NSSecureTextField : $.NSTextField, x, y, w, 26)
-    control.bezelStyle = $.NSTextFieldRoundedBezel
-    control.cell.usesSingleLineMode = true
-    control.cell.scrollable = true
-    control.font = $.NSFont.systemFontOfSize(14)
-    return control
-  }
-  function read(control) {
-    return ObjC.unwrap(control.stringValue)
-  }
-  function secret(parent, x, y, w, caption) {
-    const hidden = field(parent, x, y, w - 46, true)
-    const plain = field(parent, x, y, w - 46, false)
-    plain.hidden = true
-    let active = hidden
-    const toggle = button(parent, '', x + w - 44, y - 3, 44, () => {
-      const value = read(active)
-      active.stringValue = ''
-      active.hidden = true
-      active = active === hidden ? plain : hidden
-      active.hidden = false
-      active.stringValue = value
-      updateEye()
-    })
-    function updateEye() {
-      const label = (active === hidden ? 'Show ' : 'Hide ') + caption
-      toggle.toolTip = label
-      toggle.setAccessibilityLabel(label)
-      try {
-        toggle.image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(
-          active === hidden ? 'eye' : 'eye.slash',
-          label
-        )
-      } catch {
-        toggle.title = active === hidden ? 'Show' : 'Hide'
-      }
-    }
-    updateEye()
-    return {
-      get: () => read(active),
-      set(value, editable) {
-        plain.hidden = true
-        plain.stringValue = ''
-        hidden.hidden = false
-        hidden.stringValue = value
-        hidden.editable = plain.editable = editable
-        active = hidden
-        updateEye()
-      },
-    }
-  }
-
+  const { add, label, button, field, read, secret } = vaultControls(actions, target)
   const root = win.contentView
   const message = label(root, '', 24, 11, 812)
   message.textColor = $.NSColor.labelColor
-  const panel = add(root, $.NSBox, 190, 32, 480, 593)
+  const panel = add(root, $.NSBox, 270, 32, 480, 593)
   panel.boxType = $.NSBoxCustom
   panel.cornerRadius = 14
   panel.borderWidth = 1
   panel.fillColor = $.NSColor.controlBackgroundColor
   panel.borderColor = $.NSColor.separatorColor
-  const signIn = add(root, $.NSView, 210, 42, 440, 580)
+  const signIn = add(root, $.NSView, 290, 42, 440, 580)
   add(signIn, $.NSImageView, 10, 535, 38, 38).image = logo
   label(signIn, 'Montara Pass', 60, 540, 365, 26)
   const restore = button(signIn, 'Unlock saved vault', 6, 499, 236, () =>
@@ -267,6 +195,18 @@ function run() {
   device.selectItemAtIndex(0)
   label(signIn, 'Private Macs only. Auto-unlock needs start at login.', 10, 36, 420, 11)
   const credentials = {}
+  const servers = add(signIn, $.NSView, 0, 364, 440, 100)
+  const advanced = button(signIn, 'Advanced settings', 6, 464, 428, () =>
+    setAdvanced(servers.hidden)
+  )
+  const serverInfo = label(signIn, '', 10, 390, 420, 14)
+  serverInfo.cell.lineBreakMode = $.NSLineBreakByTruncatingTail
+  function setAdvanced(show) {
+    servers.hidden = !show
+    serverInfo.hidden = show
+    serverInfo.stringValue = credentials.api.get() || defaults.api || 'Enter the server address'
+    advanced.title = (show ? '▾  ' : '▸  ') + 'Advanced settings'
+  }
   ;[
     ['api', 'API base URL (HTTPS)'],
     ['app', 'App URL (optional for browser pairing)'],
@@ -275,11 +215,12 @@ function run() {
     ['master', 'Vault master password'],
     ['code', 'Account OTP or recovery code (optional)'],
   ].forEach(([key, caption], i) => {
-    const y = 444 - i * 66
-    label(signIn, caption, 10, y + 28, 420)
+    const parent = i < 2 ? servers : signIn
+    const y = i < 2 ? 51 - i * 50 : 444 - i * 66
+    label(parent, caption, 10, y + 26, 420)
     if (i >= 3) credentials[key] = secret(signIn, 10, y, 420, caption)
     else {
-      const inputField = field(signIn, 10, y, 420)
+      const inputField = field(parent, 10, y, 420)
       credentials[key] = {
         get: () => read(inputField),
         set: (value) => {
@@ -302,7 +243,8 @@ function run() {
   unlock.bezelColor = $.NSColor.systemBlueColor
   unlock.keyEquivalent = '\r'
 
-  const vault = add(root, $.NSView, 0, 40, 860, 590)
+  const rail = add(root, $.NSView, 0, 40, 160, 590)
+  const vault = add(root, $.NSView, 160, 40, 860, 590)
   const sidebar = add(vault, $.NSBox, 9, 6, 306, 515)
   sidebar.boxType = $.NSBoxCustom
   sidebar.cornerRadius = 12
@@ -322,12 +264,21 @@ function run() {
     authenticator: 'Authenticator',
     card: 'Card',
     contact: 'Contact',
+    passkey: 'Passkey',
   }
-  const filter = $.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(18, 442, 285, 30), false)
-  vault.addSubview(filter)
-  for (const title of ['All types', ...Object.values(types)]) filter.addItemWithTitle(title)
+  label(rail, 'Library', 18, 535, 135, 20)
+  const filters = ['All items', '★ Favorites', ...Object.values(types)].map((title, index) => {
+    const option = button(rail, title, 10, 478 - index * 40, 146, () => {
+      kindIndex = index
+      page = 0
+      renderList()
+    })
+    option.alignment = $.NSTextAlignmentLeft
+    return option
+  })
   for (let index = 0; index < 10; index++) {
-    const row = button(vault, '', 18, 406 - index * 38, 284, () => {
+    const y = 433 - index * 41
+    const row = button(vault, '', 18, y, 284, () => {
       const item = rows[index].item
       if (!item) return
       const response = request({ op: 'get', id: item.id })
@@ -335,7 +286,11 @@ function run() {
     })
     row.alignment = $.NSTextAlignmentLeft
     row.cell.lineBreakMode = $.NSLineBreakByTruncatingTail
-    rows.push({ row })
+    const quick = button(vault, 'Copy', 238, y, 65, () => {
+      if (rows[index].item) copy(rows[index].item.username)
+    })
+    quick.toolTip = 'Copy username'
+    rows.push({ row, quick })
   }
   const previous = button(vault, 'Back', 18, 19, 75, () => {
     page--
@@ -347,11 +302,17 @@ function run() {
     renderList()
   })
   function renderList() {
+    filters.forEach((option, index) => {
+      option.bezelColor = index === kindIndex ? $.NSColor.systemBlueColor : null
+    })
     const term = query.trim().toLowerCase()
     const filtered = items.filter(
       (item) =>
-        (!kindIndex || item.type === Object.keys(types)[kindIndex - 1]) &&
-        (item.name + ' ' + (types[item.type] || item.type)).toLowerCase().includes(term)
+        (!kindIndex ||
+          (kindIndex === 1 ? item.favorite : item.type === Object.keys(types)[kindIndex - 2])) &&
+        (item.name + ' ' + (item.username || '') + ' ' + (types[item.type] || item.type))
+          .toLowerCase()
+          .includes(term)
     )
     const total = filtered.length
     page = Math.max(0, Math.min(page, Math.ceil(total / 10) - 1))
@@ -360,8 +321,21 @@ function run() {
       const item = filtered[start + index]
       entry.item = item
       entry.row.hidden = !item
+      entry.quick.hidden = !(item && item.username)
+      entry.row.setFrameSize($.NSMakeSize(item && item.username ? 220 : 284, 32))
+      entry.row.image = null
+      if (item && item.icon) {
+        const data = $.NSData.alloc.initWithBase64EncodedStringOptions($(item.icon), 0)
+        const image = $.NSImage.alloc.initWithData(data)
+        image.size = $.NSMakeSize(20, 20)
+        entry.row.image = image
+        entry.row.imagePosition = $.NSImageLeft
+      }
       entry.row.title = item
-        ? (item.name || 'Untitled') + '  ·  ' + (types[item.type] || item.type)
+        ? (item.favorite ? '★ ' : '') +
+          (item.name || 'Untitled') +
+          '  ·  ' +
+          (item.username || types[item.type] || item.type)
         : ''
       entry.row.font =
         item && current && current.id === item.id
@@ -383,12 +357,15 @@ function run() {
   })
   const hint = label(vault, 'Select an item or create one above.', 334, 404, 490, 17)
   const editor = add(vault, $.NSView, 335, 10, 500, 450)
-  const heading = label(editor, '', 0, 414, 500, 19)
+  const heading = label(editor, '', 0, 414, 380, 19)
+  let editing = false
+  const change = button(editor, 'Edit', 390, 410, 110, () => edit(current, !editing))
   label(editor, 'Name', 0, 381, 490)
   const name = field(editor, 0, 352, 498)
   const login = add(editor, $.NSView, 0, 174, 500, 174)
   label(login, 'Username', 0, 147, 490)
-  const username = field(login, 0, 119, 498)
+  const username = field(login, 0, 119, 414)
+  button(login, 'Copy', 420, 116, 78, () => copy(read(username)))
   label(login, 'Website', 0, 91, 490)
   const url = field(login, 0, 63, 498)
   label(login, 'Password', 0, 35, 490)
@@ -460,22 +437,34 @@ function run() {
     if (request(body)) {
       edit(null)
       refresh()
+      if (unlocked) message.stringValue = 'Changes saved'
     }
   })
-  function edit(item) {
+  function edit(item, editingRequested = false) {
     win.makeFirstResponder(win)
     current = item
     editor.hidden = !item
     hint.hidden = !!item
     item = item || {}
-    const editable =
-      !!item.editable && ['login', 'secure_note', 'authenticator'].includes(item.type)
+    const canEdit = !!item.editable && ['login', 'secure_note', 'authenticator'].includes(item.type)
+    editing = canEdit && (!item.id || editingRequested)
+    const editable = editing
+    change.hidden = !canEdit || !item.id
+    change.title = editing ? 'Cancel' : 'Edit'
+    if (item) {
+      editor.alphaValue = 0.82
+      editor.animator.alphaValue = 1
+    }
     heading.stringValue = (types[item.type] || 'Item') + (editable ? '' : ' · Read only')
     name.stringValue = item.name || ''
     username.stringValue = item.username || ''
     url.stringValue = item.url || ''
     notes.string = item.notes || ''
     name.editable = username.editable = url.editable = notes.editable = editable
+    for (const field of [name, username, url]) {
+      field.bezeled = editable
+      field.drawsBackground = editable
+    }
     password.set(item.password || '', editable)
     totp.set(item.totp || '', editable)
     clearCode()
@@ -505,14 +494,14 @@ function run() {
     page = 0
     query = ''
     kindIndex = 0
-    filter.selectItemAtIndex(0)
+    setAdvanced(!defaults.api)
     if (!unlocked)
       for (const key of ['api', 'app', 'email']) credentials[key].set(defaults[key] || '')
     search.stringValue = ''
     message.stringValue = ''
     edit(null)
     panel.hidden = signIn.hidden = unlocked
-    vault.hidden = !unlocked
+    rail.hidden = vault.hidden = !unlocked
     if (unlocked) {
       win.makeFirstResponder(search)
       refresh()

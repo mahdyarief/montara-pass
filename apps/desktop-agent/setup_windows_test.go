@@ -87,7 +87,7 @@ func TestWindowsVault(t *testing.T) {
     $row = $ui.Items.ItemTemplate.LoadContent()
     $row.DataContext = $ui.Items.Items[0]
     $window.Dispatcher.Invoke([action]{}, [Windows.Threading.DispatcherPriority]::ContextIdle)
-    $text = $row.Children[1].Children
+    $text = $row.Children[2].Children
     if ($text[0].Text -cne 'Café & <Demo>' -or $text[1].Text -ne 'Login') { throw 'blank vault row' }
     $ui.Filter.SelectedIndex = 4
     if ($ui.Items.Items.Count -ne 1 -or $ui.Items.Items[0].Id -ne '2') { throw 'type filter failed' }
@@ -97,6 +97,11 @@ func TestWindowsVault(t *testing.T) {
     if ($ui.Items.Items.Count -ne 1) { throw 'search failed' }
     Set-Locked
     if ($ui.Items.Items.Count -ne 0) { throw 'rows retained on lock' }
+    $existing = @{id='1'; type='login'; name='Demo'; editable=$true}
+    Show-Editor $existing
+    if (!$ui.User.IsReadOnly -or $ui.Edit.Visibility -ne 'Visible') { throw 'expected read mode' }
+    Show-Editor $existing $true
+    if ($ui.User.IsReadOnly -or $ui.Save.Visibility -ne 'Visible') { throw 'expected edit mode' }
     Show-Editor @{id=''; revision=0; editable=$true; type='login'; name='Demo'}
     if ($ui.ItemName.Text -ne 'Demo') { throw 'editor failed' }
     Set-Secret Account 'demo' $true

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"strings"
@@ -74,7 +75,7 @@ func TestDesktopFixture(t *testing.T) {
 	call(windowRequest{Op: "restore"})
 	rows := call(windowRequest{Op: "list"})["items"].([]json.RawMessage)
 	var q windowRequest
-	if len(rows) != 1 || json.Unmarshal(rows[0], &q) != nil || q.Name != "Example" {
+	if len(rows) != 1 || json.Unmarshal(rows[0], &q) != nil || q.Name != "Example" || q.Username != "demo" || !bytes.Contains(rows[0], []byte(`"favorite":true`)) || bytes.Contains(rows[0], []byte("password")) {
 		t.Fatal("initial list")
 	}
 	q.Op = "get"
@@ -123,5 +124,20 @@ func TestLoginDefaultsAndSearch(t *testing.T) {
 	}
 	if err := d.rememberLogin(windowRequest{Op: "forget-device"}); err != nil || d.loginDefaults() != (loginDefaults{}) {
 		t.Fatal("forget")
+	}
+}
+
+func TestLocalThumbnail(t *testing.T) {
+	raw, err := os.ReadFile("montara.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if thumbnail("data:image/png;base64,"+base64.StdEncoding.EncodeToString(raw)) == "" {
+		t.Fatal("missing PNG")
+	}
+	for _, bad := range []string{"https://example.org/icon.png", "data:image/png;base64,AAA", "data:image/png;base64," + strings.Repeat("a", 150000)} {
+		if thumbnail(bad) != "" {
+			t.Fatal("unsafe icon")
+		}
 	}
 }

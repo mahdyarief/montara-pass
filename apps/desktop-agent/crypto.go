@@ -98,6 +98,7 @@ func (m material) validate() (*rsa.PrivateKey, error) {
 }
 
 type vaultItem struct {
+	Favorite bool    `json:"favorite"`
 	ID       string  `json:"id"`
 	Type     string  `json:"type"`
 	Revision int     `json:"revision"`
