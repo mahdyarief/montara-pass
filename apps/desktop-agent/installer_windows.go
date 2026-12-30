@@ -13,6 +13,8 @@ import (
 	"github.com/rodrigocfd/windigo/win"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"montara-pass/desktop-agent/internal/version"
 )
 
 var targets = []struct{ label, root string }{
@@ -107,7 +109,7 @@ func registerApplication(path string) error {
 	}
 	defer key.Close()
 	for k, v := range map[string]string{
-		"DisplayName": "Montara Pass", "DisplayVersion": buildVersion, "InstallLocation": filepath.Dir(path),
+		"DisplayName": "Montara Pass", "DisplayVersion": version.Current, "InstallLocation": filepath.Dir(path),
 		"DisplayIcon": `"` + path + `",0`, "UninstallString": `"` + path + `" uninstall`,
 	} {
 		if err = key.SetStringValue(k, v); err != nil {

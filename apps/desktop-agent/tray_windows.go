@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+
+	"montara-pass/desktop-agent/internal/version"
 )
 
 //go:embed controls_windows.xaml
@@ -69,6 +71,6 @@ func vaultUI() (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	gui.Env = append(gui.Env, "MONTARA_CONTROLS="+windowsControls, "MONTARA_LAYOUT="+windowsVaultMarkup, "MONTARA_VERSION="+buildVersion)
+	gui.Env = append(gui.Env, "MONTARA_CONTROLS="+windowsControls, "MONTARA_LAYOUT="+windowsVaultMarkup, "MONTARA_VERSION="+version.Current)
 	return gui, nil
 }

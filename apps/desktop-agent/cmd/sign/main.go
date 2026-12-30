@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"strconv"
+
+	"montara-pass/desktop-agent/internal/version"
 )
 
 func main() {
@@ -31,7 +33,7 @@ func main() {
 		fmt.Printf("%x\n", pub)
 	case len(args) == 4 && args[0] == "sign":
 		v, err := strconv.ParseUint(args[2], 10, 64)
-		if err != nil || v == 0 || strconv.FormatUint(v, 10) != args[2] {
+		if args[2] != version.Current && (err != nil || v == 0 || strconv.FormatUint(v, 10) != args[2]) {
 			log.Fatal("invalid version")
 		}
 		seed, err := os.ReadFile(args[1])

@@ -18,9 +18,20 @@ import (
 )
 
 func TestNewestRelease(t *testing.T) {
-	tags := "v4 desktop-agent-4 desktop-agent-03 desktop-agent-7-rc desktop-agent-18446744073709551616 desktop-agent-10 desktop-agent-9"
-	if newestRelease(tags, 9) != "desktop-agent-10" || newestRelease(tags, 10) != "" {
-		t.Fatal("incorrect release selection")
+	tags := strings.Fields("v99.0.0 desktop-agent-2026123004 desktop-agent-v3 desktop-agent-v1.04.0 desktop-agent-v2.0.0+other desktop-agent-v0.10.0 desktop-agent-v0.9.9 desktop-agent-v1.0.0-rc.2 desktop-agent-v1.0.0-rc.10")
+	for _, tc := range []struct {
+		current  string
+		previews bool
+		want     string
+	}{
+		{"v0.1.0", false, "desktop-agent-v0.10.0"},
+		{"v0.10.0", false, ""},
+		{"v0.10.0", true, "desktop-agent-v1.0.0-rc.10"},
+		{"v1.0.0", true, ""},
+	} {
+		if got := newestRelease(tags, tc.current, tc.previews); got != tc.want {
+			t.Errorf("from %s got %q, want %q", tc.current, got, tc.want)
+		}
 	}
 }
 
@@ -59,9 +70,9 @@ type fixtureTransport string
 func (home fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body io.ReadCloser
 	if req.URL.String() == releaseAPI {
-		body = io.NopCloser(strings.NewReader(`[{"tag_name":"desktop-agent-2","prerelease":true},{"tag_name":"desktop-agent-3","draft":true}]`))
+		body = io.NopCloser(strings.NewReader(`[{"tag_name":"desktop-agent-v999.0.0","prerelease":true},{"tag_name":"desktop-agent-v999.0.1","draft":true}]`))
 	} else {
-		url, ok := strings.CutPrefix(req.URL.String(), releaseURL+"desktop-agent-2/")
+		url, ok := strings.CutPrefix(req.URL.String(), releaseURL+"desktop-agent-v999.0.0/")
 		if !ok || filepath.Base(url) != url {
 			return nil, fmt.Errorf("unexpected request")
 		}
@@ -142,17 +153,17 @@ func TestSignedUpdate(t *testing.T) {
 	}
 	sign("desktop-agent-1", good)
 	assertRejected("replayed signature")
-	sign("desktop-agent-2", good)
+	sign("desktop-agent-v999.0.0", good)
 	write("SHA256SUMS.sig", make([]byte, ed25519.SignatureSize))
 	assertRejected("forged signature")
-	sign("desktop-agent-2", good)
+	sign("desktop-agent-v999.0.0", good)
 	write(name, []byte("bad"))
 	assertRejected("corrupt archive")
-	sign("desktop-agent-2", updateFixture(t, "../montara-pass", tar.TypeReg))
+	sign("desktop-agent-v999.0.0", updateFixture(t, "../montara-pass", tar.TypeReg))
 	assertRejected("path traversal")
-	sign("desktop-agent-2", updateFixture(t, "montara-pass", tar.TypeSymlink))
+	sign("desktop-agent-v999.0.0", updateFixture(t, "montara-pass", tar.TypeSymlink))
 	assertRejected("symlink")
-	sign("desktop-agent-2", good)
+	sign("desktop-agent-v999.0.0", good)
 	if _, err := checkSignedUpdate(pub, onInstall); err != nil {
 		t.Fatal(err)
 	}

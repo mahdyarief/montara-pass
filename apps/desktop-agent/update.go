@@ -19,6 +19,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
+	"montara-pass/desktop-agent/internal/version"
 )
 
 const (
@@ -49,13 +52,15 @@ func releaseNumber(s string) uint64 {
 	return v
 }
 
-func newestRelease(tags string, current uint64) string {
+func newestRelease(tags []string, current string, previews bool) string {
 	var latest string
-	for _, tag := range strings.Fields(tags) {
-		if suffix, ok := strings.CutPrefix(tag, updatePrefix); ok {
-			if n := releaseNumber(suffix); n > current {
-				latest, current = tag, n
-			}
+	for _, tag := range tags {
+		v, ok := strings.CutPrefix(tag, updatePrefix)
+		if !ok || !version.Valid(v) || (!previews && semver.Prerelease(v) != "") {
+			continue
+		}
+		if semver.Compare(v, current) > 0 {
+			latest, current = tag, v
 		}
 	}
 	return latest
@@ -100,8 +105,7 @@ func checkUpdate() (string, error) {
 }
 
 func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) {
-	version := releaseNumber(buildVersion)
-	if version == 0 {
+	if releaseNumber(buildVersion) == 0 || !version.Valid(version.Current) {
 		return "", errors.New("updates require a versioned release build")
 	}
 	path, err := installedPath()
@@ -135,11 +139,11 @@ func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) 
 	}
 	var tags []string
 	for _, r := range releases {
-		if !r.Draft && (!r.Prerelease || previewChannel == "true") && releaseNumber(strings.TrimPrefix(r.Tag, updatePrefix)) > 0 {
+		if !r.Draft && (!r.Prerelease || previewChannel == "true") {
 			tags = append(tags, r.Tag)
 		}
 	}
-	tag := newestRelease(strings.Join(tags, " "), version)
+	tag := newestRelease(tags, version.Current, previewChannel == "true")
 	if tag == "" {
 		return "No newer desktop agent release found", nil
 	}
@@ -168,9 +172,9 @@ func checkSignedUpdate(key ed25519.PublicKey, installed func()) (string, error) 
 	}
 	if installed != nil {
 		installed()
-		return "Installed " + tag + ". Restart pending. Save any edits and close the vault window.", nil
+		return "Installed " + strings.TrimPrefix(tag, updatePrefix) + ". Restart pending. Save any edits and close the vault window.", nil
 	}
-	return "Installed " + tag + ". Restart the agent to use it.", nil
+	return "Installed " + strings.TrimPrefix(tag, updatePrefix) + ". Restart the agent to use it.", nil
 }
 
 func signedDigest(key ed25519.PublicKey, tag, name string, sums, sig []byte) (string, error) {

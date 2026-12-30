@@ -8,6 +8,7 @@ require (
 	github.com/rodrigocfd/windigo v0.2.7
 	github.com/tc-hib/winres v0.2.1
 	golang.org/x/crypto v0.60.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.45.0

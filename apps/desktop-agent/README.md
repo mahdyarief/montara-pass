@@ -101,6 +101,8 @@ If your old extension ID differs, keep that profile and extension installed unti
 
 ## Updates and removal
 
+Desktop releases use semantic versions starting at `v0.1.0`. The tag format is `desktop-agent-vMAJOR.MINOR.PATCH`. Older clients first install the signed compatibility release `desktop-agent-2026123004`, which contains the same desktop packages as `v0.1.0`. Later checks compare semantic versions and ignore numeric tags.
+
 Tray mode checks the origin repository at launch and once a day. **Check for updates** runs the same check manually. Updates fetch public releases from `mahdyarief/montara-pass` over HTTPS without a GitHub token. The agent verifies a version-bound Ed25519 signature and the package hash before replacing its own executable. The tray restarts automatically after installation. On Windows, a clean vault window reopens locked. Save edits first. If sign-in is in progress, close the window when ready. On Linux and macOS, close the vault window to let the tray restart. Restarting after an update does not trigger sign-in. Terminal and headless service updates still need a manual restart. When upgrading from preview 2026123001 or earlier, restart once manually to activate this behavior. Preview builds accept signed previews. Update the unpacked extension manually from the matching ZIP and reload it in the browser.
 
 To uninstall, forget all profiles, disable start at login, quit and remove the application launcher (Linux `$XDG_DATA_HOME/applications/com.montara.pass.desktop`, defaulting to `~/.local/share/applications`, or Mac `~/Applications/Montara Pass.app`), the executable and `com.montara.pass.json` files in the browser manifest directories. Remove the agent's `com.montara.pass` configuration directory and disconnect or remove the extension in each profile.
@@ -129,5 +131,7 @@ GOOS=windows GOARCH=arm64 ./package.sh dist/windows
 GOOS=darwin GOARCH=arm64 ./package.sh dist/arm64
 GOOS=darwin GOARCH=amd64 ./package.sh dist/amd64
 ```
+
+For a release, bump `Current` in `internal/version/version.go`, set a positive numeric `BUILD_VERSION` for packaging, and pass the exact semantic version including `v` to `cmd/sign`. The signature binds the checksums to the desktop tag.
 
 Packaging enforces a 20,000,000-byte ceiling for each archive and binary. Local builds without a positive BUILD_VERSION skip automatic updates. For terminal-only operation, install the binary and run `montara-pass install EXTENSION_ID` then `montara-pass serve`. Enter pairing codes directly or use `list`, `lock`, `unlock`, `revoke CODE`, `forget all` or `quit`.
