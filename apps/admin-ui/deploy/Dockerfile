@@ -19,6 +19,7 @@ WORKDIR /build
 
 # Every workspace manifest must be present for a frozen install of the graph.
 COPY package.json bun.lock bunfig.toml ./
+COPY patches/ patches/
 COPY apps/admin-ui/package.json apps/admin-ui/
 COPY apps/api/package.json apps/api/
 COPY apps/docs/package.json apps/docs/

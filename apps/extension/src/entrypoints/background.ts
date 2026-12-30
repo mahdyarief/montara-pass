@@ -4,8 +4,8 @@
 // that was just submitted until the save prompt takes it, coordinates the
 // in-page consent frame for WebAuthn passkey requests, and runs the popup's Google or
 // OIDC sign-in, whose window closes the popup. In Firefox it also does for the
-// inline menu what the menu's frame may not (src/inline/firefox.ts). It imports
-// nothing but WXT's wrapper and src/lib/autofill.ts, which imports nothing.
+// inline menu what the menu's frame may not (src/inline/firefox.ts). It also
+// coordinates the optional desktop connection.
 // Keep the names in sync with src/lib/session.ts, src/lib/storage.ts,
 // src/lib/redirect-sign-in.ts, src/passkey/main.tsx,
 // src/lib/clipboard.ts and the contact fields with CONTACT_FIELDS in
@@ -14,6 +14,7 @@
 import { defineBackground } from 'wxt/utils/define-background'
 
 import { fillLogin, fillNewPassword } from '../lib/autofill'
+import { startDesktop } from '../lib/desktop'
 import {
   beginPasskeyCeremony,
   cancelAllPasskeyCeremonies,
@@ -24,6 +25,7 @@ import {
   resolvePasskeyCeremony,
   type PendingPasskeyCeremony,
 } from '../lib/passkey-ceremony'
+import { getTokens } from '../lib/storage'
 
 const AUTO_LOCK_ALARM = 'auto-lock'
 const CLEAR_CLIPBOARD_ALARM = 'clear-clipboard'
@@ -148,6 +150,7 @@ export default defineBackground({
   // An ES module: a service worker in Chrome, an event page in Firefox.
   type: 'module',
   main() {
+    if (import.meta.env.CHROME) startDesktop()
     // The session tokens are for the extension's own pages. A content script
     // shares its process with the page it runs in, and has no use for them.
     // Not every browser can close the store: the vault keys are in the session
@@ -331,9 +334,9 @@ export default defineBackground({
       // scripts) because the page that took it is usually gone before anyone
       // could be asked about it.
       const hold = (pending: object) =>
-        void chrome.storage.local.get([TOKENS_KEY, SETTINGS_KEY]).then((stored) => {
+        void chrome.storage.local.get([TOKENS_KEY, SETTINGS_KEY]).then(async (stored) => {
           // Nobody is signed in: there is no vault to save it to.
-          if (!stored[TOKENS_KEY]) return
+          if (!(await getTokens())) return
 
           // Montara Pass itself: what is typed there is the master password,
           // which is kept nowhere, or an item that is in the vault already.
@@ -404,7 +407,7 @@ export default defineBackground({
         case 'passkey:available':
           void chrome.storage.local
             .get([TOKENS_KEY, SETTINGS_KEY])
-            .then((stored) => sendResponse(!!stored[TOKENS_KEY] && !ownSite(stored)))
+            .then(async (stored) => sendResponse(Boolean(await getTokens()) && !ownSite(stored)))
           return true
         // Frame the passkey consent (passkey.html) in the page's corner,
         // mounted by the tab's content script.
@@ -412,7 +415,7 @@ export default defineBackground({
           const req = message.request as PendingPasskeyCeremony['request'] | undefined
           void beginPasskeyCeremony(tabId, sender.url!, req, async () => {
             const stored = await chrome.storage.local.get([TOKENS_KEY, SETTINGS_KEY])
-            return Boolean(stored[TOKENS_KEY]) && !ownSite(stored)
+            return Boolean(await getTokens()) && !ownSite(stored)
           })
             .then((started) => sendResponse({ started }))
             .catch(() => sendResponse({ started: false }))

@@ -1,0 +1,244 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Montara Pass"
+ Width="1160" Height="780" MinWidth="820" MinHeight="550" WindowStartupLocation="CenterScreen"
+ UseLayoutRounding="True" FontFamily="Segoe UI" FontSize="14" Foreground="@Ink" Background="@Bg">
+ <Window.Resources><!--controls--></Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="@Panel" BorderBrush="@Line" BorderThickness="0,0,0,1">
+   <DockPanel Height="56" LastChildFill="False">
+   <Image Name="Brand" Width="28" Height="28" Margin="20,0,10,0"/>
+   <StackPanel Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,12" Visibility="Collapsed">
+    <Button Name="Refresh" Content="Refresh"/>
+    <Button Name="Lock" Content="Lock vault"/>
+    <Button Name="Logout" Content="Sign out"/>
+   </StackPanel>
+   <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="18" Foreground="@Ink">
+    Montara Pass
+   </TextBlock>
+  </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="@Panel" BorderThickness="0,1,0,0" BorderBrush="@Line" Padding="18,7">
+   <DockPanel>
+    <TextBlock DockPanel.Dock="Right" Name="Version" Foreground="@Muted" FontSize="12"/>
+    <TextBlock Name="Message" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" FontSize="12" Foreground="@Muted"/>
+   </DockPanel>
+  </Border>
+  <Grid>
+   <ScrollViewer Name="UnlockView" VerticalScrollBarVisibility="Auto">
+    <Border Width="478" BorderBrush="@Line" BorderThickness="1" VerticalAlignment="Center" Margin="0,15" Padding="28,18,28,24" Background="@Panel" CornerRadius="12">
+     <StackPanel>
+      <Image Name="LoginBrand" Width="54" Height="54" HorizontalAlignment="Left"/>
+      <TextBlock Text="Unlock your vault" Margin="0,6,0,4" FontSize="24" FontWeight="SemiBold"/>
+      <DockPanel Name="Saved" Visibility="Collapsed" Margin="0,12,0,4">
+       <Button Name="Forget" Content="Forget device" DockPanel.Dock="Right"/>
+       <Button Name="Restore" Content="Unlock saved vault" Margin="0" Style="{StaticResource Primary}"/>
+      </DockPanel>
+      <Expander Name="Advanced" Header="Advanced settings · Server" Foreground="@Ink" IsExpanded="True" Margin="0,8,0,0">
+       <StackPanel>
+      <Label Content="API base URL · https://api.example.com" Target="{Binding ElementName=Api}"/><TextBox Name="Api"/>
+      <Label Content="Web app URL · optional for browser pairing" Target="{Binding ElementName=App}"/><TextBox Name="App"/>
+       </StackPanel>
+      </Expander>
+      <Label Content="Email" Target="{Binding ElementName=Email}"/><TextBox Name="Email"/>
+      <Label Content="Account password"/>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="ToggleAccount" Tag="account password" Padding="7,4" Width="40"/>
+       <Grid><PasswordBox Name="Account" AutomationProperties.Name="Account password"/><TextBox Name="PlainAccount" AutomationProperties.Name="Account password" Visibility="Collapsed"/></Grid>
+      </DockPanel>
+      <Label Content="Vault master password"/>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="ToggleMaster" Tag="vault master password" Padding="7,4" Width="40"/>
+       <Grid><PasswordBox Name="Master" AutomationProperties.Name="Vault master password"/><TextBox Name="PlainMaster" AutomationProperties.Name="Vault master password" Visibility="Collapsed"/></Grid>
+      </DockPanel>
+      <Label Content="Account OTP or recovery code (if required)" Target="{Binding ElementName=Code}"/><PasswordBox Name="Code"/>
+      <Label Content="Device settings after sign-in"/>
+      <ComboBox Name="DeviceMode" SelectedIndex="0" AutomationProperties.Name="Device settings after sign-in">
+       <ComboBoxItem Content="Manual unlock · clear saved sign-in" Tag=""/>
+       <ComboBoxItem Content="Unlock at Windows sign-in" Tag="auto"/>
+       <ComboBoxItem Content="Unlock with Windows Hello" Tag="verify"/>
+      </ComboBox>
+      <TextBlock Foreground="@Muted" TextWrapping="Wrap" Margin="0,6,0,0" Text="Remember this device only on a private PC. Automatic unlock needs startup enabled. Windows Hello may offer a PIN."/>
+      <Button Name="Unlock" Content="Unlock vault" IsDefault="True" Style="{StaticResource Primary}" Margin="0,22,0,0"/>
+     </StackPanel>
+    </Border>
+   </ScrollViewer>
+   <Grid Name="Vault" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="290"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Name="Rail" Width="180" Background="#101D3A" Padding="9,22,9,12">
+     <StackPanel>
+      <TextBlock Text="VAULT" Foreground="#A9B6D3" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,14"/>
+      <ListBox Name="Filter" SelectedIndex="0" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Filter by item type">
+       <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+         <Setter Property="Cursor" Value="Hand"/>
+         <Setter Property="Background" Value="Transparent"/>
+         <Setter Property="Foreground" Value="#DCE6FF"/>
+         <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+         <Setter Property="Template">
+          <Setter.Value>
+           <ControlTemplate TargetType="ListBoxItem">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Margin="0,2" Padding="12,10">
+             <StackPanel Orientation="Horizontal" ClipToBounds="True">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Uid, RelativeSource={RelativeSource TemplatedParent}}" Width="20" FontSize="16" VerticalAlignment="Center"/>
+              <ContentPresenter Margin="10,0,0,0"/>
+             </StackPanel>
+            </Border>
+           </ControlTemplate>
+          </Setter.Value>
+         </Setter>
+         <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1E3160"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#145CFF"/><Setter Property="Foreground" Value="White"/></Trigger>
+         </Style.Triggers>
+        </Style>
+       </ListBox.ItemContainerStyle>
+       <ListBoxItem Content="All items" Tag="" Uid="&#xE80A;"/>
+       <ListBoxItem Content="Logins" Tag="login" Uid="&#xE8D7;"/>
+       <ListBoxItem Content="Passkeys" Tag="passkey" Uid="&#xE928;"/>
+       <ListBoxItem Content="Authenticator" Tag="authenticator" Uid="&#xE72E;"/>
+       <ListBoxItem Content="Secure notes" Tag="secure_note" Uid="&#xE8A5;"/>
+       <ListBoxItem Content="Cards" Tag="card" Uid="&#xE8C7;"/>
+       <ListBoxItem Content="Contacts" Tag="contact" Uid="&#xE77B;"/>
+      <ListBoxItem Content="Favorites" Tag="favorite" Uid="&#xE735;"/>
+      </ListBox>
+     </StackPanel>
+    </Border>
+    <Border Grid.Column="1" Background="@Panel" BorderBrush="@Line" BorderThickness="0,0,1,0" Padding="14,18">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="2,0,2,14">
+      <Border DockPanel.Dock="Right" Background="@Card" CornerRadius="12" Padding="10,3" VerticalAlignment="Center">
+       <TextBlock Name="CountLabel" Text="0" Foreground="@Accent" FontWeight="SemiBold" FontSize="12"/>
+      </Border>
+      <TextBlock Name="Section" Text="All items" FontSize="21" FontWeight="SemiBold"/>
+     </DockPanel>
+     <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBox Name="Search" Padding="32,7,8,7" AutomationProperties.Name="Search name or username"/>
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="@Muted" IsHitTestVisible="False" Margin="10,0,0,0" VerticalAlignment="Center"/>
+      <TextBlock Text="Search name or username" Foreground="@Muted" IsHitTestVisible="False" Margin="34,0,0,0" VerticalAlignment="Center">
+       <TextBlock.Style>
+        <Style TargetType="TextBlock">
+         <Setter Property="Visibility" Value="Collapsed"/>
+         <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
+     </Grid>
+     <DockPanel DockPanel.Dock="Bottom" Margin="0,15,0,0">
+      <Button Name="Add" Content="+ New" Style="{StaticResource Primary}" DockPanel.Dock="Right"/>
+      <ComboBox Name="Kind" SelectedIndex="0" AutomationProperties.Name="New item type">
+       <ComboBoxItem Content="Login" Tag="login"/>
+       <ComboBoxItem Content="Secure note" Tag="secure_note"/>
+       <ComboBoxItem Content="Authenticator" Tag="authenticator"/>
+      </ComboBox>
+     </DockPanel>
+     <Grid>
+      <TextBlock Name="Empty" Visibility="Collapsed" Foreground="@Muted" Margin="8,12" TextWrapping="Wrap"/>
+      <ListBox Name="Items" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+        HorizontalContentAlignment="Stretch" AutomationProperties.Name="Vault items">
+       <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+         <Setter Property="Template">
+          <Setter.Value>
+           <ControlTemplate TargetType="ListBoxItem">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="3,0,0,0" CornerRadius="7" Padding="9,8" Margin="0,1">
+             <ContentPresenter/>
+            </Border>
+           </ControlTemplate>
+          </Setter.Value>
+         </Setter>
+         <Setter Property="Background" Value="Transparent"/>
+         <Setter Property="BorderBrush" Value="Transparent"/>
+         <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="@Card"/></Trigger>
+          <Trigger Property="IsSelected" Value="True">
+           <Setter Property="Background" Value="@Hover"/>
+           <Setter Property="BorderBrush" Value="@Accent"/>
+          </Trigger>
+         </Style.Triggers>
+        </Style>
+       </ListBox.ItemContainerStyle>
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <DockPanel>
+          <Border Width="32" Height="32" Background="@Bg" CornerRadius="8" Margin="0,0,10,0">
+           <Grid><TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="@Accent" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+           <Image Source="{Binding Icon}" Width="26" Height="26"/></Grid>
+          </Border>
+          <Button DockPanel.Dock="Right" Visibility="{Binding CopyVisibility}" ToolTip="Copy username" AutomationProperties.Name="Copy username" Style="{StaticResource IconAction}" Tag="copy-user"/>
+          <StackPanel>
+           <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="@Ink"/>
+           <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="@Muted"/>
+          </StackPanel>
+         </DockPanel>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+     </Grid>
+    </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Background="@Panel" CornerRadius="12" Margin="16" BorderThickness="1" BorderBrush="@Line">
+    <Grid>
+     <StackPanel Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border HorizontalAlignment="Center" Width="64" Height="64" Background="@Card" CornerRadius="18">
+       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72E;" Foreground="@Accent" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="28"/>
+      </Border>
+      <TextBlock Text="Your vault" FontWeight="SemiBold" FontSize="22" Margin="0,16,0,6" HorizontalAlignment="Center"/>
+      <TextBlock Text="Select an item to see its details or create a new one." TextAlignment="Center" TextWrapping="Wrap" MaxWidth="260" Foreground="@Muted"/>
+     </StackPanel>
+     <ScrollViewer Name="Editor" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="22,20">
+       <Border BorderThickness="0,0,0,1" BorderBrush="@Line" Padding="0,0,0,16" Margin="0,0,0,6">
+        <DockPanel>
+         <Border DockPanel.Dock="Left" Background="@Card" CornerRadius="12" Width="46" Height="46" Margin="0,0,13,0">
+          <TextBlock Name="ItemGlyph" Foreground="@Accent" FontFamily="Segoe MDL2 Assets" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         </Border>
+         <Button Name="Edit" DockPanel.Dock="Right" Content="Edit" VerticalAlignment="Center"/>
+         <StackPanel>
+          <TextBlock Name="Title" FontSize="12" Foreground="@Muted" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Text, ElementName=ItemName}" TextTrimming="CharacterEllipsis" FontSize="21" FontWeight="SemiBold"/>
+         </StackPanel>
+        </DockPanel>
+       </Border>
+       <StackPanel Name="NameField"><Label Content="Name" Target="{Binding ElementName=ItemName}"/><TextBox Name="ItemName"/></StackPanel>
+       <StackPanel Name="LoginFields">
+        <Label Content="Username" Target="{Binding ElementName=User}"/><DockPanel><Button Name="CopyUser" DockPanel.Dock="Right" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy username" ToolTip="Copy username"/><TextBox Name="User"/></DockPanel>
+        <Label Content="Password"/>
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Name="Copy" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy password" ToolTip="Copy password"/>
+         <Button DockPanel.Dock="Right" Name="ToggleSecret" Tag="password" Padding="7,4" Width="40"/>
+         <Grid><PasswordBox Name="Secret" AutomationProperties.Name="Password"/><TextBox Name="PlainSecret" AutomationProperties.Name="Password" Visibility="Collapsed"/></Grid>
+        </DockPanel>
+        <Button Name="Generate" Content="Generate password" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+        <Label Content="Website" Target="{Binding ElementName=Url}"/><DockPanel>
+         <Button DockPanel.Dock="Right" Name="CopyUrl" Style="{StaticResource IconAction}" AutomationProperties.Name="Copy website" ToolTip="Copy website"/>
+         <Button DockPanel.Dock="Right" Name="OpenUrl" Style="{StaticResource IconAction}" Content="&#xE8A7;" AutomationProperties.Name="Open website" ToolTip="Open website"/>
+         <TextBox Name="Url"/>
+        </DockPanel>
+       </StackPanel>
+       <StackPanel Name="AuthFields">
+        <Label Content="Authenticator key (Base32 or otpauth URI)"/>
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Name="ToggleSeed" Tag="authenticator key" Padding="7,4" Width="40"/>
+         <Grid><PasswordBox Name="Seed" AutomationProperties.Name="Authenticator key"/><TextBox Name="PlainSeed" AutomationProperties.Name="Authenticator key" Visibility="Collapsed"/></Grid>
+        </DockPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+         <Button Name="Otp" Content="Get saved code" Margin="0,0,12,0"/>
+         <TextBlock Name="Digits" FontSize="18" VerticalAlignment="Center"/>
+        </StackPanel>
+       </StackPanel>
+       <Label Content="Notes"/>
+       <TextBox Name="Notes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="320" VerticalScrollBarVisibility="Auto"/>
+       <DockPanel Margin="0,20,0,0" LastChildFill="False">
+        <Button Name="Trash" DockPanel.Dock="Right" Content="Move to trash" Style="{StaticResource Destructive}"/>
+        <Button Name="Save" Content="Save changes" Margin="0" Style="{StaticResource Primary}"/>
+       </DockPanel>
+      </StackPanel>
+     </ScrollViewer>
+    </Grid>
+    </Border>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</Window>

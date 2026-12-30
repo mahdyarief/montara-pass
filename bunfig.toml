@@ -25,8 +25,15 @@ minimumReleaseAgeExcludes = ["cf"]
 #   undici@>=7.0.0 <7.30.1 DoS / SRI bypass, via vinext
 #   seroval@>=1.5.5 <1.6.11 GHSA-9wx9-5pv9-3349, GHSA-f86p-h4j2-7qgj: script injection, via
 #                          TanStack Router's router-core (web-ui and docs)
-#   node-forge@<1.4.1      GHSA-86w9-cpqp-85rv: RSA signature check, via web-ext
-#   minimatch@>=10.0.0 <11.0.1 globparts DoS, via eslint 10's config-array, which asks for
-#                          ^10.2.4 and runs on 11 unchanged
+#   node-forge <1.5.0      certificate validation in web-ext / adbkit
+#   minimatch 7.4–11.0.7   glob expansion limits in ESLint and rimraf
+#   glob 9–14.0.5          pattern and ignore expansion limits in rimraf
+#   parse5 7–8.1.0         surrogate parsing in docs and addons-linter
+#   semver 6 and 7         range parser ReDoS; keep Babel on major 6
+#   basic-ftp, ip-address  proxy handling in release-it
+#   css-what, domutils     selector and tree handling in WXT and addons-linter
+#   cross-spawn 7          Windows command escaping in eslint and rimraf
+#   es-toolkit             commitlint helpers
+#   ws 8                   pong buffering in devtools and Cloudflare tooling
 # "trustedDependencies" (esbuild, workerd) may run their install scripts;
 # every other dependency's are skipped.

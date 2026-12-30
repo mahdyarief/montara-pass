@@ -256,7 +256,7 @@ export default function SignIn({ onSignedIn, onSettings }: SignInProps) {
           </a>
         )}
         <button type="button" className="auth-link" onClick={onSettings}>
-          Server settings
+          {import.meta.env.CHROME ? 'Desktop agent & server settings' : 'Server settings'}
         </button>
       </div>
     </form>

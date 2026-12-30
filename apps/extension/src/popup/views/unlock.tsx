@@ -25,10 +25,11 @@ import { FingerprintIcon } from '../icons'
 interface UnlockProps {
   userKeys: Models.UserKeys
   onUnlocked: (keys: VaultKeys) => void
+  onSettings: () => void
   onSignOut: () => void
 }
 
-export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps) {
+export default function Unlock({ userKeys, onUnlocked, onSignOut, onSettings }: UnlockProps) {
   // What unlocking said, as opposed to what the field says about itself.
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -54,11 +55,12 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps)
     onUnlocked(await importVaultMaterial(material))
   }
 
-  const unlockPasskey = async () => {
+  const touch = new URLSearchParams(window.location.search).get('touch') === '1'
+  const unlockPasskey = async (platform = false) => {
     setError('')
     setPasskeyBusy(true)
     try {
-      await open(await unlockWithPasskey(userKeys, passkeys))
+      await open(await unlockWithPasskey(userKeys, passkeys, platform))
     } catch (err) {
       if (passkeyCancelled(err)) return
       setError(
@@ -128,6 +130,22 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps)
           className="auth-submit"
         />
       </form.AppForm>
+      {touch &&
+        (passkeys.length ? (
+          <button
+            type="button"
+            className="secondary auth-submit"
+            disabled={passkeyBusy}
+            onClick={() => void unlockPasskey(true)}
+          >
+            <FingerprintIcon />
+            Unlock with Touch ID or Mac passkey
+          </button>
+        ) : (
+          <p className="muted auth-note">
+            Touch ID needs a passkey set up for vault unlock on this Mac.
+          </p>
+        ))}
       {passkeys.length > 0 && (
         <button
           type="button"
@@ -143,6 +161,11 @@ export default function Unlock({ userKeys, onUnlocked, onSignOut }: UnlockProps)
         Locks again after {AUTO_LOCK_MINUTES} minutes without use, and when the browser closes.
       </p>
 
+      {import.meta.env.CHROME && (
+        <button type="button" className="auth-link" onClick={onSettings}>
+          Desktop agent settings
+        </button>
+      )}
       <div className="auth-foot">
         {email && (
           <span className="auth-account">

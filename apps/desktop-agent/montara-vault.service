@@ -1,0 +1,31 @@
+[Unit]
+Description=Montara Pass on-demand read-only vault
+After=local-fs.target
+
+[Service]
+User=montara-vault
+RuntimeDirectory=montara-vault
+RuntimeDirectoryMode=0700
+StateDirectory=montara-vault
+StateDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/montara-vault
+LoadCredentialEncrypted=montara-pass:/etc/credstore.encrypted/montara-pass
+ExecStart=/usr/local/libexec/montara-pass daemon --auto-unlock
+Restart=on-failure
+RestartSec=10
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target

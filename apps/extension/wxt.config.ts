@@ -1,4 +1,5 @@
 import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'wxt'
@@ -98,11 +99,21 @@ export default defineConfig({
   // popup are declared in src/entrypoints.
   manifest: ({ browser }) => ({
     name: NAME,
+    // Only the desktop preview ZIP uses this identity. Store builds keep their own ID.
+    ...(browser === 'chrome' && !COMMUNITY && process.env.MONTARA_DESKTOP_PREVIEW === '1'
+      ? {
+          key: readFileSync(
+            path.resolve(import.meta.dirname, '../desktop-agent/preview-public.b64'),
+            'utf8'
+          ).trim(),
+        }
+      : {}),
     description: 'Fill and save logins from your end-to-end encrypted Montara Pass vault.',
     action: { default_icon: { 16: 'icons/16.png', 32: 'icons/32.png' } },
     // activeTab + scripting fill the page the user is looking at. Chrome's
     // service worker wipes the clipboard from an offscreen page; Firefox has
     // no such permission and does it from its event page.
+    ...(browser === 'chrome' ? { optional_permissions: ['nativeMessaging'] } : {}),
     permissions: [
       'storage',
       'activeTab',

@@ -91,7 +91,8 @@ export interface PasskeyResult {
  */
 export async function getPasskey(
   options: PasskeyOptions,
-  allow?: string[]
+  allow?: string[],
+  platform = false
 ): Promise<PasskeyResult> {
   const pk = options.publicKey
   const credential = (await navigator.credentials.get({
@@ -99,8 +100,13 @@ export async function getPasskey(
       ...(pk as unknown as PublicKeyCredentialRequestOptions),
       challenge: fromBase64Url(pk.challenge as string),
       allowCredentials: allow
-        ? allow.map((id) => ({ type: 'public-key' as const, id: fromBase64Url(id) }))
+        ? allow.map((id) => ({
+            type: 'public-key' as const,
+            id: fromBase64Url(id),
+            ...(platform ? { transports: ['internal' as const] } : {}),
+          }))
         : descriptors(pk.allowCredentials),
+      ...(platform ? { userVerification: 'required' as const, hints: ['client-device'] } : {}),
       extensions: PRF_EXTENSION,
     },
   })) as PublicKeyCredential | null

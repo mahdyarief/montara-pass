@@ -148,7 +148,8 @@ function Stages() {
         boot()
         return
       }
-      if (!oldVal && stageNameRef.current === 'locked') {
+      if (!oldVal && (stageNameRef.current === 'locked' || stageNameRef.current === 'signed-out')) {
+        setShowSettings(false)
         // Unlocked in another view while this tab was on the unlock screen.
         boot()
       }
@@ -300,6 +301,7 @@ function Stages() {
     case 'locked':
       return framed(
         <Unlock
+          onSettings={() => setShowSettings(true)}
           userKeys={stage.userKeys}
           onUnlocked={(keys) => setStage({ name: 'unlocked', keys })}
           onSignOut={() => void handleSignOut()}

@@ -137,6 +137,8 @@ for client routes.
 
 ## Browser extension
 
+Use the [standalone desktop vault](apps/desktop-agent/README.md) on Windows, Linux or macOS. Browser integration is optional.
+
 `apps/extension` fills and saves logins from the vault in Chrome (and other
 Chromium browsers) and Firefox 140+. It shares `packages/shared` with the web
 app, so both read and write the same ciphertext.

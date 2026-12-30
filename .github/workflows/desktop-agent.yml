@@ -1,0 +1,67 @@
+name: Desktop agent
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop-agent/**'
+      - '.github/workflows/desktop-agent.yml'
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/desktop-agent/go.mod
+          cache-dependency-path: apps/desktop-agent/go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop-agent
+        run: |
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+          go test -race ./...
+          ./package.sh
+          python3 smoke.py
+          python3 smoke_headless.py
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/desktop-agent
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: go test -race ./...
+      - run: ./package.sh
+      - run: python3 smoke.py
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: '0'
+    defaults:
+      run:
+        working-directory: apps/desktop-agent
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: go run ./cmd/winassets
+      - run: go test ./...
+      - run: go build -o montara-pass.exe -ldflags="-H windowsgui" .
+      - run: python smoke_windows.py
+      - run: python smoke_setup.py
